@@ -324,10 +324,73 @@
     '.stat-row--cal{grid-template-columns:repeat(3,minmax(0,1fr)) 1.4fr}',
     '@media (max-width:860px){.stat-row--punch,.stat-row--cal{',
     'grid-template-columns:repeat(2,minmax(0,1fr))}}',
-    '.stat-rows .stat{border-radius:12px;border:1px solid var(--line);',
-    'background:var(--surface);padding:12px 14px}',
+    // Compact: the strip was taking half the screen before a word of the
+    // page had been read, which is a poor trade for four numbers.
+    '.stat-rows{margin:10px auto 0}',
+    '.stat-row{margin:0 0 8px;gap:8px}',
+    // Scoped to .stat-row, not .stat-rows: these tiles are used by the
+    // masthead strip AND by sections on the page, and the spans inside stack
+    // only because of the flex here — without it they run together on a line.
+    '.stat-row .stat{display:flex;flex-direction:column;justify-content:center;',
+    'border-radius:10px;border:1px solid var(--line);background:var(--surface);',
+    'padding:7px 11px;text-align:left;font:inherit;min-height:0}',
+    '.stat-row .stat .n{font-size:19px;line-height:1.1;display:block}',
+    '.stat-row .stat .l{font-size:10.5px;margin-top:1px;line-height:1.25;',
+    'color:var(--muted);display:block}',
+    '.stat__sub{font-size:10.5px;color:var(--muted);margin-top:1px;opacity:.85;',
+    'display:block}',
+    '.newcat__crit{color:var(--critical);font-weight:700}',
+    // A number you can follow to the thing it counts.
+    '.stat.stat--go{cursor:pointer;transition:border-color .12s,transform .12s}',
+    '.stat.stat--go:hover{border-color:var(--accent);transform:translateY(-1px)}',
+    '.stat.stat--go:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '.stat-row--glance{grid-template-columns:repeat(auto-fit,minmax(132px,1fr))}',
+    '.stat-toggle--sub{padding:2px 0 6px;cursor:default;font-size:10px;opacity:.85}',
     '.stat-cats{font-family:"IBM Plex Mono",monospace;font-size:12.5px;',
     'color:var(--ink);margin-top:2px}',
+
+    // The dashboard page's own controls.
+    '.op-bar{display:flex;justify-content:flex-end;margin-bottom:10px}',
+
+    // Routines you tick today: a box big enough to hit without aiming.
+    '.rt-today{border:1px solid var(--line);border-radius:12px;overflow:hidden;',
+    'background:var(--surface);margin-bottom:14px}',
+    '.rt-row--big{padding:12px 14px;gap:14px;align-items:center}',
+    '.rt-row--big .rt-tick--big input[type="checkbox"]{width:26px;height:26px;',
+    'cursor:pointer;accent-color:var(--accent);flex:0 0 auto}',
+    '.rt-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}',
+    '.rt-title{font-size:14.5px;font-weight:600;line-height:1.25}',
+    '.rt-row--big .rt-when{flex:0 0 auto;font-size:11.5px;color:var(--muted)}',
+    '.rt-row--big.is-kept .rt-title{text-decoration:line-through;opacity:.6}',
+    '.rt-past{border:1px solid var(--line);border-radius:12px;overflow:hidden;',
+    'background:var(--surface);margin-bottom:16px}',
+    '.rt-past__head{cursor:pointer;padding:11px 14px;font-size:13px;font-weight:700;',
+    'list-style:none;display:flex;align-items:center;gap:8px}',
+    '.rt-past__head::-webkit-details-marker{display:none}',
+    '.rt-past__head::before{content:"▸";color:var(--muted);font-size:12px}',
+    '.rt-past[open] .rt-past__head::before{content:"▾"}',
+    '.rt-past__head:hover{background:var(--surface-2)}',
+    '.rt-past__score{margin-left:auto;font-size:12px;color:var(--muted)}',
+    '.rt-past__body{border-top:1px solid var(--line)}',
+
+    // The financial calendar: due date first, amount where the eye expects it.
+    '.fin-list{border:1px solid var(--line);border-radius:12px;overflow:hidden}',
+    '.fin-row{display:flex;align-items:center;gap:14px;padding:10px 14px;',
+    'background:var(--surface);border-bottom:1px solid var(--line);',
+    'border-left:3px solid transparent}',
+    '.fin-row:last-child{border-bottom:none}',
+    '.fin-row.is-soon{border-left-color:var(--high)}',
+    '.fin-row.is-late{border-left-color:var(--critical)}',
+    '.fin-when{flex:0 0 74px;font-size:13px;font-weight:700}',
+    '.fin-row.is-soon .fin-when{color:var(--high)}',
+    '.fin-row.is-late .fin-when{color:var(--critical)}',
+    '.fin-date{flex:0 0 104px;font-size:11.5px;color:var(--muted)}',
+    '.fin-title{flex:1;min-width:0;font-size:13px;overflow:hidden;',
+    'text-overflow:ellipsis;white-space:nowrap}',
+    '.fin-amt{flex:0 0 96px;font-size:13.5px;font-weight:700;text-align:right}',
+    '.fin-src{flex:0 0 160px;font-size:11.5px;color:var(--muted);overflow:hidden;',
+    'text-overflow:ellipsis;white-space:nowrap}',
+    '@media (max-width:900px){.fin-row{flex-wrap:wrap}.fin-src{flex:1 0 100%}}',
     '.live-select,.live-days{font:inherit;font-size:12px;padding:4px 6px;border-radius:8px;',
     'border:1px solid var(--line);background:var(--surface-2);color:var(--ink)}',
     '.live-days{width:64px}',
@@ -1170,10 +1233,48 @@
     return out
   }
 
-  function statHtml(value, label, color) {
-    return '<div class="stat"><div class="n mono"' +
-      (color ? ' style="color:' + color + '"' : '') + '>' + value + '</div>' +
-      '<div class="l">' + label + '</div></div>'
+  /**
+   * A dashboard tile. `go` turns it into a button: every number up there is
+   * about something you can go and look at, and a figure you cannot follow is
+   * a figure you have to hold in your head. `sub` carries a second line for
+   * tiles that need one — the glance cells, which were loose text beside the
+   * tiles and read as a different kind of thing for no reason.
+   */
+  function statHtml(value, label, color, go, sub) {
+    var inner = '<span class="n mono"' +
+      (color ? ' style="color:' + color + '"' : '') + '>' + value + '</span>' +
+      '<span class="l">' + label + '</span>' +
+      (sub ? '<span class="stat__sub">' + sub + '</span>' : '')
+    if (!go) return '<div class="stat">' + inner + '</div>'
+    return '<button type="button" class="stat stat--go" data-go="' + esc(go) +
+      '" title="Show this">' + inner + '</button>'
+  }
+
+  /**
+   * Where a tile sends you. "tab:x" switches tab; "cal:x" switches tab and
+   * calendar section; "cat:x" narrows the category filter to one thing, which
+   * is what you want when a number for one category is what caught your eye.
+   */
+  function goTo(where) {
+    var parts = String(where || '').split(':')
+    var kind = parts[0]
+    var arg = parts.slice(1).join(':')
+    if (kind === 'cat') {
+      setFilters([arg])
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.dispatchEvent(new Event('nexus:digest-filters'))
+        }
+      } catch (e) {}
+      return
+    }
+    if (kind === 'cal') {
+      calSection = arg
+      selectTab('calendar')
+      renderCalendar(lastData.events)
+      return
+    }
+    if (kind === 'tab') selectTab(arg)
   }
 
   /**
@@ -1195,6 +1296,7 @@
         renderStats(lastData.events, lastData.mail)
         renderMonitor(bridge)
         renderOnePage(lastData.events, lastData.mail)
+        renderFinance()
         renderTopActions()
         refreshTabCounts()
       }, 60)
@@ -1228,20 +1330,20 @@
     })
     if (!keys.length) return ''
 
-    return '<div class="glance">' +
-      '<div class="glance__head">This week at a glance</div>' +
-      '<div class="glance__grid">' +
+    return '<div class="stat-toggle stat-toggle--sub">This week at a glance</div>' +
+      '<div class="stat-strip stat-row stat-row--glance">' +
       keys.map(function (c) {
         var g = cats[c]
-        return '<div class="glance__cell glance--' + esc(c) + '">' +
-          '<div class="glance__cat">' + esc(c) + '</div>' +
-          '<div class="glance__nums">' +
-          '<span><b>' + g.emails + '</b> ' + (g.emails === 1 ? 'email' : 'emails') + '</span>' +
-          '<span><b>' + g.events + '</b> ' + (g.events === 1 ? 'event' : 'events') + '</span>' +
-          '<span><b>' + esc(fmtHours(g.hours)) + '</b></span>' +
-          '</div></div>'
+        var meta = CATEGORY_META[c] || { icon: '📧', label: c }
+        return statHtml(
+          g.emails,
+          meta.icon + ' ' + esc(meta.label),
+          '',
+          'cat:' + c,
+          g.events + (g.events === 1 ? ' event · ' : ' events · ') + esc(fmtHours(g.hours)),
+        )
       }).join('') +
-      '</div></div>'
+      '</div>'
   }
 
   /** Mail has no category of the page's kind, so infer one from its subject. */
@@ -1295,29 +1397,26 @@
     if (activeTab === 'punchlist') {
       rows =
         '<div class="stat-strip stat-row stat-row--punch">' +
-        statHtml(p.total, '📋 On punch list') +
-        statHtml(p.critical, 'Critical', 'var(--critical)') +
-        statHtml(p.high, 'High', 'var(--high)') +
-        statHtml(p.medium, 'Medium', 'var(--medium)') +
+        statHtml(p.total, '📋 On punch list', '', 'tab:punchlist') +
+        statHtml(p.critical, 'Critical', 'var(--critical)', 'cat:critical') +
+        statHtml(p.high, 'High', 'var(--high)', 'tab:punchlist') +
+        statHtml(p.medium, 'Medium', 'var(--medium)', 'tab:punchlist') +
         '</div>'
     } else if (activeTab === 'calendar') {
       rows =
         '<div class="stat-strip stat-row stat-row--cal">' +
-        statHtml(upcoming.length, '📅 Events coming up') +
-        statHtml(meetings.length, 'Meetings (routines excluded)') +
-        statHtml(fmtHours(weekHours), 'Proposed meeting time, next 7 days') +
-        '<div class="stat stat--wide"><div class="l">Time per category, next 7 days</div>' +
-        '<div class="stat-cats">' +
-        (catBits.length ? catBits.join(' · ') : 'nothing scheduled') +
-        '</div></div>' +
+        statHtml(upcoming.length, '📅 Events coming up', '', 'cal:deadlines') +
+        statHtml(meetings.length, 'Meetings', '', 'cal:meetings') +
+        statHtml(fmtHours(weekHours), 'Meeting time, 7d', '', 'cal:load') +
+        statHtml(routinesToday().length, '🔁 Routines today', '', 'tab:routines') +
         '</div>'
     } else if (activeTab === 'daily' || activeTab === 'actions') {
       rows =
         '<div class="stat-strip stat-row stat-row--punch">' +
-        statHtml(sinceVisit.length, '🆕 Since your last visit') +
-        statHtml(last24.length, '✉️ New emails, last 24 hours') +
-        statHtml((mail || []).length, 'In the current window') +
-        statHtml((mail || []).filter(function (m) { return m.unread }).length, 'Unread') +
+        statHtml(sinceVisit.length, '🆕 Since your last visit', '', 'tab:onepage') +
+        statHtml(last24.length, '✉️ New, last 24h', '', 'tab:actions') +
+        statHtml((mail || []).length, 'In the window', '', 'tab:actions') +
+        statHtml((mail || []).filter(function (m) { return m.unread }).length, 'Unread', '', 'tab:actions') +
         '</div>'
     } else if (activeTab === 'drafts') {
       own.drafts = own.drafts || {}
@@ -1325,18 +1424,18 @@
       var total = threads.reduce(function (n, k) { return n + own.drafts[k].length }, 0)
       rows =
         '<div class="stat-strip stat-row stat-row--punch">' +
-        statHtml(threads.length, '✍️ Emails with drafts') +
-        statHtml(total, 'Drafts written') +
-        statHtml(p.total, '📋 On punch list') +
-        statHtml(last24.length, '✉️ New, last 24h') +
+        statHtml(threads.length, '✍️ Emails with drafts', '', 'tab:drafts') +
+        statHtml(total, 'Drafts written', '', 'tab:drafts') +
+        statHtml(p.total, '📋 On punch list', '', 'tab:punchlist') +
+        statHtml(last24.length, '✉️ New, last 24h', '', 'tab:actions') +
         '</div>'
     } else {
       rows =
         '<div class="stat-strip stat-row stat-row--punch">' +
-        statHtml(p.total, '📋 On punch list') +
-        statHtml(upcoming.length, '📅 Events coming up') +
-        statHtml(last24.length, '✉️ New, last 24h') +
-        statHtml(sinceVisit.length, '🆕 Since last visit') +
+        statHtml(p.total, '📋 On punch list', '', 'tab:punchlist') +
+        statHtml(upcoming.length, '📅 Events coming up', '', 'cal:deadlines') +
+        statHtml(last24.length, '✉️ New, last 24h', '', 'tab:actions') +
+        statHtml(routinesToday().length, '🔁 Routines today', '', 'tab:routines') +
         '</div>'
     }
 
@@ -1353,6 +1452,11 @@
       // attribute's display:none comes from the UA sheet and loses to the
       // page's `.stat-strip { display: grid }`.
       strips.style.display = 'none'
+
+      wrap.addEventListener('click', function (e) {
+        var go = e.target.closest('.stat--go')
+        if (go) goTo(go.dataset.go)
+      })
 
       var toggle = wrap.querySelector('.stat-toggle')
       toggle.addEventListener('click', function () {
@@ -1804,6 +1908,8 @@
       renderDaily(lastData.mail, false, [])
       renderCalendar(lastData.events)
       renderOnePage(lastData.events, lastData.mail)
+      renderRoutinesTab()
+      renderFinance()
       if (bridge) renderMonitor(bridge)
       renderStats(lastData.events, lastData.mail)
       applyFilterToStaticRows()
@@ -2571,6 +2677,65 @@
   }
 
   var RECENT_MAIL_MAX = 12
+
+  /**
+   * What landed since your last sitting, split by category, with the urgent
+   * ones counted out separately.
+   *
+   * "Twelve new" is a number you cannot plan around; "four Kids, two Finance,
+   * one of them critical" is. The critical count is called out rather than
+   * folded into the total, because it is the only part that changes what you
+   * do next.
+   */
+  function sinceLoginCatsHtml(mail) {
+    var pool = (mail || []).filter(mailPasses).filter(function (m) {
+      return previousVisit && new Date(m.date).getTime() > previousVisit
+    })
+
+    var when = previousVisit
+      ? new Date(previousVisit).toLocaleDateString('en-US', {
+          weekday: 'short', month: 'short', day: 'numeric',
+        }) + ' · ' + new Date(previousVisit).toLocaleTimeString('en-US', {
+          hour: 'numeric', minute: '2-digit',
+        })
+      : ''
+
+    var head = '<div class="section-head"><h2>🆕 New since your last login</h2>' +
+      '<span class="sub">' +
+      (previousVisit
+        ? (pool.length ? pool.length + ' since ' + esc(when) : 'Nothing new since ' + esc(when))
+        : 'First visit on this browser — nothing to compare against yet') +
+      '</span></div>'
+
+    if (!pool.length) return head
+
+    var cats = {}
+    pool.forEach(function (m) {
+      var c = inferMailCategory(m)
+      if (!cats[c]) cats[c] = { n: 0, critical: 0 }
+      cats[c].n++
+      var sev = mailSeverity(m.score)
+      if (sev === 'critical' || sev === 'high') cats[c].critical++
+    })
+    var keys = Object.keys(cats).sort(function (a, b) {
+      return (cats[b].critical - cats[a].critical) || (cats[b].n - cats[a].n)
+    })
+
+    return head + '<div class="stat-strip stat-row stat-row--glance newcats">' +
+      keys.map(function (c) {
+        var meta = CATEGORY_META[c] || { icon: '📧', label: c }
+        var g = cats[c]
+        return statHtml(
+          g.n,
+          meta.icon + ' ' + esc(meta.label),
+          g.critical ? 'var(--critical)' : '',
+          'cat:' + c,
+          g.critical
+            ? '<span class="newcat__crit">' + g.critical + ' urgent</span>'
+            : 'nothing urgent',
+        )
+      }).join('') + '</div>'
+  }
 
   function inboxHtml(mail, withList) {
     return '<div class="section-head"><h2>📥 Inbox</h2>' +
@@ -3356,6 +3521,81 @@
       .sort(function (a, b) { return a.when - b.when })
   }
 
+  function sameDay(a, b) {
+    var x = new Date(a)
+    var y = new Date(b)
+    return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() &&
+      x.getDate() === y.getDate()
+  }
+
+  /** Today's occurrences — the only ones you can actually act on right now. */
+  function routinesToday() {
+    var now = Date.now()
+    return routineRows().filter(function (r) { return sameDay(r.when, now) })
+  }
+
+  /**
+   * Today first, at a size you can hit, and the rest folded away.
+   *
+   * A routine is a question about today — did I go, am I going — so today's
+   * occurrences are the ones on screen with a box big enough to tick without
+   * aiming. What already happened is a record rather than a task, so it is
+   * kept (that was the point of writing it down) and collapsed.
+   */
+  function routinesTodayHtml() {
+    var rows = routinesToday()
+    var past = routineRows().filter(function (r) {
+      return r.when < Date.now() && !sameDay(r.when, Date.now())
+    })
+    var kept = past.filter(function (r) { return r.done }).length
+    var doneToday = rows.filter(function (r) { return r.done }).length
+
+    var head = '<div class="section-head"><h2>🔁 Routines today</h2>' +
+      '<span class="sub">' +
+      (rows.length
+        ? doneToday + ' of ' + rows.length + ' ticked off'
+        : 'Nothing repeating on the calendar today') +
+      '</span></div>'
+
+    var body = rows.length
+      ? '<div class="rt-today">' + rows.map(routineBigRowHtml).join('') + '</div>'
+      : '<p class="note">Nothing repeating today. Earlier days are kept below.</p>'
+
+    var earlier = past.length
+      ? '<details class="rt-past"><summary class="rt-past__head">' +
+        '📜 Earlier routines <span class="rt-past__score mono">' + kept + '/' +
+        past.length + ' kept</span></summary>' +
+        '<div class="rt-past__body">' +
+        past.slice().reverse().map(routineBigRowHtml).join('') +
+        '</div></details>'
+      : ''
+
+    return head + body + earlier
+  }
+
+  /** One occurrence, with a box you can hit and somewhere to say what happened. */
+  function routineBigRowHtml(r) {
+    var now = Date.now()
+    var missed = r.when < now && !r.done && !sameDay(r.when, now)
+    return '<div class="rt-row rt-row--big' + (r.done ? ' is-kept' : '') +
+      (missed ? ' is-missed' : '') + '" data-rt="' + esc(r.key) + '">' +
+      '<label class="rt-tick rt-tick--big">' +
+      '<input type="checkbox" class="rt-done"' + (r.done ? ' checked' : '') + '>' +
+      '</label>' +
+      '<span class="rt-main">' +
+      '<span class="rt-title">' + esc(r.title) + '</span>' +
+      '<span class="rt-when mono">' + esc(routineWhen(r.iso)) + '</span>' +
+      '</span>' +
+      '<span class="rt-state">' +
+      (r.done ? 'kept' : missed ? 'missed' : 'due') + '</span>' +
+      '<button type="button" class="rt-note-btn" title="Add or edit a note">' +
+      (r.note ? '📝 note' : '📝') + '</button>' +
+      '<div class="rt-note' + (r.note ? '' : ' is-hidden') + '">' +
+      '<textarea class="rt-note-in" rows="2" placeholder="What happened?">' +
+      esc(r.note) + '</textarea></div>' +
+      '</div>'
+  }
+
   function routinesHtml() {
     var rows = routineRows()
     var now = Date.now()
@@ -3437,8 +3677,10 @@
       rec.done = box.checked
       rec.doneAt = box.checked ? new Date().toISOString() : null
       saveOwn()
-      // Repaint this row only: re-rendering the section would take the focus
-      // and any half-typed note with it.
+      // Repaint this row only HERE: re-rendering the section would take the
+      // focus and any half-typed note with it. The same occurrence shown on
+      // another tab is repainted below.
+      syncRoutineRows(rec, row)
       var past = new Date(rec.when).getTime() < Date.now()
       row.classList.toggle('is-kept', rec.done)
       row.classList.toggle('is-missed', past && !rec.done)
@@ -3469,6 +3711,27 @@
       var btn = row.querySelector('.rt-note-btn')
       if (btn) btn.textContent = next ? '📝 note' : '📝'
     }, true)
+  }
+
+  /** The same occurrence can be on the dashboard, the tab and the calendar. */
+  function syncRoutineRows(rec, source) {
+    var key = source.dataset.rt
+    var past = new Date(rec.when).getTime() < Date.now()
+    Array.prototype.forEach.call(
+      document.querySelectorAll('.rt-row[data-rt="' + key + '"]'),
+      function (row) {
+        var box = row.querySelector('.rt-done')
+        if (box) box.checked = !!rec.done
+        row.classList.toggle('is-kept', !!rec.done)
+        row.classList.toggle('is-missed', past && !rec.done && !sameDay(rec.when, Date.now()))
+        var state = row.querySelector('.rt-state')
+        if (state) {
+          state.textContent = rec.done
+            ? 'kept'
+            : sameDay(rec.when, Date.now()) ? 'due' : past ? 'missed' : 'ahead'
+        }
+      },
+    )
   }
 
   function repaintRoutineScores(host) {
@@ -3668,6 +3931,125 @@
     return calSelectorHtml(future) + hoursDashboardHtml(future)
   }
 
+  // ---- the financial calendar ---------------------------------------------
+
+  /**
+   * Everything with money and a date on it, in one place.
+   *
+   * Money deadlines are the ones that cost you for being late, and they arrive
+   * scattered — a statement in the mail, a renewal on the calendar, a transfer
+   * you put on the punch list. Each of those is visible somewhere already, and
+   * nowhere are they visible together, which is exactly what you need to see a
+   * fortnight before the fortnight happens.
+   */
+  var MONEY_RE = /\b(invoice|bill|billing|payment|pay|paid|due|balance|statement|premium|renewal|renew|subscription|deposit|withdraw|transfer|tax|taxes|irs|refund|mortgage|rent|loan|interest|escrow|hoa|dues|insurance|policy|tuition|fee|fees|charge|overdue|past due|autopay|direct debit|instal?ment)\b/i
+  var AMOUNT_RE = /(?:[$£€]\s?\d[\d,]*(?:\.\d{2})?)|(?:\d[\d,]*(?:\.\d{2})?\s?(?:USD|usd|dollars))/
+
+  function moneyish(text) {
+    return MONEY_RE.test(String(text || ''))
+  }
+
+  function amountIn(text) {
+    var m = AMOUNT_RE.exec(String(text || ''))
+    return m ? m[0].replace(/\s+/g, '') : ''
+  }
+
+  /**
+   * One dated money item, from wherever it came. Mail contributes a due date
+   * only when its text actually names one — "your statement is ready" is not a
+   * deadline, and treating every finance email as one would bury the real
+   * ones.
+   */
+  function financeRows() {
+    var rows = []
+    var now = Date.now()
+
+    ;(lastData.events || []).forEach(function (ev) {
+      var t = new Date(ev.start).getTime()
+      if (!isFinite(t) || t < now - 86400000) return
+      var text = (ev.title || '') + ' ' + (ev.location || '')
+      if (!moneyish(text) && eventCategory(ev) !== 'finance') return
+      if (!eventPasses(ev)) return
+      rows.push({ when: t, title: ev.title || 'Event', where: '📅 ' + (ev.calendar || 'Calendar'),
+        amount: amountIn(text), href: eventHref(ev), kind: 'event' })
+    })
+
+    try {
+      Object.keys(STATE.punchlist || {}).forEach(function (id) {
+        var e = STATE.punchlist[id]
+        if (!e || e.done || !entryPasses(e)) return
+        var isMoney = e.category === 'finance' || moneyish(e.title)
+        if (!isMoney) return
+        var d = deadlineFrom(e.title)
+        rows.push({ when: d ? now + d.days * 86400000 : null, title: e.title,
+          where: '📋 Punch list', amount: amountIn(e.title),
+          href: (e.links && e.links[0] && e.links[0].href) || '', kind: 'task' })
+      })
+    } catch (err) {}
+
+    ;(lastData.mail || []).forEach(function (m) {
+      if (!mailPasses(m)) return
+      var text = (m.subject || '') + ' ' + (m.snippet || '')
+      if (!moneyish(text)) return
+      var d = deadlineFrom(text)
+      if (!d) return   // a money email with no date is not a due date
+      rows.push({ when: now + d.days * 86400000, title: m.subject || '(no subject)',
+        where: '✉️ ' + (m.from || 'Gmail'), amount: amountIn(text),
+        href: mailHref(m), kind: 'mail' })
+    })
+
+    rows.sort(function (a, b) {
+      if (a.when === null && b.when === null) return 0
+      if (a.when === null) return 1
+      if (b.when === null) return -1
+      return a.when - b.when
+    })
+    return rows
+  }
+
+  function financeHtml() {
+    var rows = financeRows()
+    var now = Date.now()
+    var soon = rows.filter(function (r) {
+      return r.when !== null && r.when - now <= 7 * 86400000
+    }).length
+
+    var head = '<div class="section-head"><h2>💰 Financial calendar</h2>' +
+      '<span class="sub">' +
+      (rows.length
+        ? rows.length + ' dated money item' + (rows.length === 1 ? '' : 's') +
+          ' · ' + soon + ' inside a week · from your calendar, punch list and mail'
+        : 'Nothing with money and a date on it right now') +
+      '</span></div>'
+
+    if (!rows.length) {
+      return head + '<p class="note">Bills, renewals, tax dates and payment deadlines ' +
+        'appear here as soon as they show up on the calendar, the punch list, or in a ' +
+        'message that names a date.</p>'
+    }
+
+    return head + '<div class="fin-list">' + rows.map(function (r) {
+      var days = r.when === null ? null : Math.round((r.when - now) / 86400000)
+      var late = days !== null && days < 0
+      var urgent = days !== null && days >= 0 && days <= 3
+      return '<div class="fin-row' + (late ? ' is-late' : urgent ? ' is-soon' : '') + '">' +
+        '<span class="fin-when mono">' +
+        (days === null ? '—' : late ? Math.abs(days) + 'd late' : days === 0 ? 'today' : 'in ' + days + 'd') +
+        '</span>' +
+        '<span class="fin-date mono">' +
+        (r.when === null ? 'no date' : esc(dayLabel(new Date(r.when).toISOString()))) +
+        '</span>' +
+        '<span class="fin-title">' +
+        (r.href
+          ? '<a class="mail-link" href="' + esc(r.href) + '" target="_blank" rel="noopener">' + esc(r.title) + '</a>'
+          : esc(r.title)) +
+        '</span>' +
+        '<span class="fin-amt mono">' + esc(r.amount) + '</span>' +
+        '<span class="fin-src">' + esc(r.where) + '</span>' +
+        '</div>'
+    }).join('') + '</div>'
+  }
+
   // ---- the one-page dashboard ---------------------------------------------
 
   /**
@@ -3683,7 +4065,7 @@
   var onePagePanel = null
   var OPEN_SECS_KEY = 'ak-digest-onepage-open'
 
-  var OP_ALL_SECTIONS = ['deadlines', 'meetings', 'routines', 'planning', 'load']
+  var OP_ALL_SECTIONS = ['meetings']
 
   function openSections() {
     try {
@@ -3719,6 +4101,76 @@
       '<div class="op-sec__body">' + body + '</div></details>'
   }
 
+  /**
+   * Register a panel and a tab button the page never shipped with. The page
+   * wires its tabs from a NodeList captured at load, so a button added later
+   * needs its own handler — and `panels` is what switchTab looks in.
+   */
+  function addTab(key, label, html, before) {
+    var main = document.querySelector('main')
+    var nav = document.querySelector('.masthead .tabs')
+    if (!main || !nav || typeof panels !== 'object' || !panels) return null
+    if (panels[key]) return panels[key]
+
+    var panel = el('div', 'panel')
+    panel.id = 'panel-' + key
+    panel.innerHTML = html
+    main.appendChild(panel)
+    panels[key] = panel
+
+    var btn = el('button', 'tab-btn')
+    btn.type = 'button'
+    btn.setAttribute('role', 'tab')
+    btn.dataset.panel = key
+    btn.setAttribute('aria-selected', 'false')
+    btn.innerHTML = label
+    btn.addEventListener('click', function () { selectTab(key) })
+    var anchor = before ? nav.querySelector('.tab-btn[data-panel="' + before + '"]') : null
+    nav.insertBefore(btn, anchor)
+    return panel
+  }
+
+  var financePanel = null
+  var routinesPanel = null
+
+  function buildFinanceTab() {
+    financePanel = addTab('finance', '💰 Financial', '<section id="fin-live"></section>')
+  }
+
+  function buildRoutinesTab(bridge) {
+    routinesPanel = addTab('routines', '🔁 Routines', '<section id="rt-live"></section>')
+    if (routinesPanel) wireRoutines(routinesPanel)
+  }
+
+  function renderFinance() {
+    var host = document.getElementById('fin-live')
+    if (host) host.innerHTML = financeHtml()
+  }
+
+  function renderRoutinesTab() {
+    var host = document.getElementById('rt-live')
+    if (!host) return
+    host.innerHTML = routinesTodayHtml() + routinesHtml()
+  }
+
+  /**
+   * The order the tabs are read in: today first, then the mail, then the rest.
+   * The page ships its own order and a rebuild restores it, so this is applied
+   * here rather than edited into the file.
+   */
+  var TAB_ORDER = ['onepage', 'actions', 'punchlist', 'calendar', 'routines',
+    'finance', 'drafts', 'vault']
+
+  function orderTabs() {
+    var nav = document.querySelector('.masthead .tabs')
+    if (!nav) return
+    TAB_ORDER.forEach(function (key) {
+      var btn = nav.querySelector('.tab-btn[data-panel="' + key + '"]')
+      if (btn) nav.appendChild(btn)
+    })
+    // Anything this list does not name keeps its place, at the end.
+  }
+
   function buildOnePageTab(bridge) {
     if (onePagePanel) return
     var main = document.querySelector('main')
@@ -3728,6 +4180,13 @@
     onePagePanel = el('div', 'panel')
     onePagePanel.id = 'panel-onepage'
     onePagePanel.innerHTML =
+      '<div class="op-bar">' +
+      '<button type="button" class="live-btn op-print" ' +
+      'title="Open a clean, light copy and print it — choose &quot;Save as PDF&quot; for a file">' +
+      '🖨️ Print / save as PDF</button>' +
+      '</div>' +
+      '<section id="onepage-new"></section>' +
+      '<section id="onepage-routines"></section>' +
       '<section id="onepage-cal" class="no-check"></section>' +
       '<section id="inbox-slot"></section>' +
       '<section id="onepage-mail"></section>'
@@ -3749,6 +4208,10 @@
     // the answer to "what is going on" — the other tabs are where you go to
     // work on one part of it.
     nav.insertBefore(btn, nav.firstChild)
+
+    onePagePanel.addEventListener('click', function (e) {
+      if (e.target.closest('.op-print')) printDashboard()
+    })
 
     // Remember which disclosures were open, so returning to the page does not
     // fold everything back up.
@@ -3774,21 +4237,32 @@
 
     noteRoutines(events)
 
+    // What arrived while you were away leads the page.
+    document.getElementById('onepage-new').innerHTML = sinceLoginCatsHtml(mail)
+
+    // Today's routines, big enough to tick; earlier days folded underneath.
+    document.getElementById('onepage-routines').innerHTML = routinesTodayHtml()
+    wireRoutines(document.getElementById('onepage-routines'))
+
+    // Deadlines, suggested planning and load balancing are compiled in rather
+    // than left on the Calendar tab: this page is meant to be the whole day,
+    // and a section you have to go elsewhere for is not on it. They are flat,
+    // not disclosures — the detail is the point. Meetings stays folded, since
+    // it is a whole week grid and the day's meetings are in Deadlines anyway.
     document.getElementById('onepage-cal').innerHTML =
-      '<div class="section-head"><h2>📅 Calendar</h2>' +
-      '<span class="sub">The next ' + CAL_LOOKAHEAD_DAYS +
-      ' days · open any section for the detail the Calendar tab shows</span></div>' +
+      '<div class="section-head"><h2>📅 The next ' + CAL_LOOKAHEAD_DAYS +
+      ' days</h2><span class="sub">Compiled from the Calendar tab</span></div>' +
       keyDatesHtml(events) +
-      opSection('deadlines', '⏱️ Deadlines', deadlinesHtml(future)) +
-      opSection('meetings', '🤝 Meetings', meetingsHtml(future)) +
-      opSection('routines', '🔁 Routines', routinesHtml()) +
-      opSection('planning', '🧭 Suggested planning', travelHtml(future)) +
+      '<div class="section-head"><h3>⏱️ Deadlines</h3></div>' +
+      deadlinesHtml(future) +
+      opSection('meetings', '🤝 Meetings — the week ahead', meetingsHtml(future)) +
+      '<div class="section-head"><h3>🧭 Suggested planning</h3></div>' +
+      travelHtml(future) +
+      '<div class="section-head"><h3>⚖️ Load balancing</h3></div>' +
       // The load view without its category picker: that picker drives the
       // Calendar tab's own render, and a second copy here would move a
       // selection the reader cannot see.
-      opSection('load', '⚖️ Load balancing', hoursDashboardHtml(future))
-
-    wireRoutines(document.getElementById('onepage-cal'))
+      hoursDashboardHtml(future)
 
     renderInbox(mail)
 
@@ -3927,6 +4401,157 @@
     w.document.write(printableHtml())
     w.document.close()
     // Let the new document lay out before the print dialog measures it.
+    w.setTimeout(function () { w.focus(); w.print() }, 300)
+  }
+
+  /**
+   * The dashboard page as something you can put on paper or save as a PDF.
+   *
+   * Printing the app gives you a dark screenshot with a sticky masthead across
+   * the middle of it, so this composes a plain light document instead — the
+   * day's routines, what is due, the money dates, and what arrived — and opens
+   * the print dialog, where "Save as PDF" is the destination every browser
+   * offers.
+   */
+  function dashboardPrintHtml() {
+    var now = Date.now()
+    var horizon = now + CAL_LOOKAHEAD_DAYS * 86400000
+    var future = (lastData.events || []).filter(function (ev) {
+      var t = new Date(ev.start).getTime()
+      return isFinite(t) && t >= now && t <= horizon && eventPasses(ev)
+    })
+
+    function section(title, rowsHtml, emptyText) {
+      return '<h2>' + esc(title) + '</h2>' +
+        (rowsHtml || '<p class="none">' + esc(emptyText) + '</p>')
+    }
+
+    var routines = routinesToday()
+    var routineRowsHtml = routines.length
+      ? '<table><tbody>' + routines.map(function (r) {
+          return '<tr><td class="c-box"><span class="box' + (r.done ? ' box--on' : '') +
+            '"></span></td><td class="c-when">' + esc(routineWhen(r.iso)) + '</td>' +
+            '<td class="c-item">' + esc(r.title) +
+            (r.note ? '<div class="note-line">' + esc(r.note) + '</div>' : '') +
+            '</td></tr>'
+        }).join('') + '</tbody></table>'
+      : ''
+
+    var deadlines = []
+    ;(future || []).forEach(function (ev) {
+      if (isRoutine(ev)) return
+      deadlines.push({ when: new Date(ev.start).getTime(), title: ev.title,
+        meta: ev.calendar || 'Calendar' })
+    })
+    try {
+      Object.keys(STATE.punchlist || {}).forEach(function (id) {
+        var e = STATE.punchlist[id]
+        if (!e || e.done || !entryPasses(e)) return
+        var d = deadlineFrom(e.title)
+        if (!d) return
+        deadlines.push({ when: now + d.days * 86400000, title: e.title,
+          meta: 'punch list · ' + (e.severity || 'low') })
+      })
+    } catch (e) {}
+    deadlines.sort(function (a, b) { return a.when - b.when })
+    var deadlineRows = deadlines.length
+      ? '<table><thead><tr><th class="c-when">Due</th><th>Item</th><th class="c-src">Where</th></tr></thead><tbody>' +
+        deadlines.slice(0, 30).map(function (r) {
+          var days = Math.max(0, Math.round((r.when - now) / 86400000))
+          return '<tr><td class="c-when">' + (days === 0 ? 'today' : 'in ' + days + 'd') +
+            '</td><td class="c-item">' + esc(r.title) + '</td>' +
+            '<td class="c-src">' + esc(r.meta) + '</td></tr>'
+        }).join('') + '</tbody></table>'
+      : ''
+
+    var fin = financeRows()
+    var finRows = fin.length
+      ? '<table><thead><tr><th class="c-when">Due</th><th>Item</th><th class="c-amt">Amount</th><th class="c-src">Where</th></tr></thead><tbody>' +
+        fin.slice(0, 30).map(function (r) {
+          var days = r.when === null ? null : Math.round((r.when - now) / 86400000)
+          return '<tr><td class="c-when">' +
+            (days === null ? '—' : days < 0 ? Math.abs(days) + 'd late' : days === 0 ? 'today' : 'in ' + days + 'd') +
+            '</td><td class="c-item">' + esc(r.title) + '</td>' +
+            '<td class="c-amt">' + esc(r.amount) + '</td>' +
+            '<td class="c-src">' + esc(r.where) + '</td></tr>'
+        }).join('') + '</tbody></table>'
+      : ''
+
+    var since = (lastData.mail || []).filter(mailPasses).filter(function (m) {
+      return previousVisit && new Date(m.date).getTime() > previousVisit
+    })
+    var cats = {}
+    since.forEach(function (m) {
+      var c = inferMailCategory(m)
+      if (!cats[c]) cats[c] = { n: 0, critical: 0 }
+      cats[c].n++
+      var sev = mailSeverity(m.score)
+      if (sev === 'critical' || sev === 'high') cats[c].critical++
+    })
+    var catKeys = Object.keys(cats)
+    var mailRows = catKeys.length
+      ? '<table><thead><tr><th>Category</th><th class="c-amt">New</th><th class="c-amt">Urgent</th></tr></thead><tbody>' +
+        catKeys.map(function (c) {
+          var meta = CATEGORY_META[c] || { label: c }
+          return '<tr><td class="c-item">' + esc(meta.label) + '</td>' +
+            '<td class="c-amt">' + cats[c].n + '</td>' +
+            '<td class="c-amt">' + (cats[c].critical || '') + '</td></tr>'
+        }).join('') + '</tbody></table>'
+      : ''
+
+    var p = punchCounts()
+
+    return '<!doctype html><html><head><meta charset="utf-8">' +
+      '<title>Daily digest — ' + esc(todayLabel()) + '</title><style>' +
+      '*{box-sizing:border-box}' +
+      'body{margin:0;padding:26px 30px;font:13px/1.5 -apple-system,BlinkMacSystemFont,' +
+      '"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#111;background:#fff}' +
+      'h1{margin:0 0 2px;font-size:21px}' +
+      'h2{margin:22px 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.08em;' +
+      'padding-bottom:4px;border-bottom:2px solid #111}' +
+      '.meta{margin:0 0 4px;color:#555;font-size:12px}' +
+      '.tiles{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 4px;padding:10px 0;' +
+      'border-top:1px solid #ddd;border-bottom:1px solid #ddd}' +
+      '.tile b{display:block;font-size:19px;line-height:1.1}' +
+      '.tile span{font-size:11px;color:#555}' +
+      'table{width:100%;border-collapse:collapse;margin-bottom:6px}' +
+      'th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.06em;' +
+      'color:#666;padding:0 8px 5px;border-bottom:1px solid #ddd}' +
+      'td{padding:7px 8px;border-bottom:1px solid #eee;vertical-align:top}' +
+      'tr{page-break-inside:avoid}' +
+      '.c-box{width:26px}.c-when{width:92px;white-space:nowrap;color:#444}' +
+      '.c-amt{width:84px;white-space:nowrap}.c-src{width:150px;color:#444}' +
+      '.c-item{font-weight:600}' +
+      '.note-line{margin-top:3px;font-weight:400;color:#444;font-size:12px}' +
+      '.box{display:block;width:13px;height:13px;border:1.5px solid #333;border-radius:3px}' +
+      '.box--on{background:#333}' +
+      '.none{color:#666;font-style:italic}' +
+      '@page{margin:14mm}@media print{body{padding:0}}' +
+      '</style></head><body>' +
+      '<h1>Daily digest</h1>' +
+      '<p class="meta">' + esc(todayLabel()) + '</p>' +
+      '<div class="tiles">' +
+      '<span class="tile"><b>' + p.total + '</b><span>On punch list</span></span>' +
+      '<span class="tile"><b>' + p.critical + '</b><span>Critical</span></span>' +
+      '<span class="tile"><b>' + future.length + '</b><span>Events ahead</span></span>' +
+      '<span class="tile"><b>' + routines.length + '</b><span>Routines today</span></span>' +
+      '<span class="tile"><b>' + since.length + '</b><span>New since last login</span></span>' +
+      '</div>' +
+      section('Routines today', routineRowsHtml, 'Nothing repeating today.') +
+      section('Deadlines', deadlineRows, 'Nothing dated ahead.') +
+      section('Financial calendar', finRows, 'Nothing with money and a date on it.') +
+      section('New mail since last login', mailRows, 'Nothing new since you were last here.') +
+      '</body></html>'
+  }
+
+  function printDashboard() {
+    var w = window.open('', '_blank')
+    if (!w) {
+      setStatus('The browser blocked the print window — allow popups for this site', 'warn')
+      return
+    }
+    w.document.write(dashboardPrintHtml())
+    w.document.close()
     w.setTimeout(function () { w.focus(); w.print() }, 300)
   }
 
@@ -4256,9 +4881,28 @@
    */
   var DATE_RE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b/i
 
+  /** "in 6 days", "within 2 weeks", "due tomorrow" — dates written as counts. */
+  var RELATIVE_RE = /\b(?:due|renews?|expires?|closes?|starts?|ends?|within|in)\s+(\d{1,3})\s+(day|days|week|weeks|month|months)\b/i
+  var TOMORROW_RE = /\b(due|renews?|expires?)\s+tomorrow\b/i
+
+  function relativeDeadline(text) {
+    var t = String(text || '')
+    if (TOMORROW_RE.test(t)) {
+      return { days: 1, label: 'tomorrow' }
+    }
+    var m = RELATIVE_RE.exec(t)
+    if (!m) return null
+    var n = parseInt(m[1], 10)
+    if (!(n >= 0)) return null
+    var unit = m[2].toLowerCase()
+    var days = unit.indexOf('week') === 0 ? n * 7 : unit.indexOf('month') === 0 ? n * 30 : n
+    if (days > 400) return null
+    return { days: days, label: 'in ' + days + 'd' }
+  }
+
   function deadlineFrom(text) {
     var m = DATE_RE.exec(String(text || ''))
-    if (!m) return null
+    if (!m) return relativeDeadline(text)
     var now = new Date()
     var d = new Date(m[1] + ' ' + m[2] + ', ' + now.getFullYear())
     if (isNaN(d.getTime())) return null
@@ -4430,6 +5074,8 @@
         lastData = { events: eventItems, mail: mailItems }
         renderCalendar(eventItems)
         renderOnePage(eventItems, mailItems)
+        renderRoutinesTab()
+        renderFinance()
         renderMonitor(bridge)
         renderStats(eventItems, mailItems)
         refreshTabCounts()
@@ -4678,9 +5324,12 @@
     })
 
     buildOnePageTab(bridge)
+    buildRoutinesTab(bridge)
+    buildFinanceTab()
     // After the added tabs exist — renaming a button that has not been built
     // yet silently does nothing.
     retabs()
+    orderTabs()
     buildOwnForm(bridge)
     buildMonitorTab(bridge)
     applyOwnItems()
@@ -4692,6 +5341,8 @@
     wirePrepBlocks()
     renderCalendar([])
     renderOnePage([], [])
+    renderRoutinesTab()
+    renderFinance()
     renderDrafts(bridge)
     renderTopActions()
     watchPunchList(bridge)

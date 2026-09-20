@@ -29,9 +29,31 @@ and the deferred script that would have reported it never runs either.
 `WeeklyBriefing` watches for that and takes cross-origin stylesheets out of the
 critical path, restoring them if they do arrive.
 
-The first tab is **today's date**, and it is where you land: every view at
-once — the open items, the calendar as four expandable sections, the inbox
-counts and what arrived since your last login, and the emails by category.
+The first tab is **today's date**, and it is where you land: the whole day on
+one page. What arrived since your last login leads it, split by category with
+the urgent ones counted out separately — "twelve new" is a number you cannot
+plan around, "four Kids, two Finance, one of them urgent" is. Then today's
+routines, then Deadlines, Suggested planning and Load balancing compiled in
+from the Calendar tab rather than left there, then the inbox counts and the
+mail. **🖨️ Print / save as PDF** composes a light copy of it and opens the
+print dialog, where every browser offers "Save as PDF".
+
+The dashboard strip above it is compact and every tile is a button: a figure
+you cannot follow is one you have to hold in your head, so each one goes to
+what it counts, and the glance cells are the same tiles rather than loose text
+beside them.
+
+Two more tabs: **🔁 Routines**, and **💰 Financial**, which gathers everything
+with money and a date on it from the calendar, the punch list and the mail into
+one list. Money deadlines are the ones that cost you for being late and they
+arrive scattered; each is visible somewhere already and nowhere together. Mail
+contributes only when its text actually names a date — a date written as a
+count ("renews in 6 days") included — since "your statement is ready" is not a
+deadline and treating every finance email as one would bury the real ones.
+
+Routines show **today** by default, with a box big enough to hit; earlier days
+are kept and folded away, because what already happened is a record rather
+than a task.
 
 Mail has no tab of its own. It is rendered into **Inbox & tasks by category**,
 one message per line under a heading per category: two tabs listing the same
