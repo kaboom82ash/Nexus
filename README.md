@@ -324,6 +324,11 @@ this device straight away; the setup steps below are optional.
   on over the next work days, or tick single tasks (already planned ones are
   moved). Blocks go into that workstream's slots first, then the project's
   sessions, then free work hours, around your calendar events.
+  A **📌 Plot / ✋ Move** switch above the chart picks what a click does. In
+  Move mode, drag a day's hours to another day (those blocks keep their time
+  of day and are pinned), drag a ◆ to change that task's due date, drag a bar
+  to slide all its future work and open due dates, or drag a task's name onto
+  another workstream row to move it there. Every move can be undone.
 - **Routines.** Daily / weekly / monthly planning and core checklists with
   streaks, plus recurring work sessions per project with a weekly budget.
   Each project can also have its own daily / weekly / monthly routines (on the
@@ -348,14 +353,23 @@ this device straight away; the setup steps below are optional.
     synced, and file contents go to Anthropic only when you click Run.
   *Add sessions to Google Calendar* (asks first) creates them as recurring
   events.
-- **Export & import.** Export one day or the full planner (all projects or the
+- **Home.** Shortcut buttons (Add tasks, Today, This week, Master list, Plan
+  my week, Timeline), the project cards, then **Open routines** (everything not
+  done this period or missed earlier, with a one-click tick), this week's
+  calendar and the timeline.
+- **Sub-projects.** Drag a project onto another, in the sidebar or on Home, to
+  put it inside. On Home a sub-project shows as a chip in its parent's card;
+  drag a chip to the bar that appears at the bottom to make it top level
+  again. A project page shows the path to its parents, an *Inside* picker and
+  its sub-projects. Deleting a project moves its sub-projects up one level.
+- **Export & import** (in the **Actions** menu at the top). Export one day or the full planner (all projects or the
   ones you pick) as Excel (.xlsx) or as a printable page you save as PDF. Edit
   the Tasks sheet in Excel (status, priority, estimate, dates, notes, move to
   another project or workstream, or add rows), then *Import updates*: every
   change is listed with before → after, rows also edited in the planner since
   the export are flagged and left unticked, and nothing merges until you
   confirm. The merge is one undoable step and never deletes anything.
-- **Today, This week, Master list, Contacts** views; keyboard: `j`/`k` move,
+- **Today, This week, Master list** (from the Home buttons) and **Contacts** views; keyboard: `j`/`k` move,
   `x` done, `e` open, `s` schedule, `w` this week, `/` search. Undo after any
   change.
 - **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
@@ -372,7 +386,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0006) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0007) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

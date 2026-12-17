@@ -94,7 +94,8 @@ function exportIcs(blocks: ScheduledBlock[], weekStart: Date) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 
-export function CalendarView() {
+/** The calendar page; `embedded` is the compact this-week version on Home (no side panel or page heading). */
+export function CalendarView({ embedded = false }: { embedded?: boolean } = {}) {
   const p = usePlanner()
   const nav = useNav()
   const [mode, setMode] = useState<Mode>(() => (window.innerWidth < 700 ? 'day' : 'week'))
@@ -328,9 +329,9 @@ export function CalendarView() {
   const now = new Date()
 
   return (
-    <div className="view view--calendar">
+    <div className={embedded ? 'cal-embed' : 'view view--calendar'}>
       <div className="view__head">
-        <h2>Calendar</h2>
+        {!embedded && <h2>Calendar</h2>}
         <div className="row">
           <button className="btn btn--sm" onClick={() => shift(-1)} aria-label="Previous">
             ←
@@ -370,6 +371,7 @@ export function CalendarView() {
         <button className="btn btn--primary" onClick={plan} title="Fill each workstream's time slots and project's sessions with their tasks, around your meetings">
           ✨ Plan my week
         </button>
+        {!embedded && (
         <button
           className="btn btn--sm"
           title="Export this day (or the whole planner) as Excel or PDF"
@@ -380,12 +382,19 @@ export function CalendarView() {
         >
           ⬇ Excel / PDF
         </button>
+        )}
         <button className="btn btn--sm" onClick={() => setCopyOpen(true)} title="Copy planned work blocks to one of your Google calendars, after you confirm">
           📤 Copy to Google
         </button>
-        <button className="btn btn--sm" onClick={() => exportIcs(p.list('blocks').filter((b) => new Date(b.start) >= weekStart && new Date(b.start) < addDays(weekStart, 7)), weekStart)}>
-          Export .ics
-        </button>
+        {embedded ? (
+          <button className="btn btn--sm" onClick={() => nav.go({ name: 'calendar' })} title="Open the full calendar with the calendar list and unscheduled tasks">
+            Full calendar ↗
+          </button>
+        ) : (
+          <button className="btn btn--sm" onClick={() => exportIcs(p.list('blocks').filter((b) => new Date(b.start) >= weekStart && new Date(b.start) < addDays(weekStart, 7)), weekStart)}>
+            Export .ics
+          </button>
+        )}
       </div>
       {calError instanceof GoogleAuthNeeded ? (
         <p className="settings__hint">
@@ -399,13 +408,13 @@ export function CalendarView() {
       ) : googleMock() ? (
         <p className="settings__hint">Showing sample meetings — add a Google Client ID in ⚙ Global settings to use your calendar.</p>
       ) : null}
-      {mode !== 'month' && (
+      {mode !== 'month' && !embedded && (
         <p className="settings__hint">
           Drag down on empty time to chart a slot for a workstream (say AI, 9–11 on weekdays); click a slot’s name to change it.
         </p>
       )}
 
-      <div className="cal-layout">
+      <div className={`cal-layout ${embedded ? 'cal-layout--embed' : ''}`}>
         <div className="cal-main">
           {mode === 'month' ? (
             <MonthGrid anchor={anchor} onPickDay={(d) => {
@@ -569,6 +578,7 @@ export function CalendarView() {
           )}
         </div>
 
+        {!embedded && (
         <aside className="cal-side">
           <CalendarsCard onConnect={() => loadEvents(true)} />
           {overbooked && overbooked.length > 0 && (
@@ -637,6 +647,7 @@ export function CalendarView() {
             <div>✅ copied to Google · 🔄 moved since copied</div>
           </div>
         </aside>
+        )}
       </div>
       {slot && <SlotDialog draft={slot} onClose={() => setSlot(null)} />}
       {copyOpen && <CopyToGoogle from={rangeStart} to={rangeEnd} onClose={() => setCopyOpen(false)} />}

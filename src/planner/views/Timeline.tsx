@@ -1,12 +1,29 @@
 import { useState, type ReactNode } from 'react'
-import { usePlanner } from '../store'
-import { compareTasks, sortedProjects, workstreamsOf } from '../actions'
+import { store, usePlanner } from '../store'
+import { compareTasks, moveTask, sortedProjects, workstreamsOf } from '../actions'
 import { DOW_SHORT, addDays, formatDate, formatHours, parseYmd, startOfDay, startOfWeek, ymd } from '../dates'
 import { ProjectDot, Segmented, useNav } from '../ui'
 import { PlotDialog } from '../components/PlotDialog'
 import type { Project, RoutineSession, ScheduledBlock, Task, Workstream } from '../types'
 
 const DAY = 86_400_000
+const TASK_MIME = 'application/x-nexus-task'
+const TOOL_KEY = 'nexus.planner.ganttTool'
+type Tool = 'plot' | 'move'
+
+/** Shift a task's due date by whole days. */
+function shiftDue(t: Task, delta: number) {
+  if (!t.dueDate) return
+  store.put('tasks', { ...t, dueDate: ymd(addDays(parseYmd(t.dueDate), delta)) })
+}
+
+/** Shift a block by whole days, keeping its time of day; pinned so “Plan my week” leaves it there. */
+function shiftBlock(b: ScheduledBlock, delta: number) {
+  store.put('blocks', { ...b, start: addDays(new Date(b.start), delta).toISOString(), end: addDays(new Date(b.end), delta).toISOString(), pinned: true })
+}
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
+const daysText = (d: number) => `${d > 0 ? '+' : '−'}${plural(Math.abs(d), 'day')}`
 
 interface Span {
   from: number // day index (may be < 0 or ≥ days: clipped when drawn)
@@ -31,11 +48,17 @@ interface RowData {
   color: string
   /** Project the row belongs to (for click-to-plot). */
   projectId: string
+  /** Tasks the row stands for (moved together in Move mode). */
+  taskIds: string[]
+  /** Workstream a task can be dropped onto. */
+  dropWs?: string
+  /** Task a label drag carries. */
+  dragTask?: string
   span: Span | null
   progress?: number // 0..1, drawn inside the bar
   hours: Map<number, number> // day index → booked hours
   slots: Set<number> // day indexes with a reserved time slot
-  due: { idx: number; late: boolean; title: string }[]
+  due: { idx: number; late: boolean; title: string; taskId: string }[]
   done?: boolean
   onClick?: () => void
   toggle?: { open: boolean; onToggle: () => void }
@@ -70,6 +93,14 @@ export function Gantt({
   })
   const [showDone, setShowDone] = useState(false)
   const [plot, setPlot] = useState<{ projectId: string; day: Date; row?: string } | null>(null)
+  const [tool, setToolState] = useState<Tool>(() => (localStorage.getItem(TOOL_KEY) === 'move' ? 'move' : 'plot'))
+  const setTool = (t: Tool) => {
+    setToolState(t)
+    localStorage.setItem(TOOL_KEY, t)
+  }
+  /** Pointer drag in Move mode: what is moving and by how many days so far. */
+  const [drag, setDrag] = useState<{ row: string; kind: 'hours' | 'due' | 'bar'; idx: number; taskId?: string; delta: number } | null>(null)
+  const [dropWs, setDropWs] = useState<string | null>(null)
   const toggle = (k: string) => {
     const next = new Set(openKeys)
     if (next.has(k)) next.delete(k)
@@ -107,7 +138,7 @@ export function Gantt({
       hours.set(i, (hours.get(i) ?? 0) + (+new Date(b.end) - +new Date(b.start)) / 3_600_000)
     }
     const due = t.dueDate
-      ? [{ idx: dayIndex(rangeStart, parseYmd(t.dueDate)), late: t.status !== 'done' && t.dueDate < ymd(new Date()), title: `${t.title} — due ${formatDate(t.dueDate)}` }]
+      ? [{ idx: dayIndex(rangeStart, parseYmd(t.dueDate)), late: t.status !== 'done' && t.dueDate < ymd(new Date()), title: `${t.title} — due ${formatDate(t.dueDate)}`, taskId: t.id }]
       : []
     if (t.dueDate && t.status !== 'done') points.push(due[0].idx)
     return { hours, points, due }
@@ -131,6 +162,8 @@ export function Gantt({
       meta: `${done}/${all.length}${left ? ` · ${formatHours(left)} left` : ''}`,
       color: pr.color,
       projectId: pr.id,
+      taskIds: visible.map((t) => t.id),
+      dropWs: w.id,
       span: spanOf(facts.flatMap((f) => f.points)),
       progress: all.length ? done / all.length : 0,
       hours,
@@ -148,6 +181,8 @@ export function Gantt({
         meta: f.t.estimateHours ? formatHours(f.t.estimateHours) : undefined,
         color: pr.color,
         projectId: pr.id,
+        taskIds: [f.t.id],
+        dragTask: f.t.id,
         span: spanOf(f.points),
         hours: f.hours,
         slots: new Set(),
@@ -180,6 +215,7 @@ export function Gantt({
           ),
           color: pr.color,
           projectId: pr.id,
+          taskIds: [],
           span: null,
           hours: new Map(),
           slots: slotDays((s) => s.projectId === pr.id && !s.workstreamId),
@@ -196,9 +232,73 @@ export function Gantt({
         const pts = kids.flatMap((r) => (r.span ? [r.span.from, r.span.to] : []))
         rows[start].span = spanOf(pts)
         for (const r of kids) for (const [i, h] of r.hours) rows[start].hours.set(i, (rows[start].hours.get(i) ?? 0) + h)
+        rows[start].taskIds = kids.flatMap((r) => r.taskIds)
         if (!open) rows.splice(before)
       }
     }
+  }
+
+  /** Apply a finished Move-mode drag. */
+  const applyMove = (r: RowData, kind: 'hours' | 'due' | 'bar', idx: number, delta: number, taskId?: string) => {
+    if (!delta) return
+    const ids = new Set(r.taskIds)
+    const tasks = r.taskIds.map((id) => p.get('tasks', id)).filter((t): t is Task => !!t)
+    if (kind === 'due') {
+      const t = taskId ? p.get('tasks', taskId) : undefined
+      if (!t?.dueDate) return
+      store.transact(`Moved due date of “${t.title}”`, () => shiftDue(t, delta))
+      nav.toast(`“${t.title}” now due ${formatDate(ymd(addDays(parseYmd(t.dueDate!), delta)))}`)
+      return
+    }
+    if (kind === 'hours') {
+      const bs = p.list('blocks').filter((b) => ids.has(b.taskId) && dayIndex(rangeStart, new Date(b.start)) === idx)
+      if (!bs.length) return
+      const to = addDays(rangeStart, idx + delta)
+      store.transact(`Moved ${plural(bs.length, 'work block')}`, () => bs.forEach((b) => shiftBlock(b, delta)))
+      nav.toast(`Moved ${plural(bs.length, 'work block')} to ${to.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`)
+      return
+    }
+    // Whole bar: future work and open due dates slide together.
+    const now = Date.now()
+    const bs = p.list('blocks').filter((b) => ids.has(b.taskId) && +new Date(b.end) > now)
+    const dues = tasks.filter((t) => t.dueDate && t.status !== 'done')
+    if (!bs.length && !dues.length) return
+    store.transact(`Shifted ${typeof r.label === 'string' ? `“${r.label}”` : 'plan'} ${daysText(delta)}`, () => {
+      bs.forEach((b) => shiftBlock(b, delta))
+      dues.forEach((t) => shiftDue(t, delta))
+    })
+    nav.toast(`Shifted ${plural(bs.length, 'work block')} and ${plural(dues.length, 'due date')} ${daysText(delta)}`)
+  }
+
+  const startMove = (e: React.PointerEvent<HTMLDivElement>, r: RowData) => {
+    const el = e.target as HTMLElement
+    const track = e.currentTarget
+    const rect = track.getBoundingClientRect()
+    const perDay = rect.width / days
+    const idx = Math.floor((e.clientX - rect.left) / perDay)
+    const dueEl = el.closest<HTMLElement>('.gantt__due')
+    const kind: 'hours' | 'due' | 'bar' | null = dueEl ? 'due' : el.closest('.gantt__hours') ? 'hours' : el.closest('.gantt__bar') ? 'bar' : null
+    if (!kind || !r.taskIds.length) return
+    e.preventDefault()
+    const taskId = dueEl?.dataset.task
+    const x0 = e.clientX
+    let delta = 0
+    setDrag({ row: r.key, kind, idx, taskId, delta: 0 })
+    const onMove = (ev: PointerEvent) => {
+      const d = Math.round((ev.clientX - x0) / perDay)
+      if (d !== delta) {
+        delta = d
+        setDrag({ row: r.key, kind, idx, taskId, delta: d })
+      }
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      setDrag(null)
+      applyMove(r, kind, idx, delta, taskId)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
   }
 
   const pct = (i: number) => `${(Math.max(0, Math.min(days, i)) / days) * 100}%`
@@ -229,9 +329,17 @@ export function Gantt({
         <label className="small row">
           <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Done tasks
         </label>
+        <Segmented
+          value={tool}
+          onChange={(v) => setTool(v as Tool)}
+          options={[
+            { value: 'plot', label: '📌 Plot' },
+            { value: 'move', label: '✋ Move' },
+          ]}
+        />
         <span className="grow" />
         <span className="small dim gantt-legend">
-          📌 click a day to plot work · <span className="gantt-legend__bar" /> planned span <span className="gantt-legend__slot" /> time slot ◆ due
+          {tool === 'plot' ? '📌 click a day to plot work' : '✋ drag hours, ◆ or a bar to another day · drag a task onto a workstream'} · <span className="gantt-legend__bar" /> planned span <span className="gantt-legend__slot" /> time slot ◆ due
         </span>
       </div>
       <div className="gantt" style={{ ['--days' as string]: days }}>
@@ -252,7 +360,25 @@ export function Gantt({
         </div>
         {rows.length === 0 && <p className="settings__hint gantt__empty">No workstreams yet.</p>}
         {rows.map((r) => (
-          <div key={r.key} className={`gantt__row gantt__row--d${r.depth} ${r.key.startsWith('p:') ? 'is-project' : r.key.startsWith('t:') ? 'is-task' : 'is-ws'} ${r.done ? 'is-done' : ''}`}>
+          <div
+            key={r.key}
+            onDragOver={(e) => {
+              if (!r.dropWs || !e.dataTransfer.types.includes(TASK_MIME)) return
+              e.preventDefault()
+              if (dropWs !== r.dropWs) setDropWs(r.dropWs)
+            }}
+            onDragLeave={() => dropWs === r.dropWs && setDropWs(null)}
+            onDrop={(e) => {
+              const id = e.dataTransfer.getData(TASK_MIME)
+              setDropWs(null)
+              if (!r.dropWs || !id) return
+              e.preventDefault()
+              const t = p.get('tasks', id)
+              if (!t || t.workstreamId === r.dropWs) return
+              moveTask(id, r.dropWs)
+              nav.toast(`Moved “${t.title}” to ${p.get('workstreams', r.dropWs)?.name ?? 'workstream'}`)
+            }}
+            className={`gantt__row gantt__row--d${r.depth} ${r.dropWs && dropWs === r.dropWs ? 'is-drop' : ''} ${r.key.startsWith('p:') ? 'is-project' : r.key.startsWith('t:') ? 'is-task' : 'is-ws'} ${r.done ? 'is-done' : ''}`}>
             <div className="gantt__label" style={{ paddingLeft: 8 + r.depth * 16 }}>
               {r.toggle ? (
                 <button className="gantt__tog" onClick={r.toggle.onToggle} aria-label={r.toggle.open ? 'Collapse' : 'Expand'}>
@@ -261,15 +387,28 @@ export function Gantt({
               ) : (
                 <span className="gantt__tog" />
               )}
-              <button className="gantt__name" onClick={r.onClick} disabled={!r.onClick} title={typeof r.label === 'string' ? r.label : undefined}>
+              <button
+                className="gantt__name"
+                onClick={r.onClick}
+                disabled={!r.onClick}
+                title={tool === 'move' && r.dragTask ? 'Drag onto a workstream row to move this task' : typeof r.label === 'string' ? r.label : undefined}
+                draggable={tool === 'move' && !!r.dragTask}
+                onDragStart={(e) => {
+                  if (!r.dragTask) return
+                  e.dataTransfer.setData(TASK_MIME, r.dragTask)
+                  e.dataTransfer.effectAllowed = 'move'
+                }}
+              >
                 {r.label}
               </button>
               {r.meta && <span className="gantt__meta">{r.meta}</span>}
             </div>
             <div
-              className="gantt__track gantt__track--plot"
-              title="Click a day to plot work"
+              className={`gantt__track ${tool === 'plot' ? 'gantt__track--plot' : 'gantt__track--move'}`}
+              title={tool === 'plot' ? 'Click a day to plot work' : r.taskIds.length ? 'Drag hours, ◆ or the bar to another day' : undefined}
+              onPointerDown={tool === 'move' ? (e) => startMove(e, r) : undefined}
               onClick={(e) => {
+                if (tool !== 'plot') return
                 if ((e.target as HTMLElement).closest('.gantt__due')) return
                 const rect = e.currentTarget.getBoundingClientRect()
                 const idx = Math.floor(((e.clientX - rect.left) / rect.width) * days)
@@ -283,8 +422,9 @@ export function Gantt({
               {todayIdx >= 0 && todayIdx < days && <div className="gantt__now" style={{ left: `calc(${pct(todayIdx)} + ${100 / days / 2}%)` }} />}
               {r.span && r.span.to >= 0 && r.span.from < days && (
                 <div
-                  className={`gantt__bar ${r.span.from < 0 ? 'is-cut-l' : ''} ${r.span.to >= days ? 'is-cut-r' : ''}`}
+                  className={`gantt__bar ${r.span.from < 0 ? 'is-cut-l' : ''} ${r.span.to >= days ? 'is-cut-r' : ''} ${drag?.row === r.key && drag.kind === 'bar' ? 'is-moving' : ''}`}
                   style={{
+                    transform: drag?.row === r.key && drag.kind === 'bar' ? `translateX(calc(${drag.delta} * 100% / ${r.span.to - r.span.from + 1}))` : undefined,
                     left: pct(r.span.from),
                     width: `calc(${pct(Math.min(days, r.span.to + 1))} - ${pct(r.span.from)})`,
                     background: `${r.color}${r.key.startsWith('t:') ? '55' : '40'}`,
@@ -298,14 +438,26 @@ export function Gantt({
               )}
               {[...r.hours].map(([i, h]) =>
                 i >= 0 && i < days && h > 0 ? (
-                  <div key={`h${i}`} className="gantt__hours" style={{ left: pct(i), width: pct(1) }} title={`${formatHours(h)} booked`}>
+                  <div
+                    key={`h${i}`}
+                    className={`gantt__hours ${drag?.row === r.key && drag.kind === 'hours' && drag.idx === i ? 'is-moving' : ''}`}
+                    style={{ left: pct(drag?.row === r.key && drag.kind === 'hours' && drag.idx === i ? i + drag.delta : i), width: pct(1) }}
+                    data-idx={i}
+                    title={`${formatHours(h)} booked`}
+                  >
                     <span style={{ background: r.color, opacity: Math.min(1, 0.35 + h / 4) }}>{weeks <= 4 ? formatHours(h).replace(/\s/g, '') : ''}</span>
                   </div>
                 ) : null,
               )}
               {r.due.map((d, k) =>
                 d.idx >= 0 && d.idx < days ? (
-                  <span key={`d${k}`} className={`gantt__due ${d.late ? 'is-late' : ''}`} style={{ left: `calc(${pct(d.idx)} + ${100 / days / 2}%)` }} title={d.title}>
+                  <span
+                    key={`d${k}`}
+                    data-task={d.taskId}
+                    className={`gantt__due ${d.late ? 'is-late' : ''} ${drag?.kind === 'due' && drag.row === r.key && drag.taskId === d.taskId ? 'is-moving' : ''}`}
+                    style={{ left: `calc(${pct(drag?.kind === 'due' && drag.row === r.key && drag.taskId === d.taskId ? d.idx + drag.delta : d.idx)} + ${100 / days / 2}%)` }}
+                    title={d.title}
+                  >
                     ◆
                   </span>
                 ) : null,

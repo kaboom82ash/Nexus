@@ -13,6 +13,8 @@ export interface ActionsMenuProps {
   onReload: () => void
   onSettings: () => void
   onDiagnostics: () => void
+  /** Opens the planner's Excel / PDF export and import. */
+  onPlannerExchange?: () => void
 }
 
 function digestSync(): boolean {
@@ -34,6 +36,7 @@ export function ActionsMenu({
   onReload,
   onSettings,
   onDiagnostics,
+  onPlannerExchange,
 }: ActionsMenuProps) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
@@ -93,6 +96,11 @@ export function ActionsMenu({
           <button className="menu__item" role="menuitem" onClick={run(onImport)}>
             ⬆ Import dashboard
           </button>
+          {onPlannerExchange && (
+            <button className="menu__item" role="menuitem" onClick={run(onPlannerExchange)}>
+              ⇅ Planner export &amp; import (Excel / PDF)
+            </button>
+          )}
           <div className="menu__sep" />
           <button className="menu__item" role="menuitem" onClick={run(onDiagnostics)}>
             🩺 Sign-in diagnostics

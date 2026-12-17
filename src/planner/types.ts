@@ -25,6 +25,8 @@ export interface Project extends Base {
   /** Saved Gmail search that defines "this project's email". */
   gmailQuery: string
   sortOrder: number
+  /** The project this one sits under (nested by drag and drop); null = top level. */
+  parentId?: string | null
 }
 
 export interface Workstream extends Base {

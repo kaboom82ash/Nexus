@@ -225,6 +225,11 @@ export default function App() {
             onReload={() => setDigestReload((n) => n + 1)}
             onSettings={() => setShowGlobalSettings(true)}
             onDiagnostics={() => setShowDiagnostics(true)}
+            onPlannerExchange={() => {
+              localStorage.setItem('nexus.planner.view', JSON.stringify({ name: 'exchange' }))
+              switchMode('planner')
+              window.dispatchEvent(new CustomEvent('nexus:planner-go', { detail: { name: 'exchange' } }))
+            }}
           />
           <input
             ref={fileInputRef}

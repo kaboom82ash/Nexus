@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
-import { compareUrgency, createTask, deleteProject, ensureContact, ensureWorkstream, isOverdue, projectStats, tasksOf } from '../actions'
+import { childProjects, compareUrgency, createTask, deleteProject, isWithin, projectTree, setProjectParent, ensureContact, ensureWorkstream, isOverdue, projectStats, tasksOf } from '../actions'
 import { formatHours, formatTime, startOfWeek } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { relatedEvents, searchThreads, googleMock, GoogleAuthNeeded, type ThreadSummary } from '../google'
 import { Board } from '../components/Board'
+import { RoutineRings } from '../components/RoutineRings'
+import { projectFreshness } from '../freshness'
 import { TaskRow } from '../components/TaskRow'
 import { ProjectFiles } from '../components/ProjectFiles'
 import { TileSummary } from '../components/TileSummary'
@@ -433,6 +435,7 @@ export function ProjectDashboard({ id }: { id: string }) {
   return (
     <div className="view">
       <div className="phead" style={{ borderLeftColor: project.color }}>
+        <ProjectCrumbs id={id} />
         <div className="phead__row">
           <InlineText className="phead__icon" value={project.icon} onSave={(v) => set({ icon: v || '📁' })} title="Click to change icon (any emoji)" />
           <InlineText className="phead__name" value={project.name} onSave={(v) => v && set({ name: v }, 'Renamed project')} />
@@ -475,6 +478,9 @@ export function ProjectDashboard({ id }: { id: string }) {
             Delete
           </button>
         </div>
+        <div className="phead__rings">
+          <RoutineRings projectId={id} color={project.color} max={12} />
+        </div>
         <div className="phead__goal">
           🎯 <InlineText value={project.goal} placeholder="Add a goal for this project" onSave={(v) => set({ goal: v }, 'Changed goal')} />
         </div>
@@ -516,6 +522,66 @@ export function ProjectDashboard({ id }: { id: string }) {
         />
       </div>
       <div className="tiles tiles--4">{layout.order.map((k) => tile(k))}</div>
+    </div>
+  )
+}
+
+/** Breadcrumb to the parent projects, a "put inside" picker and chips for sub-projects. */
+function ProjectCrumbs({ id }: { id: string }) {
+  const p = usePlanner()
+  const nav = useNav()
+  const project = p.get('projects', id)
+  if (!project) return null
+  const chain: Project[] = []
+  for (let cur = project.parentId ? p.get('projects', project.parentId) : undefined, g = 0; cur && g < 50; cur = cur.parentId ? p.get('projects', cur.parentId) : undefined, g++) chain.unshift(cur)
+  const kids = childProjects(id)
+  const options = projectTree().filter((x) => x.project.id !== id && !isWithin(x.project.id, id))
+  return (
+    <div className="pcrumbs">
+      <button className="pcrumbs__link" onClick={() => nav.go({ name: 'home' })}>
+        🏠 Projects
+      </button>
+      {chain.map((c) => (
+        <span key={c.id}>
+          <span className="dim"> › </span>
+          <button className="pcrumbs__link" onClick={() => nav.go({ name: 'project', id: c.id })}>
+            {c.icon} {c.name}
+          </button>
+        </span>
+      ))}
+      <span className="dim"> › </span>
+      <b>{project.name}</b>
+      <label className="pcrumbs__parent small dim" title="Put this project inside another one (you can also drag it in the sidebar or on Home)">
+        Inside{' '}
+        <select
+          value={project.parentId ?? ''}
+          onChange={(e) => {
+            if (!setProjectParent(id, e.target.value || null)) nav.toast('A project can’t go inside itself or one of its own sub-projects')
+          }}
+        >
+          <option value="">(top level)</option>
+          {options.map(({ project: o, depth }) => (
+            <option key={o.id} value={o.id}>
+              {'\u00a0\u00a0'.repeat(depth)}
+              {o.icon} {o.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {kids.length > 0 && (
+        <span className="pcrumbs__kids">
+          <span className="dim small">Sub-projects:</span>
+          {kids.map((k) => {
+            const st = projectStats(k.id)
+            return (
+              <button key={k.id} className="psub" style={{ borderColor: k.color }} onClick={() => nav.go({ name: 'project', id: k.id })}>
+                <i className={`light light--${projectFreshness(k.id).light}`} />
+                {k.icon} {k.name} <b>{st.open}</b>
+              </button>
+            )
+          })}
+        </span>
+      )}
     </div>
   )
 }

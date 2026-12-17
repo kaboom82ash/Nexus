@@ -4416,3 +4416,229 @@ body {
 .modal__panel:has(.gcopy) {
   width: min(720px, 100%);
 }
+
+/* ---------- Nested projects ---------- */
+.pnav__item.is-child {
+  font-size: 0.95em;
+}
+.pnav__item.is-dragging,
+.pcard.is-dragging {
+  opacity: 0.45;
+}
+.pnav__item.is-drop,
+.pcard.is-drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+  background: rgba(124, 92, 255, 0.08);
+}
+.pnav__sep.is-droppable {
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+}
+.pnav__sep.is-drop {
+  border-color: var(--accent);
+  background: rgba(124, 92, 255, 0.1);
+}
+.pnav__drophint {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--accent);
+  margin-left: 6px;
+}
+.pdropzone {
+  /* Floats over the page while dragging so the grid doesn't jump. */
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 60;
+  min-width: 360px;
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius);
+  padding: 16px 22px;
+  text-align: center;
+  color: var(--muted);
+  background: var(--bg-elev);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.pdropzone.is-drop {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pcard__subs,
+.pcrumbs__kids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+.psub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.psub:hover {
+  background: var(--bg);
+}
+.psub b {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.pcrumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.pcrumbs__link {
+  background: none;
+  border: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+}
+.pcrumbs__parent {
+  margin-left: 12px;
+}
+.pcrumbs__parent select {
+  font: inherit;
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+.pcrumbs__kids {
+  margin: 0 0 0 12px;
+}
+.phead__rings {
+  margin: 6px 0 2px;
+}
+.phead__rings:empty {
+  display: none;
+}
+
+/* ---------- Home: sections under the tiles ---------- */
+.home-below {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+.pcardsec {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.pcardsec__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.pcardsec__head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.chip--sm {
+  font-size: 11px;
+  padding: 1px 7px;
+}
+.openr__list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 4px 16px;
+}
+.openr__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.openr__tick {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+  padding: 0;
+  flex: none;
+}
+.openr__tick:hover {
+  border-color: var(--ok, #22c55e);
+  color: var(--ok, #22c55e);
+}
+.openr__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.openr__title {
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cal-layout--embed {
+  grid-template-columns: 1fr !important;
+}
+
+/* ---------- Timeline: Move tool ---------- */
+.gantt__track--move .gantt__hours,
+.gantt__track--move .gantt__bar,
+.gantt__track--move .gantt__due {
+  cursor: grab;
+  touch-action: none;
+}
+.gantt__track--move {
+  user-select: none;
+}
+.gantt__hours.is-moving,
+.gantt__due.is-moving,
+.gantt__bar.is-moving {
+  cursor: grabbing;
+  opacity: 0.85;
+  z-index: 5;
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+.gantt__row.is-drop {
+  background: rgba(124, 92, 255, 0.1);
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+.gantt__name[draggable='true'] {
+  cursor: grab;
+}
+.home-gantt .gantt {
+  max-height: 560px;
+  overflow: auto;
+}

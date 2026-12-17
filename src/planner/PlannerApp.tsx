@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePlanner } from './store'
-import { compareTasks, sortedProjects, workstreamsOf } from './actions'
+import { PROJECT_MIME, compareTasks, projectTree, setProjectParent, workstreamsOf } from './actions'
 import { startSync, useSyncStatus } from './sync'
 import { NavContext, ProjectDot, UndoToast, type Nav, type View } from './ui'
 import { QuickAddModal } from './components/QuickAdd'
@@ -30,14 +30,10 @@ function loadView(): View {
 
 const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
   { view: { name: 'home' }, icon: '🏠', label: 'Home' },
-  { view: { name: 'today' }, icon: '☀️', label: 'Today' },
-  { view: { name: 'week' }, icon: '🗓', label: 'This week' },
-  { view: { name: 'master' }, icon: '📋', label: 'Master list' },
   { view: { name: 'calendar' }, icon: '📆', label: 'Calendar' },
   { view: { name: 'timeline' }, icon: '▤', label: 'Timeline' },
   { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
   { view: { name: 'contacts' }, icon: '👤', label: 'Contacts' },
-  { view: { name: 'exchange' }, icon: '⇅', label: 'Export & import' },
   { view: { name: 'settings' }, icon: '⚙', label: 'Settings' },
 ]
 
@@ -71,6 +67,8 @@ export function PlannerApp() {
   const [qa, setQa] = useState<null | { projectId?: string; workstreamId?: string; text?: string }>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const [navOpen, setNavOpen] = useState(false)
+  const [dragProject, setDragProject] = useState<string | null>(null)
+  const [dropOn, setDropOn] = useState<string | null>(null)
   // Projects expanded in the left panel to show their workstreams.
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     try {
@@ -90,6 +88,15 @@ export function PlannerApp() {
   useEffect(() => {
     void startSync()
   }, [])
+  // The app's Actions menu (outside the planner) can open a planner view.
+  useEffect(() => {
+    const onGo = (e: Event) => {
+      const v = (e as CustomEvent<View>).detail
+      if (v && typeof v.name === 'string') go(v)
+    }
+    window.addEventListener('nexus:planner-go', onGo)
+    return () => window.removeEventListener('nexus:planner-go', onGo)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.documentElement.dataset.theme = p.settings.theme
   }, [p.settings.theme])
@@ -134,7 +141,6 @@ export function PlannerApp() {
     (view.name !== 'project' || !!p.get('projects', view.id)) &&
     (view.name !== 'workstream' || !!p.get('workstreams', view.id))
   const currentWs = view.name === 'workstream' ? p.get('workstreams', view.id) : undefined
-  const projects = sortedProjects().filter((x) => x.status === 'active')
 
   let body
   switch (viewOk ? view.name : 'home') {
@@ -191,12 +197,52 @@ export function PlannerApp() {
               <span className="pnav__icon">{it.icon}</span> {it.label}
             </button>
           ))}
-          <div className="pnav__sep">Projects</div>
-          {projects.map((pr) => {
+          <div
+            className={`pnav__sep ${dragProject ? 'is-droppable' : ''} ${dropOn === 'top' ? 'is-drop' : ''}`}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(PROJECT_MIME)) return
+              e.preventDefault()
+              setDropOn('top')
+            }}
+            onDragLeave={() => setDropOn(null)}
+            onDrop={(e) => {
+              const id = e.dataTransfer.getData(PROJECT_MIME)
+              setDropOn(null)
+              if (id) setProjectParent(id, null)
+            }}
+          >
+            Projects{dragProject && <span className="pnav__drophint"> · drop here for top level</span>}
+          </div>
+          {projectTree((x) => x.status === 'active').map(({ project: pr, depth }) => {
             const isOpen = expanded.has(pr.id) || currentWs?.projectId === pr.id
             return (
-              <div key={pr.id} className="pnav__group">
-                <div className={`pnav__item pnav__item--project ${isActive({ name: 'project', id: pr.id }) ? 'is-on' : ''}`}>
+              <div key={pr.id} className="pnav__group" style={depth ? { marginLeft: depth * 14 } : undefined}>
+                <div
+                  className={`pnav__item pnav__item--project ${isActive({ name: 'project', id: pr.id }) ? 'is-on' : ''} ${depth ? 'is-child' : ''} ${dropOn === pr.id ? 'is-drop' : ''} ${dragProject === pr.id ? 'is-dragging' : ''}`}
+                  draggable
+                  title="Drag onto another project to nest it inside"
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(PROJECT_MIME, pr.id)
+                    e.dataTransfer.effectAllowed = 'move'
+                    setDragProject(pr.id)
+                  }}
+                  onDragEnd={() => {
+                    setDragProject(null)
+                    setDropOn(null)
+                  }}
+                  onDragOver={(e) => {
+                    if (!e.dataTransfer.types.includes(PROJECT_MIME) || dragProject === pr.id) return
+                    e.preventDefault()
+                    setDropOn(pr.id)
+                  }}
+                  onDragLeave={() => setDropOn((d) => (d === pr.id ? null : d))}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const id = e.dataTransfer.getData(PROJECT_MIME)
+                    setDropOn(null)
+                    if (id && !setProjectParent(id, pr.id)) nav.toast('A project can’t go inside itself or one of its own sub-projects')
+                  }}
+                >
                   <button
                     className="pnav__chev"
                     onClick={() => toggleExpanded(pr.id)}

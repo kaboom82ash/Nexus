@@ -281,10 +281,61 @@ export function deleteWorkstream(id: string) {
   })
 }
 
+/** Drag-and-drop type for moving a project (to nest it). */
+export const PROJECT_MIME = 'application/x-nexus-project'
+
+/** Direct sub-projects, in sidebar order. */
+export function childProjects(id: string): Project[] {
+  return sortedProjects().filter((x) => x.parentId === id)
+}
+
+/** True when `ancestorId` is `id` itself or sits above it. */
+export function isWithin(id: string, ancestorId: string): boolean {
+  let cur: string | null | undefined = id
+  for (let guard = 0; cur && guard < 100; guard++) {
+    if (cur === ancestorId) return true
+    cur = store.get('projects', cur)?.parentId
+  }
+  return false
+}
+
+/**
+ * Nest a project under another (or back to the top with null). Refuses to put
+ * a project inside itself or one of its own sub-projects. Returns false then.
+ */
+export function setProjectParent(id: string, parentId: string | null): boolean {
+  const pr = store.get('projects', id)
+  if (!pr) return false
+  if (parentId && (parentId === id || isWithin(parentId, id))) return false
+  if ((pr.parentId ?? null) === parentId) return true
+  const parent = parentId ? store.get('projects', parentId) : undefined
+  store.patch('projects', id, { parentId }, parent ? `Moved “${pr.name}” under “${parent.name}”` : `Moved “${pr.name}” to the top level`)
+  return true
+}
+
+/** Projects as a tree: each with its depth, parents before children. */
+export function projectTree(filter: (p: Project) => boolean = () => true): { project: Project; depth: number }[] {
+  const all = sortedProjects().filter(filter)
+  const ids = new Set(all.map((x) => x.id))
+  const out: { project: Project; depth: number }[] = []
+  const walk = (parent: string | null, depth: number) => {
+    for (const pr of all) {
+      const pid = pr.parentId && ids.has(pr.parentId) ? pr.parentId : null
+      if (pid !== parent) continue
+      out.push({ project: pr, depth })
+      if (depth < 20) walk(pr.id, depth + 1)
+    }
+  }
+  walk(null, 0)
+  return out
+}
+
 export function deleteProject(id: string) {
   const p = store.get('projects', id)
   if (!p) return
   store.transact(`Deleted project “${p.name}”`, () => {
+    // Sub-projects move up a level rather than being deleted.
+    for (const c of childProjects(id)) store.patch('projects', c.id, { parentId: p.parentId ?? null })
     for (const w of workstreamsOf(id)) deleteWorkstream(w.id)
     for (const r of store.list('routineItems')) {
       if (r.projectId !== id) continue

@@ -3,7 +3,10 @@ import { LIGHT_LABEL, agoText, projectFreshness, workstreamFreshness } from '../
 import { RoutineRings } from '../components/RoutineRings'
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
-import { createProject, projectStats, sortedProjects, workstreamsOf } from '../actions'
+import { PROJECT_MIME, childProjects, createProject, projectStats, setProjectParent, sortedProjects, workstreamsOf } from '../actions'
+import { OpenRoutinesCard } from '../components/OpenRoutines'
+import { CalendarView } from './CalendarView'
+import { Gantt } from './Timeline'
 import { formatHours, formatTime, todayStr } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { sessionIntervals } from '../scheduler'
@@ -99,7 +102,23 @@ export function Home() {
   const nav = useNav()
   const [name, setName] = useState('')
   const [showPaused, setShowPaused] = useState(false)
-  const projects = sortedProjects().filter((x) => showPaused || x.status === 'active')
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [dropId, setDropId] = useState<string | null>(null)
+  const toast = nav.toast
+  const visible = sortedProjects().filter((x) => showPaused || x.status === 'active')
+  const visibleIds = new Set(visible.map((x) => x.id))
+  // Sub-projects live inside their parent's card; only roots get a card of their own.
+  const projects = visible.filter((x) => !x.parentId || !visibleIds.has(x.parentId))
+  const nest = (id: string, parentId: string | null) => {
+    const child = store.get('projects', id)
+    if (!child || (child.parentId ?? null) === parentId) return
+    if (setProjectParent(id, parentId)) toast(parentId ? `${child.name} is now inside ${store.get('projects', parentId)?.name}` : `${child.name} is now a top-level project`)
+    else toast('A project cannot go inside itself or its own sub-project')
+  }
+  const endDrag = () => {
+    setDragId(null)
+    setDropId(null)
+  }
 
   return (
     <div className="view">
@@ -141,13 +160,57 @@ export function Home() {
           Type a name above and press Enter, or import your Evernote list in Settings.
         </Empty>
       ) : (
+        <>
+        {dragId && store.get('projects', dragId)?.parentId && (
+          <div
+            className={`pdropzone ${dropId === '__top' ? 'is-drop' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDropId('__top')
+            }}
+            onDragLeave={() => setDropId(null)}
+            onDrop={(e) => {
+              e.preventDefault()
+              const id = e.dataTransfer.getData(PROJECT_MIME) || dragId
+              endDrag()
+              if (id) nest(id, null)
+            }}
+          >
+            Drop here to make it a top-level project
+          </div>
+        )}
         <div className="pgrid">
           {projects.map((pr) => {
             const s = projectStats(pr.id)
             const load = projectWeekLoad(pr.id)
             const next = nextSession(pr.id)
             return (
-              <button key={pr.id} className="pcard" style={{ borderTopColor: pr.color }} onClick={() => nav.go({ name: 'project', id: pr.id })}>
+              <button
+                key={pr.id}
+                className={`pcard ${dragId === pr.id ? 'is-dragging' : ''} ${dropId === pr.id ? 'is-drop' : ''}`}
+                style={{ borderTopColor: pr.color }}
+                onClick={() => nav.go({ name: 'project', id: pr.id })}
+                draggable
+                title="Drag onto another project to put it inside"
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(PROJECT_MIME, pr.id)
+                  e.dataTransfer.effectAllowed = 'move'
+                  setDragId(pr.id)
+                }}
+                onDragEnd={endDrag}
+                onDragOver={(e) => {
+                  if (!dragId || dragId === pr.id) return
+                  e.preventDefault()
+                  if (dropId !== pr.id) setDropId(pr.id)
+                }}
+                onDragLeave={() => dropId === pr.id && setDropId(null)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const id = e.dataTransfer.getData(PROJECT_MIME) || dragId
+                  endDrag()
+                  if (id && id !== pr.id) nest(id, pr.id)
+                }}
+              >
                 <div className="pcard__head">
                   <span className="pcard__icon" style={{ background: `${pr.color}26` }}>{pr.icon}</span>
                   <span className="pcard__name">{pr.name}</span>
@@ -241,6 +304,7 @@ export function Home() {
                     })}
                 </div>
                 <RoutineRings projectId={pr.id} color={pr.color} />
+                <SubProjects parentId={pr.id} visibleIds={visibleIds} onDragStart={setDragId} onDragEnd={endDrag} />
                 <div className="pcard__next">
                   {next
                     ? `Next session ${next.toLocaleDateString(undefined, { weekday: 'short' })} ${formatTime(next)}`
@@ -252,7 +316,68 @@ export function Home() {
             )
           })}
         </div>
+        </>
       )}
+      <div className="home-below">
+        <OpenRoutinesCard />
+        <Card title="📆 This week" className="home-week">
+          <CalendarView embedded />
+        </Card>
+        <Card title="📊 Timeline" className="home-gantt">
+          <Gantt weeks={4} />
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+/** Chips for a project's sub-projects inside its card; each can be dragged out or onto another card. */
+function SubProjects({
+  parentId,
+  visibleIds,
+  onDragStart,
+  onDragEnd,
+}: {
+  parentId: string
+  visibleIds: Set<string>
+  onDragStart: (id: string) => void
+  onDragEnd: () => void
+}) {
+  const nav = useNav()
+  const kids = childProjects(parentId).filter((x) => visibleIds.has(x.id))
+  if (!kids.length) return null
+  return (
+    <div className="pcard__subs" onClick={(e) => e.stopPropagation()}>
+      {kids.map((k) => {
+        const s = projectStats(k.id)
+        const fr = projectFreshness(k.id)
+        const grand = childProjects(k.id).filter((x) => visibleIds.has(x.id)).length
+        return (
+          <span
+            key={k.id}
+            className="psub"
+            role="link"
+            tabIndex={0}
+            draggable
+            style={{ borderColor: k.color }}
+            title={`${k.name}: ${s.open} open${grand ? `, ${grand} sub-project${grand > 1 ? 's' : ''}` : ''}. Drag onto another project to move it.`}
+            onClick={() => nav.go({ name: 'project', id: k.id })}
+            onKeyDown={(e) => e.key === 'Enter' && nav.go({ name: 'project', id: k.id })}
+            onDragStart={(e) => {
+              e.stopPropagation()
+              e.dataTransfer.setData(PROJECT_MIME, k.id)
+              e.dataTransfer.effectAllowed = 'move'
+              onDragStart(k.id)
+            }}
+            onDragEnd={onDragEnd}
+          >
+            <i className={`light light--${fr.light}`} />
+            {k.icon} {k.name}
+            <b>{s.open}</b>
+            {grand > 0 && <span className="dim">+{grand}</span>}
+          </span>
+        )
+      })}
     </div>
   )
 }
@@ -270,7 +395,9 @@ function Launchpad() {
   const tiles = [
     { icon: '＋', title: 'Add tasks', sub: 'step by step', color: '#6366f1', on: () => nav.quickAdd() },
     { icon: '☀️', title: 'Today', sub: dueNow ? `${dueNow} due or overdue` : 'nothing due', color: '#f59e0b', on: () => nav.go({ name: 'today' }) },
-    { icon: '✨', title: 'Plan my week', sub: week ? `${week} flagged this week` : 'fill your time slots', color: '#22c55e', on: () => nav.go({ name: 'calendar' }) },
+    { icon: '🗓', title: 'This week', sub: week ? `${week} flagged` : 'what’s planned', color: '#a855f7', on: () => nav.go({ name: 'week' }) },
+    { icon: '📋', title: 'Master list', sub: `${open.length} open tasks`, color: '#ec4899', on: () => nav.go({ name: 'master' }) },
+    { icon: '✨', title: 'Plan my week', sub: 'fill your time slots', color: '#22c55e', on: () => nav.go({ name: 'calendar' }) },
     { icon: '▤', title: 'Timeline', sub: 'every workstream', color: '#06b6d4', on: () => nav.go({ name: 'timeline' }) },
   ]
   return (
