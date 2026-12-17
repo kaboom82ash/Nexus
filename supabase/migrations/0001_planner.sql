@@ -9,7 +9,7 @@ create extension if not exists "pgcrypto";
 
 -- Shared trigger: keep updated_at fresh when the client does not send one.
 create or replace function public.planner_touch_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = '' as $$
 begin
   if new.updated_at is null or new.updated_at = old.updated_at then
     new.updated_at := now();
@@ -177,7 +177,7 @@ begin
     execute format('drop policy if exists "own rows" on public.%I', t);
     execute format(
       'create policy "own rows" on public.%I for all to authenticated
-         using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+         using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
     execute format('drop trigger if exists touch_updated_at on public.%I', t);
     execute format(
       'create trigger touch_updated_at before update on public.%I
