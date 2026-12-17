@@ -178,7 +178,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
       <div className="rdlg">
         <div className="rprompt__head">
           <span className="rprompt__icon" style={project ? { background: `${project.color}26` } : undefined}>
-            {item.cadence === 'daily' ? '☀️' : item.cadence === 'weekly' ? '🗓' : '📆'}
+            {item.cadence === 'daily' ? '☀️' : item.cadence === 'weekly' ? '🗓' : item.cadence === 'yearly' ? '🎆' : '📆'}
           </span>
           <div>
             <h3>

@@ -5,7 +5,8 @@ import { RoutineDialog } from './RoutineDialog'
 import { RING_WINDOW_LABEL, projectRoutines, routineProgress, toggleRoutineNow } from '../routines'
 import type { RoutineItem } from '../types'
 
-const CAD_SHORT = { daily: 'D', weekly: 'W', monthly: 'M' } as const
+const CAD_SHORT = { daily: 'D', weekly: 'W', monthly: 'M', yearly: 'Y' } as const
+const CAD_NAME = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as const
 
 /** One ring: filled share = ticks in the recent window; a check in the middle when this period is done. */
 export function RoutineRing({ item, color, size = 46, onClick, readOnly }: { item: RoutineItem; color: string; size?: number; onClick?: () => void; readOnly?: boolean }) {
@@ -17,9 +18,9 @@ export function RoutineRing({ item, color, size = 46, onClick, readOnly }: { ite
     <span
       role={readOnly ? undefined : 'button'}
       tabIndex={readOnly ? undefined : 0}
-      className={`rring ${current ? 'is-now' : ''} ${state === 'doing' ? 'is-doing' : ''}`}
-      title={`${item.title} · ${item.cadence}\n${done} of ${of} done (${RING_WINDOW_LABEL[item.cadence]})${missed ? `\n${missed} earlier one${missed > 1 ? 's' : ''} still open` : ''}${item.estimateHours ? `\n${item.estimateHours}h each time` : ''}\n${onClick ? 'Click to open' : current ? 'Done this period, click to undo' : 'Click to tick for this period'}`}
-      aria-label={`${item.title}: ${done} of ${of} done, ${current ? 'done' : 'not done'} this period`}
+      className={`rring rring--${item.cadence} ${current ? 'is-now' : 'is-todo'} ${state === 'doing' ? 'is-doing' : ''}`}
+      title={`${item.title} · ${CAD_NAME[item.cadence]} · ${current ? 'done this period' : 'needs doing'}\n${done} of ${of} done (${RING_WINDOW_LABEL[item.cadence]})${missed ? `\n${missed} earlier one${missed > 1 ? 's' : ''} still open` : ''}${item.estimateHours ? `\n${item.estimateHours}h each time` : ''}\n${onClick ? 'Click to open' : current ? 'Done this period, click to undo' : 'Click to tick for this period'}`}
+      aria-label={`${CAD_NAME[item.cadence]} routine ${item.title}: ${current ? 'done' : 'needs doing'} this period, ${done} of ${of} done`}
       onClick={(e) => {
         if (readOnly) return
         e.stopPropagation()
@@ -47,13 +48,16 @@ export function RoutineRing({ item, color, size = 46, onClick, readOnly }: { ite
           strokeDasharray={`${c * v} ${c}`}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
+        {/* The cadence letter sits in the middle: D, W, M or Y. */}
         <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" className="rring__txt">
-          {current ? '✓' : `${done}/${of}`}
+          {CAD_SHORT[item.cadence]}
         </text>
       </svg>
+      <span className={`rring__badge ${current ? 'is-done' : 'is-due'}`} aria-hidden>
+        {current ? '✓' : '!'}
+      </span>
       {missed > 0 && <span className="rring__missed">+{missed}</span>}
       <span className="rring__label">
-        <span className="rring__cad">{CAD_SHORT[item.cadence]}</span>
         {item.prompt ? '✨ ' : ''}
         {item.title}
       </span>

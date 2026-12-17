@@ -1313,7 +1313,7 @@ button.mailrow:hover {
 /* ---------- routines ---------- */
 .rgrid {
   display: grid;
-  grid-template-columns: 90px repeat(3, minmax(0, 1fr));
+  grid-template-columns: 90px repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 .rgrid__colhead {
@@ -3101,7 +3101,7 @@ body {
 /* ---------- project routines ---------- */
 .prout {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
 }
 .prout__col {
@@ -3113,6 +3113,8 @@ body {
 .prout__col--daily { border-top: 3px solid #fbbf24; }
 .prout__col--weekly { border-top: 3px solid var(--accent); }
 .prout__col--monthly { border-top: 3px solid var(--accent-2); }
+.prout__col--yearly { border-top: 3px solid #ec4899; }
+@media (max-width: 1100px) { .prout { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .prout__head {
   display: flex;
   gap: 10px;
@@ -5225,4 +5227,250 @@ a.hsum__line:hover {
   .calchip {
     flex: 0 0 auto;
   }
+}
+
+/* routine circles: cadence letter in the middle, a badge says done or due */
+.rring__txt {
+  font-size: 14px;
+  font-weight: 800;
+}
+.rring.is-now .rring__txt {
+  fill: var(--text);
+  font-size: 14px;
+}
+.rring__badge {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  color: #fff;
+}
+.rring__badge.is-done {
+  background: var(--ok);
+}
+.rring__badge.is-due {
+  background: var(--warn);
+}
+.rring.is-todo svg circle:first-child {
+  stroke: color-mix(in srgb, var(--warn) 30%, var(--bg-elev-2));
+}
+.rring.is-doing .rring__badge.is-due {
+  background: #3b82f6;
+}
+
+/* ---------- Home: families of projects and open routines on tiles ---------- */
+.pfam {
+  margin-top: 18px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--pc, var(--accent));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--pc, var(--accent)) 5%, transparent);
+}
+.pfam__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pfam__head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.pfam__dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.pcard__under {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+.pcopen {
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+  display: grid;
+  gap: 3px;
+  cursor: default;
+}
+.pcopen__head {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--warn);
+}
+.pcopen__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.pcopen__tick {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+.pcopen__tick:hover {
+  background: color-mix(in srgb, var(--ok) 30%, transparent);
+}
+.pcopen__cad {
+  font-size: 9.5px;
+  font-weight: 800;
+  border-radius: 4px;
+  padding: 0 4px;
+  color: #fff;
+  background: var(--text-faint);
+}
+.pcopen__cad--daily { background: #f59e0b; }
+.pcopen__cad--weekly { background: #8b5cf6; }
+.pcopen__cad--monthly { background: #06b6d4; }
+.pcopen__cad--yearly { background: #ec4899; }
+.pcopen__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pcopen__title:hover {
+  text-decoration: underline;
+}
+.pcopen__missed {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--warn);
+  border-radius: 999px;
+  padding: 0 6px;
+}
+
+/* ---------- sidebar pop-out buttons and pop-out windows ---------- */
+.pnav__line {
+  display: flex;
+  align-items: center;
+}
+.pnav__line .pnav__item {
+  flex: 1;
+  min-width: 0;
+}
+.pnav__pop {
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pnav__line:hover .pnav__pop,
+.pnav__pop:focus-visible {
+  opacity: 1;
+}
+.pnav__pop:hover {
+  background: var(--bg-elev-2);
+  color: var(--text);
+}
+.planner.planner--popout {
+  grid-template-columns: 1fr;
+  min-height: 100vh;
+}
+.planner--popout .pnav,
+.planner--popout .pnav__toggle,
+.planner--popout .pbottom {
+  display: none !important;
+}
+@media (hover: none), (max-width: 760px) {
+  .pnav__pop {
+    display: none;
+  }
+}
+
+/* ---------- new email on a workstream ---------- */
+.wsmail {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-faint);
+  border-radius: 999px;
+  padding: 2px 6px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.wsmail.is-new {
+  color: #fff;
+  background: #3b82f6;
+}
+.wsmail b {
+  font-size: 10.5px;
+}
+.wsmail:hover {
+  filter: brightness(1.15);
+}
+.wsmaild {
+  width: min(620px, 92vw);
+  display: grid;
+  gap: 10px;
+}
+.wsmaild__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wsmaild__head h3 {
+  margin: 0;
+}
+.wsmaild__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 60vh;
+  overflow: auto;
+}
+.wsmaild__list li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.wsmaild__list li.is-new {
+  border-color: #3b82f6;
+}
+.wsmaild__subj {
+  font-weight: 650;
+  color: var(--text);
+}
+.wsmaild__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3b82f6;
+  margin-right: 6px;
+}
+.wsmaild__snip {
+  color: var(--text-dim);
+  margin-top: 2px;
+}
+.wsmaild__foot {
+  justify-content: flex-end;
 }

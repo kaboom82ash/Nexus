@@ -4,10 +4,10 @@ import { createTask, ensureWorkstream, logActivity } from './actions'
 import type { Cadence, RoutineCheck, RoutineItem, RoutineStatus, Task } from './types'
 
 /** How many recent periods a routine's ring covers. */
-export const RING_WINDOW: Record<Cadence, number> = { daily: 7, weekly: 4, monthly: 3 }
-export const RING_WINDOW_LABEL: Record<Cadence, string> = { daily: 'last 7 work days', weekly: 'last 4 weeks', monthly: 'last 3 months' }
+export const RING_WINDOW: Record<Cadence, number> = { daily: 7, weekly: 4, monthly: 3, yearly: 1 }
+export const RING_WINDOW_LABEL: Record<Cadence, string> = { daily: 'last 7 work days', weekly: 'last 4 weeks', monthly: 'last 3 months', yearly: 'this year' }
 /** How far back a missed occurrence stays open before it drops off. */
-const CARRY_WINDOW: Record<Cadence, number> = { daily: 14, weekly: 8, monthly: 6 }
+const CARRY_WINDOW: Record<Cadence, number> = { daily: 14, weekly: 8, monthly: 6, yearly: 2 }
 
 export type OccurrenceState = 'todo' | RoutineStatus
 
@@ -16,7 +16,8 @@ export function stepBack(d: Date, cadence: Cadence): Date {
   if (cadence === 'weekly') return addDays(d, -7)
   const x = new Date(d)
   x.setDate(1)
-  x.setMonth(x.getMonth() - 1)
+  if (cadence === 'yearly') x.setFullYear(x.getFullYear() - 1)
+  else x.setMonth(x.getMonth() - 1)
   return x
 }
 
@@ -35,6 +36,7 @@ export function periodLabel(cadence: Cadence, date: Date): string {
     const mon = addDays(date, -((date.getDay() + 6) % 7))
     return `Week of ${mon.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
   }
+  if (cadence === 'yearly') return String(date.getFullYear())
   return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 }
 
@@ -148,7 +150,7 @@ export function markRoutineDone(item: RoutineItem, extra: Partial<RoutineCheck> 
 }
 
 export function projectRoutines(projectId: string): RoutineItem[] {
-  const order: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2 }
+  const order: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2, yearly: 3 }
   return store
     .list('routineItems')
     .filter((i) => i.projectId === projectId)
@@ -159,6 +161,7 @@ export function projectRoutines(projectId: string): RoutineItem[] {
 export function perWeek(cadence: Cadence): number {
   if (cadence === 'daily') return store.settings.workDays.length
   if (cadence === 'weekly') return 1
+  if (cadence === 'yearly') return 1 / 52
   return 12 / 52
 }
 

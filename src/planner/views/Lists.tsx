@@ -97,7 +97,7 @@ export function Today() {
   const callBack = callBackTasks()
   const ids = [...overdue, ...dueToday, ...followUps].map((t) => t.id)
   const sel = useTaskKeys(ids)
-  const cadOrder = { daily: 0, weekly: 1, monthly: 2 }
+  const cadOrder = { daily: 0, weekly: 1, monthly: 2, yearly: 3 }
   const routineToday = p
     .list('routineItems')
     .filter((i) => !i.projectId || p.get('projects', i.projectId)?.status === 'active')
@@ -157,7 +157,7 @@ export function Today() {
                 <button className="ritem__title" onClick={() => setRoutineOpen(i.id)}>
                   {i.title}
                 </button>
-                {i.cadence !== 'daily' && <span className="rring__cad">{i.cadence === 'weekly' ? 'W' : 'M'}</span>}
+                {i.cadence !== 'daily' && <span className="rring__cad">{i.cadence === 'weekly' ? 'W' : i.cadence === 'yearly' ? 'Y' : 'M'}</span>}
                 {prog.missed > 0 && <span className="ritem__missed" title="Earlier ones still open">+{prog.missed}</span>}
                 {i.estimateHours ? <span className="ritem__hrs">{formatHours(i.estimateHours)}</span> : null}
               </div>

@@ -79,6 +79,22 @@ class PlannerStore {
     this.data = { ...emptyData(), ...loaded }
     this.settings = { ...DEFAULT_SETTINGS, ...load<Partial<PlannerSettings>>(SETTINGS_KEY, {}) }
     this.queue = load<PendingOp[]>(QUEUE_KEY, [])
+    // Another window of the planner (a pop-out) saved: take its copy so both windows match.
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', (e) => {
+        if (e.storageArea !== localStorage || !e.newValue) return
+        try {
+          if (e.key === DATA_KEY) this.data = { ...emptyData(), ...(JSON.parse(e.newValue) as Partial<PlannerData>) }
+          else if (e.key === SETTINGS_KEY) this.settings = { ...DEFAULT_SETTINGS, ...(JSON.parse(e.newValue) as Partial<PlannerSettings>) }
+          else if (e.key === QUEUE_KEY) this.queue = JSON.parse(e.newValue) as PendingOp[]
+          else return
+        } catch {
+          return
+        }
+        this.version++
+        for (const l of this.listeners) l()
+      })
+    }
   }
 
   // ---- subscription --------------------------------------------------------

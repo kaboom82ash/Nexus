@@ -9,6 +9,7 @@ import { Gantt } from './Timeline'
 import { Card, Empty, InlineText, ProgressBar, ProjectDot, Segmented, useNav } from '../ui'
 import { Bookmarks } from '../components/Bookmarks'
 import { BlockedBadge, WsLinks } from '../components/WsLinks'
+import { WsMailIcon } from '../components/WsMail'
 
 /**
  * One workstream: its tasks as a checklist, its recurring time slots, and a
@@ -61,6 +62,7 @@ export function WorkstreamView({ id }: { id: string }) {
           <InlineText value={ws.name} onSave={(v) => v && store.patch('workstreams', id, { name: v }, 'Renamed workstream')} />
         </h2>
         <BlockedBadge wsId={id} />
+        <WsMailIcon wsId={id} always />
         <div className="wshead__stats small">
           <b>{done.length}</b>/{tasks.length} done · <b>{formatHours(left)}</b> left
           {slotHours > 0 ? (

@@ -7,7 +7,7 @@
 export type Priority = 'high' | 'med' | 'low'
 export type TaskStatus = 'todo' | 'doing' | 'waiting' | 'done'
 export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly'
-export type Cadence = 'daily' | 'weekly' | 'monthly'
+export type Cadence = 'daily' | 'weekly' | 'monthly' | 'yearly'
 
 interface Base {
   id: string

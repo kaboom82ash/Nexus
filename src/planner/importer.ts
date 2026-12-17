@@ -166,6 +166,7 @@ export function parseEvernoteHtml(html: string): ImportResult {
     const cadenceOf = (i: number): Cadence | null => {
       const h = (header[i] ?? '').toLowerCase()
       if (h.startsWith('month')) return 'monthly'
+      if (h.startsWith('year') || h.startsWith('annual')) return 'yearly'
       if (h.startsWith('week')) return 'weekly'
       if (h.startsWith('dai')) return 'daily'
       return null

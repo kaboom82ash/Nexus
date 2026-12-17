@@ -16,6 +16,7 @@ import { formatHours } from '../dates'
 import { InlineText, useNav } from '../ui'
 import { TASK_MIME, TaskRow } from './TaskRow'
 import type { Task, Workstream } from '../types'
+import { WsMailIcon } from './WsMail'
 
 /** Inline "+ Add task" row: Enter adds and keeps focus; pasting many lines adds many. */
 export function AddTaskRow({ workstream }: { workstream: Workstream }) {
@@ -127,6 +128,7 @@ export function WorkstreamColumn({
           ↗
         </button>
         <BlockedBadge wsId={workstream.id} />
+        <WsMailIcon wsId={workstream.id} />
         <span className="wscol__count">
           {all.length - doneCount}
           {openHours > 0 && ` · ${formatHours(openHours)}`}

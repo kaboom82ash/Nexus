@@ -1,9 +1,16 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { PasscodeGate } from './components/PasscodeGate'
 import './index.css'
 import './planner/planner.css'
+
+const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ default: m.PlannerApp })))
+
+// "?popout=calendar" opens one planner view on its own, for a second window beside the main one.
+const POPOUTS = ['calendar', 'timeline', 'routines', 'contacts'] as const
+const popoutParam = new URLSearchParams(location.search).get('popout')
+const popout = POPOUTS.find((v) => v === popoutParam)
 
 const rootEl = document.getElementById('root')
 if (!rootEl) throw new Error('Root element #root not found')
@@ -11,7 +18,15 @@ if (!rootEl) throw new Error('Root element #root not found')
 createRoot(rootEl).render(
   <StrictMode>
     <PasscodeGate>
-      <App />
+      {popout ? (
+        <div className="app app--popout">
+          <Suspense fallback={<main className="app__main">Loading…</main>}>
+            <PlannerApp popout={popout} />
+          </Suspense>
+        </div>
+      ) : (
+        <App />
+      )}
     </PasscodeGate>
   </StrictMode>,
 )

@@ -362,6 +362,20 @@ this device straight away; the setup steps below are optional.
   drag a chip to the bar that appears at the bottom to make it top level
   again. A project page shows the path to its parents, an *Inside* picker and
   its sub-projects. Deleting a project moves its sub-projects up one level.
+- **Home.** Projects without sub-projects come first; each project with
+  sub-projects gets its own section with a full tile for it and every
+  sub-project. Each tile lists its open routines (tick them right there) and
+  its routine circles show D, W, M or Y in the middle with a badge: ✓ done
+  this period, ! still to do. Routines without a project show in a small
+  section underneath. Routines can now repeat yearly too.
+- **Pop-out windows.** Hover Calendar, Timeline, Routines or Contacts in the
+  sidebar and click ⧉ to open it in its own window beside the main one.
+  Changes in either window show up in the other.
+- **New email on workstreams.** A blue ✉ with a count appears on a
+  workstream (sidebar, Home tile, board column, workstream page) when the
+  people on its tasks have emailed in the last 14 days since you last looked.
+  Click it to read the list, open a thread in Gmail, make a task from it, or
+  mark it as seen. Nothing from the email is stored.
 - **Parent projects.** In a project's *Style & setup* panel, tick *Parent
   project* to roll its sub-projects into its dashboard: routines, board,
   timeline, calendar, bookmarks, focus list, activity and the header totals
@@ -418,7 +432,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0009) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0010) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

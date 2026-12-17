@@ -14,6 +14,7 @@ const CADENCES: { key: Cadence; label: string; resets: string }[] = [
   { key: 'daily', label: 'Daily', resets: 'one each work day' },
   { key: 'weekly', label: 'Weekly', resets: 'one each week' },
   { key: 'monthly', label: 'Monthly', resets: 'one each month' },
+  { key: 'yearly', label: 'Yearly', resets: 'one each year' },
 ]
 const SECTIONS: { key: RoutineItem['section']; label: string }[] = [
   { key: 'planning', label: 'Planning' },
@@ -38,7 +39,8 @@ function step(d: Date, cadence: Cadence): Date {
   if (cadence === 'weekly') return addDays(d, -7)
   const x = new Date(d)
   x.setDate(1)
-  x.setMonth(x.getMonth() - 1)
+  if (cadence === 'yearly') x.setFullYear(x.getFullYear() - 1)
+  else x.setMonth(x.getMonth() - 1)
   return x
 }
 
@@ -151,7 +153,7 @@ export function ProjectRoutines({ projectId }: { projectId: string }) {
       {CADENCES.map((c) => (
         <div key={c.key} className={`prout__col prout__col--${c.key}`}>
           <div className="prout__head">
-            <span className="prout__icon">{c.key === 'daily' ? '☀️' : c.key === 'weekly' ? '🗓' : '📆'}</span>
+            <span className="prout__icon">{c.key === 'daily' ? '☀️' : c.key === 'weekly' ? '🗓' : c.key === 'yearly' ? '🎆' : '📆'}</span>
             <div>
               <b>{c.label}</b>
               <div className="small dim">{c.resets}</div>

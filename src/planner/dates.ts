@@ -43,9 +43,10 @@ export function isoWeek(d: Date): string {
   return `${t.getUTCFullYear()}-W${pad(week)}`
 }
 
-export function periodKey(cadence: 'daily' | 'weekly' | 'monthly', d = new Date()): string {
+export function periodKey(cadence: 'daily' | 'weekly' | 'monthly' | 'yearly', d = new Date()): string {
   if (cadence === 'daily') return ymd(d)
   if (cadence === 'weekly') return isoWeek(d)
+  if (cadence === 'yearly') return String(d.getFullYear())
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
 }
 

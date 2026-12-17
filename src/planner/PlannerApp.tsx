@@ -15,6 +15,7 @@ import { Settings } from './views/Settings'
 import { Timeline } from './views/Timeline'
 import { Exchange } from './views/Exchange'
 import { WorkstreamView } from './views/Workstream'
+import { WsMailIcon } from './components/WsMail'
 
 const VIEW_KEY = 'nexus.planner.view'
 
@@ -56,9 +57,18 @@ function SyncPill() {
   )
 }
 
-export function PlannerApp() {
+const POPOUT_VIEWS = ['calendar', 'timeline', 'routines', 'contacts'] as const
+
+/** Open a view in its own browser window, to sit beside the main one. */
+export function openPopout(name: 'calendar' | 'timeline' | 'routines' | 'contacts') {
+  const url = `${location.pathname}?popout=${name}`
+  const w = window.open(url, `nexus-${name}`, 'popup,width=1100,height=800')
+  w?.focus()
+}
+
+export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'routines' | 'contacts' } = {}) {
   const p = usePlanner()
-  const [view, setView] = useState<View>(loadView)
+  const [view, setView] = useState<View>(() => (popout ? { name: popout } : loadView()))
   const [taskId, setTaskId] = useState<string | null>(() => {
     const id = sessionStorage.getItem('nexus.planner.openTask')
     sessionStorage.removeItem('nexus.planner.openTask')
@@ -101,11 +111,15 @@ export function PlannerApp() {
     document.documentElement.dataset.theme = p.settings.theme
   }, [p.settings.theme])
 
-  const go = useCallback((v: View) => {
-    setView(v)
-    setNavOpen(false)
-    localStorage.setItem(VIEW_KEY, JSON.stringify(v))
-  }, [])
+  const go = useCallback(
+    (v: View) => {
+      setView(v)
+      setNavOpen(false)
+      // A pop-out window keeps its own view and leaves the main window's alone.
+      if (!popout) localStorage.setItem(VIEW_KEY, JSON.stringify(v))
+    },
+    [popout],
+  )
 
   const nav: Nav = useMemo(
     () => ({
@@ -187,16 +201,31 @@ export function PlannerApp() {
 
   return (
     <NavContext.Provider value={nav}>
-      <div className={`planner ${taskId ? 'has-panel' : ''}`}>
+      <div className={`planner ${taskId ? 'has-panel' : ''} ${popout ? 'planner--popout' : ''}`}>
         <nav className={`pnav ${navOpen ? 'is-open' : ''}`}>
           <button className="btn btn--primary pnav__qa" onClick={() => nav.quickAdd()} title="Quick add (n or Ctrl+K)">
             + Quick add <kbd>n</kbd>
           </button>
-          {NAV_ITEMS.map((it) => (
-            <button key={it.label} className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
-              <span className="pnav__icon">{it.icon}</span> {it.label}
-            </button>
-          ))}
+          {NAV_ITEMS.map((it) => {
+            const pop = POPOUT_VIEWS.find((v) => v === it.view.name)
+            return (
+              <div key={it.label} className="pnav__line">
+                <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
+                  <span className="pnav__icon">{it.icon}</span> {it.label}
+                </button>
+                {pop && (
+                  <button
+                    className="pnav__pop"
+                    onClick={() => openPopout(pop)}
+                    title={`Open ${it.label} in its own window, to keep it beside other screens`}
+                    aria-label={`Open ${it.label} in a new window`}
+                  >
+                    ⧉
+                  </button>
+                )}
+              </div>
+            )
+          })}
           <div
             className={`pnav__sep ${dragProject ? 'is-droppable' : ''} ${dropOn === 'top' ? 'is-drop' : ''}`}
             onDragOver={(e) => {
@@ -273,6 +302,7 @@ export function PlannerApp() {
                             {complete ? '✓' : ''}
                           </span>
                           <span className="pnav__pname">{w.name}</span>
+                          <WsMailIcon wsId={w.id} />
                           <span className="pnav__count">{all.length ? `${done}/${all.length}` : ''}</span>
                         </button>
                       )

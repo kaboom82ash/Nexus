@@ -3,10 +3,9 @@ import { LIGHT_LABEL, agoText, projectFreshness, workstreamFreshness } from '../
 import { RoutineRings } from '../components/RoutineRings'
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
-import { PROJECT_MIME, childProjects, createProject, projectStats, setProjectParent, sortedProjects, workstreamsOf } from '../actions'
-import { OpenRoutinesCard } from '../components/OpenRoutines'
-import { CalendarView } from './CalendarView'
-import { Gantt } from './Timeline'
+import { PROJECT_MIME, childProjects, createProject, descendants, projectStats, setProjectParent, sortedProjects, workstreamsOf } from '../actions'
+import { CardOpenRoutines, OpenRoutinesCard } from '../components/OpenRoutines'
+import type { Project } from '../types'
 import { formatHours, formatTime, todayStr } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { sessionIntervals } from '../scheduler'
@@ -14,6 +13,7 @@ import { startOfWeek, addDays } from '../dates'
 import { Card, Empty, ProgressBar, ProgressRing, useNav } from '../ui'
 import { isConnected, isMockMode } from '../../lib/gmail'
 import { useSyncStatus } from '../sync'
+import { WsMailIcon } from '../components/WsMail'
 
 function nextSession(projectId: string): Date | null {
   const now = Date.now()
@@ -120,6 +120,152 @@ export function Home() {
     setDropId(null)
   }
 
+  const card = (pr: Project, inFamily: boolean, under?: string) => {
+        const s = projectStats(pr.id)
+        const load = projectWeekLoad(pr.id)
+        const next = nextSession(pr.id)
+        return (
+          <button
+            key={pr.id}
+            className={`pcard ${dragId === pr.id ? 'is-dragging' : ''} ${dropId === pr.id ? 'is-drop' : ''}`}
+            style={{ borderTopColor: pr.color }}
+            onClick={() => nav.go({ name: 'project', id: pr.id })}
+            draggable
+            title="Drag onto another project to put it inside"
+            onDragStart={(e) => {
+              e.dataTransfer.setData(PROJECT_MIME, pr.id)
+              e.dataTransfer.effectAllowed = 'move'
+              setDragId(pr.id)
+            }}
+            onDragEnd={endDrag}
+            onDragOver={(e) => {
+              if (!dragId || dragId === pr.id) return
+              e.preventDefault()
+              if (dropId !== pr.id) setDropId(pr.id)
+            }}
+            onDragLeave={() => dropId === pr.id && setDropId(null)}
+            onDrop={(e) => {
+              e.preventDefault()
+              const id = e.dataTransfer.getData(PROJECT_MIME) || dragId
+              endDrag()
+              if (id && id !== pr.id) nest(id, pr.id)
+            }}
+          >
+            <div className="pcard__head">
+              <span className="pcard__icon" style={{ background: `${pr.color}26` }}>{pr.icon}</span>
+              <span className="pcard__name">
+                {pr.name}
+                {under && <span className="pcard__under">in {under}</span>}
+              </span>
+              {pr.status !== 'active' && <span className="chip">{pr.status}</span>}
+              <ProgressRing value={s.total ? s.done / s.total : 0} color={pr.color} />
+            </div>
+            {pr.goal && <div className="pcard__goal">{pr.goal}</div>}
+            <ProgressBar value={s.total ? s.done / s.total : 0} color={pr.color} />
+            <div className="pcard__stats">
+              <span>
+                <b>{s.open}</b> open
+              </span>
+              {s.overdue > 0 && (
+                <span className="danger-text">
+                  <b>{s.overdue}</b> overdue
+                </span>
+              )}
+              <span title="Task hours still open">
+                <b>{formatHours(s.hoursOpen)}</b> tasks left
+              </span>
+              {(() => {
+                const rh = routineHours(pr.id)
+                return rh.perWeek > 0 ? (
+                  <span className="rhours" title="Routine time, counted apart from tasks">
+                    ↻ <b>{formatHours(rh.perWeek)}</b>/wk routines
+                  </span>
+                ) : null
+              })()}
+              {load.available > 0 && (
+                <span>
+                  <b>{formatHours(load.booked)}</b>/{formatHours(load.available)} this wk
+                </span>
+              )}
+            </div>
+            {(() => {
+              const fr = projectFreshness(pr.id)
+              const lights = workstreamsOf(pr.id).map((w) => workstreamFreshness(w.id).light)
+              const n = (l: string) => lights.filter((x) => x === l).length
+              return (
+                <div className="pcard__last" title={`${LIGHT_LABEL[fr.light]}. Every workstream should be worked on at least once a month.`}>
+                  <span className={`light light--${fr.light}`} aria-label={fr.light} />
+                  {fr.task ? (
+                    <span
+                      className="pcard__lasttask"
+                      role="link"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        nav.openTask(fr.task!.id)
+                      }}
+                    >
+                      Last worked: <b>{fr.task.title}</b> · {agoText(fr.lastAt)}
+                    </span>
+                  ) : (
+                    <span className="dim">Nothing worked on yet</span>
+                  )}
+                  {lights.length > 1 && (
+                    <span className="pcard__lights" title="Workstreams by last work: over 30 days · 15–30 days · within 2 weeks">
+                      {n('red') > 0 && <span><i className="light light--red" />{n('red')}</span>}
+                      {n('yellow') > 0 && <span><i className="light light--yellow" />{n('yellow')}</span>}
+                      {n('green') > 0 && <span><i className="light light--green" />{n('green')}</span>}
+                    </span>
+                  )}
+                </div>
+              )
+            })()}
+            <div className="pcard__streams">
+              {workstreamsOf(pr.id)
+                .slice(0, 6)
+                .map((w) => {
+                  const all = p.list('tasks').filter((t) => t.workstreamId === w.id)
+                  const done = all.filter((t) => t.status === 'done').length
+                  const fw = workstreamFreshness(w.id)
+                  return (
+                    <span
+                      key={w.id}
+                      className="pcard__stream"
+                      role="link"
+                      title={`${w.name}: ${fw.light === 'none' ? 'no open tasks' : `last worked ${agoText(fw.lastAt)}${fw.task ? ` (${fw.task.title})` : ''}`}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        nav.go({ name: 'workstream', id: w.id })
+                      }}
+                    >
+                      <i className={`light light--${fw.light}`} />
+                      <span className="pcard__streambar">
+                        <span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: pr.color }} />
+                      </span>
+                      {w.name}
+                      <WsMailIcon wsId={w.id} />
+                    </span>
+                  )
+                })}
+            </div>
+            <RoutineRings projectId={pr.id} color={pr.color} />
+            {!inFamily && <SubProjects parentId={pr.id} visibleIds={visibleIds} onDragStart={setDragId} onDragEnd={endDrag} />}
+            <CardOpenRoutines projectId={pr.id} color={pr.color} />
+            <div className="pcard__next">
+              {next
+                ? `Next session ${next.toLocaleDateString(undefined, { weekday: 'short' })} ${formatTime(next)}`
+                : p.list('routineSessions').some((x) => x.projectId === pr.id)
+                  ? ''
+                  : 'No work sessions set'}
+            </div>
+          </button>
+        )
+  }
+  // A project with sub-projects gets its own section: its tile, then a full tile for every sub-project.
+  const families = projects
+    .map((root) => ({ root, kids: descendants(root.id).filter((k) => visibleIds.has(k.id)) }))
+    .filter((f) => f.kids.length > 0)
+  const loners = projects.filter((x) => !families.some((f) => f.root.id === x.id))
+
   return (
     <div className="view">
       <div className="view__head">
@@ -179,153 +325,28 @@ export function Home() {
             Drop here to make it a top-level project
           </div>
         )}
-        <div className="pgrid">
-          {projects.map((pr) => {
-            const s = projectStats(pr.id)
-            const load = projectWeekLoad(pr.id)
-            const next = nextSession(pr.id)
-            return (
-              <button
-                key={pr.id}
-                className={`pcard ${dragId === pr.id ? 'is-dragging' : ''} ${dropId === pr.id ? 'is-drop' : ''}`}
-                style={{ borderTopColor: pr.color }}
-                onClick={() => nav.go({ name: 'project', id: pr.id })}
-                draggable
-                title="Drag onto another project to put it inside"
-                onDragStart={(e) => {
-                  e.dataTransfer.setData(PROJECT_MIME, pr.id)
-                  e.dataTransfer.effectAllowed = 'move'
-                  setDragId(pr.id)
-                }}
-                onDragEnd={endDrag}
-                onDragOver={(e) => {
-                  if (!dragId || dragId === pr.id) return
-                  e.preventDefault()
-                  if (dropId !== pr.id) setDropId(pr.id)
-                }}
-                onDragLeave={() => dropId === pr.id && setDropId(null)}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const id = e.dataTransfer.getData(PROJECT_MIME) || dragId
-                  endDrag()
-                  if (id && id !== pr.id) nest(id, pr.id)
-                }}
-              >
-                <div className="pcard__head">
-                  <span className="pcard__icon" style={{ background: `${pr.color}26` }}>{pr.icon}</span>
-                  <span className="pcard__name">{pr.name}</span>
-                  {pr.status !== 'active' && <span className="chip">{pr.status}</span>}
-                  <ProgressRing value={s.total ? s.done / s.total : 0} color={pr.color} />
-                </div>
-                {pr.goal && <div className="pcard__goal">{pr.goal}</div>}
-                <ProgressBar value={s.total ? s.done / s.total : 0} color={pr.color} />
-                <div className="pcard__stats">
-                  <span>
-                    <b>{s.open}</b> open
-                  </span>
-                  {s.overdue > 0 && (
-                    <span className="danger-text">
-                      <b>{s.overdue}</b> overdue
-                    </span>
-                  )}
-                  <span title="Task hours still open">
-                    <b>{formatHours(s.hoursOpen)}</b> tasks left
-                  </span>
-                  {(() => {
-                    const rh = routineHours(pr.id)
-                    return rh.perWeek > 0 ? (
-                      <span className="rhours" title="Routine time, counted apart from tasks">
-                        ↻ <b>{formatHours(rh.perWeek)}</b>/wk routines
-                      </span>
-                    ) : null
-                  })()}
-                  {load.available > 0 && (
-                    <span>
-                      <b>{formatHours(load.booked)}</b>/{formatHours(load.available)} this wk
-                    </span>
-                  )}
-                </div>
-                {(() => {
-                  const fr = projectFreshness(pr.id)
-                  const lights = workstreamsOf(pr.id).map((w) => workstreamFreshness(w.id).light)
-                  const n = (l: string) => lights.filter((x) => x === l).length
-                  return (
-                    <div className="pcard__last" title={`${LIGHT_LABEL[fr.light]}. Every workstream should be worked on at least once a month.`}>
-                      <span className={`light light--${fr.light}`} aria-label={fr.light} />
-                      {fr.task ? (
-                        <span
-                          className="pcard__lasttask"
-                          role="link"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            nav.openTask(fr.task!.id)
-                          }}
-                        >
-                          Last worked: <b>{fr.task.title}</b> · {agoText(fr.lastAt)}
-                        </span>
-                      ) : (
-                        <span className="dim">Nothing worked on yet</span>
-                      )}
-                      {lights.length > 1 && (
-                        <span className="pcard__lights" title="Workstreams by last work: over 30 days · 15–30 days · within 2 weeks">
-                          {n('red') > 0 && <span><i className="light light--red" />{n('red')}</span>}
-                          {n('yellow') > 0 && <span><i className="light light--yellow" />{n('yellow')}</span>}
-                          {n('green') > 0 && <span><i className="light light--green" />{n('green')}</span>}
-                        </span>
-                      )}
-                    </div>
-                  )
-                })()}
-                <div className="pcard__streams">
-                  {workstreamsOf(pr.id)
-                    .slice(0, 6)
-                    .map((w) => {
-                      const all = p.list('tasks').filter((t) => t.workstreamId === w.id)
-                      const done = all.filter((t) => t.status === 'done').length
-                      const fw = workstreamFreshness(w.id)
-                      return (
-                        <span
-                          key={w.id}
-                          className="pcard__stream"
-                          role="link"
-                          title={`${w.name}: ${fw.light === 'none' ? 'no open tasks' : `last worked ${agoText(fw.lastAt)}${fw.task ? ` (${fw.task.title})` : ''}`}`}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            nav.go({ name: 'workstream', id: w.id })
-                          }}
-                        >
-                          <i className={`light light--${fw.light}`} />
-                          <span className="pcard__streambar">
-                            <span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: pr.color }} />
-                          </span>
-                          {w.name}
-                        </span>
-                      )
-                    })}
-                </div>
-                <RoutineRings projectId={pr.id} color={pr.color} />
-                <SubProjects parentId={pr.id} visibleIds={visibleIds} onDragStart={setDragId} onDragEnd={endDrag} />
-                <div className="pcard__next">
-                  {next
-                    ? `Next session ${next.toLocaleDateString(undefined, { weekday: 'short' })} ${formatTime(next)}`
-                    : p.list('routineSessions').some((x) => x.projectId === pr.id)
-                      ? ''
-                      : 'No work sessions set'}
-                </div>
-              </button>
-            )
-          })}
-        </div>
+          {loners.length > 0 && <div className="pgrid">{loners.map((pr) => card(pr, false))}</div>}
+          {families.map(({ root, kids }) => (
+            <section key={root.id} className="pfam" style={{ ['--pc' as string]: root.color }}>
+              <div className="pfam__head">
+                <span className="pfam__dot" style={{ background: root.color }} />
+                <h3>
+                  {root.icon} {root.name}
+                </h3>
+                <span className="dim small">
+                  {kids.length} sub-project{kids.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <div className="pgrid">
+                {card(root, true)}
+                {kids.map((k) => card(k, true, k.parentId && k.parentId !== root.id ? store.get('projects', k.parentId)?.name : undefined))}
+              </div>
+            </section>
+          ))}
         </>
       )}
       <div className="home-below">
-        <OpenRoutinesCard />
-        <Card title="📆 This week" className="home-week">
-          <CalendarView embedded />
-        </Card>
-        <Card title="📊 Timeline" className="home-gantt">
-          <Gantt weeks={4} />
-        </Card>
+        <OpenRoutinesCard personalOnly />
       </div>
     </div>
   )
