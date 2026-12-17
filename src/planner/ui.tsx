@@ -12,7 +12,9 @@ export type View =
   | { name: 'routines' }
   | { name: 'contacts' }
   | { name: 'settings' }
+  | { name: 'timeline' }
   | { name: 'project'; id: string }
+  | { name: 'workstream'; id: string }
 
 export interface Nav {
   view: View
@@ -147,6 +149,32 @@ export function Card({
       )}
       <div className="pl-card__body">{children}</div>
     </section>
+  )
+}
+
+/** Small donut showing a fraction done, with the percentage inside. */
+export function ProgressRing({ value, color, size = 40 }: { value: number; color?: string; size?: number }) {
+  const r = size / 2 - 4
+  const c = 2 * Math.PI * r
+  const v = Math.max(0, Math.min(1, value))
+  return (
+    <svg className="pring" width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${Math.round(v * 100)}% done`}>
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--bg-elev-2)" strokeWidth="5" />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke={color ?? 'var(--accent)'}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={`${c * v} ${c}`}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+      />
+      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fontSize={size * 0.27} fill="currentColor">
+        {Math.round(v * 100)}%
+      </text>
+    </svg>
   )
 }
 

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
-import { createProject, projectStats, sortedProjects } from '../actions'
-import { formatHours, formatTime } from '../dates'
+import { createProject, projectStats, sortedProjects, workstreamsOf } from '../actions'
+import { formatHours, formatTime, todayStr } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { sessionIntervals } from '../scheduler'
 import { startOfWeek, addDays } from '../dates'
-import { Card, Empty, ProgressBar, useNav } from '../ui'
+import { Card, Empty, ProgressBar, ProgressRing, useNav } from '../ui'
 import { isConnected, isMockMode } from '../../lib/gmail'
 import { useSyncStatus } from '../sync'
 
@@ -131,6 +131,7 @@ export function Home() {
           </label>
         </div>
       </div>
+      <Launchpad />
       <Onboarding />
       {projects.length === 0 ? (
         <Empty icon="📁" title="No projects yet">
@@ -145,9 +146,10 @@ export function Home() {
             return (
               <button key={pr.id} className="pcard" style={{ borderTopColor: pr.color }} onClick={() => nav.go({ name: 'project', id: pr.id })}>
                 <div className="pcard__head">
-                  <span className="pcard__icon">{pr.icon}</span>
+                  <span className="pcard__icon" style={{ background: `${pr.color}26` }}>{pr.icon}</span>
                   <span className="pcard__name">{pr.name}</span>
                   {pr.status !== 'active' && <span className="chip">{pr.status}</span>}
+                  <ProgressRing value={s.total ? s.done / s.total : 0} color={pr.color} />
                 </div>
                 {pr.goal && <div className="pcard__goal">{pr.goal}</div>}
                 <ProgressBar value={s.total ? s.done / s.total : 0} color={pr.color} />
@@ -169,6 +171,30 @@ export function Home() {
                     </span>
                   )}
                 </div>
+                <div className="pcard__streams">
+                  {workstreamsOf(pr.id)
+                    .slice(0, 5)
+                    .map((w) => {
+                      const all = p.list('tasks').filter((t) => t.workstreamId === w.id)
+                      const done = all.filter((t) => t.status === 'done').length
+                      return (
+                        <span
+                          key={w.id}
+                          className="pcard__stream"
+                          role="link"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            nav.go({ name: 'workstream', id: w.id })
+                          }}
+                        >
+                          <span className="pcard__streambar">
+                            <span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: pr.color }} />
+                          </span>
+                          {w.name}
+                        </span>
+                      )
+                    })}
+                </div>
                 <div className="pcard__next">
                   {next
                     ? `Next session ${next.toLocaleDateString(undefined, { weekday: 'short' })} ${formatTime(next)}`
@@ -186,3 +212,30 @@ export function Home() {
 }
 
 export { nextSession }
+
+/** Big entry points: the four things you do most. */
+function Launchpad() {
+  const p = usePlanner()
+  const nav = useNav()
+  const today = todayStr()
+  const open = p.list('tasks').filter((t) => t.status !== 'done')
+  const dueNow = open.filter((t) => t.dueDate && t.dueDate <= today).length
+  const week = open.filter((t) => t.thisWeek).length
+  const tiles = [
+    { icon: '＋', title: 'Add tasks', sub: 'step by step', color: '#6366f1', on: () => nav.quickAdd() },
+    { icon: '☀️', title: 'Today', sub: dueNow ? `${dueNow} due or overdue` : 'nothing due', color: '#f59e0b', on: () => nav.go({ name: 'today' }) },
+    { icon: '✨', title: 'Plan my week', sub: week ? `${week} flagged this week` : 'fill your time slots', color: '#22c55e', on: () => nav.go({ name: 'calendar' }) },
+    { icon: '▤', title: 'Timeline', sub: 'every workstream', color: '#06b6d4', on: () => nav.go({ name: 'timeline' }) },
+  ]
+  return (
+    <div className="launch">
+      {tiles.map((t) => (
+        <button key={t.title} className="launch__tile" style={{ ['--c' as string]: t.color }} onClick={t.on}>
+          <span className="launch__icon">{t.icon}</span>
+          <span className="launch__title">{t.title}</span>
+          <span className="launch__sub">{t.sub}</span>
+        </button>
+      ))}
+    </div>
+  )
+}

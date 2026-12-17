@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { store, newId, usePlanner } from '../store'
-import { sortedProjects } from '../actions'
+import { sortedProjects, workstreamsOf } from '../actions'
 import { DOW_SHORT, addDays, atMinutes, formatHours, periodKey, startOfDay, timeToMinutes } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { createWeeklyEvent } from '../google'
@@ -99,10 +99,26 @@ function RoutineCell({ cadence, section }: { cadence: Cadence; section: RoutineI
   )
 }
 
-/** Editor for routine work sessions (one project, or personal blocks when projectId is null). */
-export function SessionEditor({ projectId, compact = false }: { projectId: string | null; compact?: boolean }) {
+/**
+ * Editor for routine work sessions: one project's sessions and workstream
+ * slots, one workstream's slots, or personal blocks when projectId is null.
+ */
+export function SessionEditor({
+  projectId,
+  workstreamId,
+  compact = false,
+}: {
+  projectId: string | null
+  /** Show and add only this workstream's slots. */
+  workstreamId?: string
+  compact?: boolean
+}) {
   const p = usePlanner()
-  const sessions = p.list('routineSessions').filter((s) => s.projectId === projectId)
+  const sessions = p
+    .list('routineSessions')
+    .filter((s) => s.projectId === projectId && (!workstreamId || s.workstreamId === workstreamId))
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+  const streams = projectId ? workstreamsOf(projectId) : []
   const set = (s: RoutineSession, c: Partial<RoutineSession>) => store.patch('routineSessions', s.id, c, 'Changed session')
   const add = () =>
     store.put(
@@ -111,12 +127,13 @@ export function SessionEditor({ projectId, compact = false }: { projectId: strin
         id: newId(),
         updatedAt: new Date().toISOString(),
         projectId,
+        workstreamId: workstreamId ?? null,
         label: projectId ? '' : 'Personal time',
-        weekdays: [1, 3, 5],
+        weekdays: workstreamId ? [1, 2, 3, 4, 5] : [1, 3, 5],
         startTime: projectId ? '09:00' : '18:00',
         minutes: projectId ? 120 : 90,
       },
-      'Added session',
+      workstreamId ? 'Added time slot' : 'Added session',
     )
   return (
     <div className={`sessed ${compact ? 'sessed--compact' : ''}`}>
@@ -124,6 +141,21 @@ export function SessionEditor({ projectId, compact = false }: { projectId: strin
         <div key={s.id} className="sessed__row">
           {!projectId && (
             <input className="sessed__label" value={s.label} placeholder="Family time" onChange={(e) => set(s, { label: e.target.value })} />
+          )}
+          {projectId && !workstreamId && streams.length > 0 && (
+            <select
+              className="sessed__ws"
+              value={s.workstreamId ?? ''}
+              title="Which tasks this time is for"
+              onChange={(e) => set(s, { workstreamId: e.target.value || null })}
+            >
+              <option value="">Whole project</option>
+              {streams.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
           )}
           <div className="dows">
             {[1, 2, 3, 4, 5, 6, 0].map((d) => (
@@ -138,19 +170,19 @@ export function SessionEditor({ projectId, compact = false }: { projectId: strin
           </div>
           <input type="time" value={s.startTime} onChange={(e) => set(s, { startTime: e.target.value || '09:00' })} />
           <select value={s.minutes} onChange={(e) => set(s, { minutes: Number(e.target.value) })}>
-            {[30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480].map((m) => (
+            {[...new Set([30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480, s.minutes])].sort((a, b) => a - b).map((m) => (
               <option key={m} value={m}>
                 {formatHours(m / 60)}
               </option>
             ))}
           </select>
-          <button className="icon-btn" title="Remove session" onClick={() => store.remove('routineSessions', s.id, 'Removed session')}>
+          <button className="icon-btn" title="Remove" onClick={() => store.remove('routineSessions', s.id, 'Removed session')}>
             ✕
           </button>
         </div>
       ))}
       <button className="btn btn--sm" onClick={add}>
-        + {projectId ? 'Add work session' : 'Add protected time'}
+        + {workstreamId ? 'Add time slot' : projectId ? 'Add work session' : 'Add protected time'}
       </button>
     </div>
   )

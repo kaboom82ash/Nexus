@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePlanner } from './store'
-import { sortedProjects } from './actions'
+import { compareTasks, sortedProjects, workstreamsOf } from './actions'
 import { startSync, useSyncStatus } from './sync'
 import { NavContext, ProjectDot, UndoToast, type Nav, type View } from './ui'
 import { QuickAddModal } from './components/QuickAdd'
@@ -12,6 +12,8 @@ import { CalendarView } from './views/CalendarView'
 import { Routines } from './views/Routines'
 import { Contacts } from './views/Contacts'
 import { Settings } from './views/Settings'
+import { Timeline } from './views/Timeline'
+import { WorkstreamView } from './views/Workstream'
 
 const VIEW_KEY = 'nexus.planner.view'
 
@@ -31,6 +33,7 @@ const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
   { view: { name: 'week' }, icon: '🗓', label: 'This week' },
   { view: { name: 'master' }, icon: '📋', label: 'Master list' },
   { view: { name: 'calendar' }, icon: '📆', label: 'Calendar' },
+  { view: { name: 'timeline' }, icon: '▤', label: 'Timeline' },
   { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
   { view: { name: 'contacts' }, icon: '👤', label: 'Contacts' },
   { view: { name: 'settings' }, icon: '⚙', label: 'Settings' },
@@ -66,6 +69,21 @@ export function PlannerApp() {
   const [qa, setQa] = useState<null | { projectId?: string; workstreamId?: string; text?: string }>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const [navOpen, setNavOpen] = useState(false)
+  // Projects expanded in the left panel to show their workstreams.
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('nexus.planner.navExpanded') ?? '[]') as string[])
+    } catch {
+      return new Set()
+    }
+  })
+  const toggleExpanded = (id: string) => {
+    const next = new Set(expanded)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setExpanded(next)
+    localStorage.setItem('nexus.planner.navExpanded', JSON.stringify([...next]))
+  }
 
   useEffect(() => {
     void startSync()
@@ -110,7 +128,10 @@ export function PlannerApp() {
   }, [nav, taskId])
 
   // If the open project or task disappears (deleted elsewhere), fall back.
-  const viewOk = view.name !== 'project' || !!p.get('projects', view.id)
+  const viewOk =
+    (view.name !== 'project' || !!p.get('projects', view.id)) &&
+    (view.name !== 'workstream' || !!p.get('workstreams', view.id))
+  const currentWs = view.name === 'workstream' ? p.get('workstreams', view.id) : undefined
   const projects = sortedProjects().filter((x) => x.status === 'active')
 
   let body
@@ -126,6 +147,12 @@ export function PlannerApp() {
       break
     case 'calendar':
       body = <CalendarView />
+      break
+    case 'timeline':
+      body = <Timeline />
+      break
+    case 'workstream':
+      body = <WorkstreamView key={(view as { id: string }).id} id={(view as { id: string }).id} />
       break
     case 'routines':
       body = <Routines />
@@ -143,7 +170,9 @@ export function PlannerApp() {
       body = <Home />
   }
 
-  const isActive = (v: View) => v.name === view.name && (v.name !== 'project' || (view.name === 'project' && v.id === view.id))
+  const isActive = (v: View) =>
+    v.name === view.name && (!('id' in v) || ('id' in view && v.id === view.id))
+  const openTasks = p.list('tasks').filter((t) => t.status !== 'done')
 
   return (
     <NavContext.Provider value={nav}>
@@ -158,18 +187,50 @@ export function PlannerApp() {
             </button>
           ))}
           <div className="pnav__sep">Projects</div>
-          {projects.map((pr) => (
-            <button
-              key={pr.id}
-              className={`pnav__item pnav__item--project ${isActive({ name: 'project', id: pr.id }) ? 'is-on' : ''}`}
-              onClick={() => go({ name: 'project', id: pr.id })}
-            >
-              <ProjectDot project={pr} /> <span className="pnav__pname">{pr.name}</span>
-              <span className="pnav__count">
-                {p.list('tasks').filter((t) => t.projectId === pr.id && t.status !== 'done').length || ''}
-              </span>
-            </button>
-          ))}
+          {projects.map((pr) => {
+            const isOpen = expanded.has(pr.id) || currentWs?.projectId === pr.id
+            return (
+              <div key={pr.id} className="pnav__group">
+                <div className={`pnav__item pnav__item--project ${isActive({ name: 'project', id: pr.id }) ? 'is-on' : ''}`}>
+                  <button
+                    className="pnav__chev"
+                    onClick={() => toggleExpanded(pr.id)}
+                    aria-label={isOpen ? 'Hide workstreams' : 'Show workstreams'}
+                    aria-expanded={isOpen}
+                  >
+                    {isOpen ? '▾' : '▸'}
+                  </button>
+                  <button className="pnav__plink" onClick={() => go({ name: 'project', id: pr.id })}>
+                    <ProjectDot project={pr} /> <span className="pnav__pname">{pr.name}</span>
+                    <span className="pnav__count">{openTasks.filter((t) => t.projectId === pr.id).length || ''}</span>
+                  </button>
+                </div>
+                {isOpen && (
+                  <div className="pnav__ws">
+                    {workstreamsOf(pr.id).map((w) => {
+                      const all = p.list('tasks').filter((t) => t.workstreamId === w.id)
+                      const done = all.filter((t) => t.status === 'done').length
+                      const complete = all.length > 0 && done === all.length
+                      return (
+                        <button
+                          key={w.id}
+                          className={`pnav__wsitem ${isActive({ name: 'workstream', id: w.id }) ? 'is-on' : ''} ${complete ? 'is-complete' : ''}`}
+                          onClick={() => go({ name: 'workstream', id: w.id })}
+                          title={`${w.name}: ${done} of ${all.length} done — next: ${all.filter((t) => t.status !== 'done').sort(compareTasks)[0]?.title ?? 'nothing'}`}
+                        >
+                          <span className={`pnav__wscheck ${complete ? 'is-on' : ''}`} style={{ borderColor: pr.color, background: complete ? pr.color : undefined }}>
+                            {complete ? '✓' : ''}
+                          </span>
+                          <span className="pnav__pname">{w.name}</span>
+                          <span className="pnav__count">{all.length ? `${done}/${all.length}` : ''}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
           <div className="pnav__foot">
             <SyncPill />
           </div>
@@ -194,7 +255,7 @@ export function PlannerApp() {
           <button onClick={() => go({ name: 'calendar' })} className={view.name === 'calendar' ? 'is-on' : ''}>
             📆<span>Calendar</span>
           </button>
-          <button onClick={() => go({ name: 'home' })} className={view.name === 'home' || view.name === 'project' ? 'is-on' : ''}>
+          <button onClick={() => go({ name: 'home' })} className={view.name === 'home' || view.name === 'project' || view.name === 'workstream' ? 'is-on' : ''}>
             🏠<span>Projects</span>
           </button>
         </div>

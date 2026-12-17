@@ -3,8 +3,9 @@ import { compareUrgency } from './actions'
 import type { PlannerSettings, RoutineSession, ScheduledBlock, Task } from './types'
 
 /**
- * "Plan my week": fill each project's routine work sessions with that
- * project's open tasks, by estimated hours, around real calendar events.
+ * "Plan my week": fill each workstream's time slots with that workstream's
+ * open tasks, then each project's work sessions with the project's tasks, by
+ * estimated hours, around real calendar events.
  *
  * Pure function: takes everything it needs, returns the blocks to create.
  */
@@ -23,6 +24,8 @@ export interface PlanInput {
   /** Blocks that stay where they are (pinned / manually placed). */
   fixedBlocks: ScheduledBlock[]
   settings: PlannerSettings
+  /** Workstream id → position (project order, then workstream order). */
+  workstreamOrder?: Map<string, number>
 }
 
 export interface PlanBlock {
@@ -100,22 +103,26 @@ export function planWeek(input: PlanInput): PlanResult {
 
   const all = sessionIntervals(input.sessions, weekStart)
   const personal = all.filter((x) => !x.session.projectId)
+  const wsSlots = all.filter((x) => x.session.projectId && x.session.workstreamId)
+  const asIv = (x: { start: number; end: number }) => ({ start: x.start, end: x.end })
 
-  // Free time per project, from that project's sessions.
-  const freeByProject = new Map<string, Interval[]>()
+  // Free time per workstream slot, and per project session. A workstream's
+  // slot is reserved for that workstream, so project sessions lose that time.
+  const pools = new Map<string, Interval[]>()
+  const addTo = (key: string, iv: Interval) => pools.set(key, [...(pools.get(key) ?? []), iv])
   for (const x of all) {
     if (!x.session.projectId) continue
-    const list = freeByProject.get(x.session.projectId) ?? []
-    list.push({ start: x.start, end: x.end })
-    freeByProject.set(x.session.projectId, list)
+    if (x.session.workstreamId) addTo(`w:${x.session.workstreamId}`, asIv(x))
+    else addTo(`p:${x.session.projectId}`, asIv(x))
   }
-  for (const [pid, list] of freeByProject) {
-    freeByProject.set(pid, subtract(list, [...blockedBase, ...personal]))
+  for (const [key, list] of pools) {
+    const cut = [...blockedBase, ...personal.map(asIv), ...(key.startsWith('p:') ? wsSlots.map(asIv) : [])]
+    pools.set(key, subtract(list, cut).sort((a, b) => a.start - b.start))
   }
 
   // General working time: work hours minus every session and event.
-  let general: Interval[] = []
   if (settings.useGeneralTime) {
+    let general: Interval[] = []
     for (let i = 0; i < 7; i++) {
       const day = addDays(weekStart, i)
       if (!settings.workDays.includes(day.getDay())) continue
@@ -124,7 +131,8 @@ export function planWeek(input: PlanInput): PlanResult {
         end: atMinutes(day, timeToMinutes(settings.workEnd)).getTime(),
       })
     }
-    general = subtract(general, [...blockedBase, ...all.map((x) => ({ start: x.start, end: x.end }))])
+    general = subtract(general, [...blockedBase, ...all.map(asIv)])
+    pools.set('general', general)
   }
 
   // Hours already booked by fixed blocks count toward each task.
@@ -135,32 +143,46 @@ export function planWeek(input: PlanInput): PlanResult {
     booked.set(b.taskId, (booked.get(b.taskId) ?? 0) + (end - new Date(b.start).getTime()))
   }
 
-  const weekEndStr = addDays(weekStart, 6)
+  const weekLast = addDays(weekStart, 6)
+  const dueThisWeek = (t: Task) => !!t.dueDate && parseYmd(t.dueDate) <= weekLast
+  const order = input.workstreamOrder ?? new Map<string, number>()
   const candidates = input.tasks
     .filter((t) => t.status !== 'done' && t.estimateHours > 0)
-    .filter((t) => {
-      const hasSessions = freeByProject.has(t.projectId)
-      const dueSoon = !!t.dueDate && parseYmd(t.dueDate) <= weekEndStr
-      return hasSessions || t.thisWeek || dueSoon
+    .filter((t) => pools.has(`w:${t.workstreamId}`) || pools.has(`p:${t.projectId}`) || t.thisWeek || dueThisWeek(t))
+    // Deadlines first; then the rest grouped workstream by workstream, so a
+    // session works through one stream at a time instead of hopping around.
+    .sort((a, b) => {
+      const da = dueThisWeek(a) ? 0 : 1
+      const db = dueThisWeek(b) ? 0 : 1
+      if (da !== db) return da - db
+      if (da === 1) {
+        const oa = order.get(a.workstreamId) ?? 0
+        const ob = order.get(b.workstreamId) ?? 0
+        if (oa !== ob) return oa - ob
+        if (a.workstreamId !== b.workstreamId) return a.workstreamId < b.workstreamId ? -1 : 1
+      }
+      return compareUrgency(a, b)
     })
-    .sort(compareUrgency)
 
   const blocks: PlanBlock[] = []
   const overbooked: Shortfall[] = []
 
-  const take = (pool: Interval[], need: number, limit: number, general: boolean, taskId: string): number => {
-    for (let i = 0; i < pool.length && need > 0; i++) {
-      const gap = pool[i]
-      if (gap.start >= limit) break
-      const usable = Math.min(gap.end, limit) - gap.start
-      if (usable < Math.min(minChunk, need)) continue
-      const len = Math.min(usable, need)
-      blocks.push({ taskId, start: gap.start, end: gap.start + len, general })
+  // A placed block is taken out of every pool, so pools never double-book.
+  const consume = (iv: Interval) => {
+    for (const [key, list] of pools) pools.set(key, subtract(list, [iv]))
+  }
+  const take = (key: string, need: number, limit: number, general: boolean, taskId: string): number => {
+    while (need > 0) {
+      const gap = (pools.get(key) ?? []).find(
+        (g) => g.start < limit && Math.min(g.end, limit) - g.start >= Math.min(minChunk, need),
+      )
+      if (!gap) break
+      const len = Math.min(Math.min(gap.end, limit) - gap.start, need)
+      const iv = { start: gap.start, end: gap.start + len }
+      blocks.push({ taskId, ...iv, general })
+      consume(iv)
       need -= len
-      gap.start += len
     }
-    // drop exhausted gaps
-    for (let i = pool.length - 1; i >= 0; i--) if (pool[i].end - pool[i].start < MIN) pool.splice(i, 1)
     return need
   }
 
@@ -170,10 +192,11 @@ export function planWeek(input: PlanInput): PlanResult {
     const dueLimit = t.dueDate ? addDays(parseYmd(t.dueDate), 1).getTime() : weekEnd
     // Overdue tasks are scheduled as soon as possible instead of skipped.
     const limit = dueLimit > floor ? Math.min(dueLimit, weekEnd) : weekEnd
-    const pool = freeByProject.get(t.projectId)
-    if (pool) need = take(pool, need, limit, false, t.id)
-    const allowGeneral = t.thisWeek || (!!t.dueDate && dueLimit <= weekEnd) || !pool
-    if (need > 0 && allowGeneral && settings.useGeneralTime) need = take(general, need, limit, true, t.id)
+    const own = pools.has(`w:${t.workstreamId}`) || pools.has(`p:${t.projectId}`)
+    need = take(`w:${t.workstreamId}`, need, limit, false, t.id)
+    if (need > 0) need = take(`p:${t.projectId}`, need, limit, false, t.id)
+    const allowGeneral = t.thisWeek || (!!t.dueDate && dueLimit <= weekEnd) || !own
+    if (need > 0 && allowGeneral) need = take('general', need, limit, true, t.id)
     if (need > 0) {
       const dueInWeek = !!t.dueDate && dueLimit <= weekEnd
       overbooked.push({

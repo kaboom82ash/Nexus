@@ -99,6 +99,8 @@ export interface FileSource extends Base {
 export interface RoutineSession extends Base {
   /** null = a protected personal block (Family Time, Workout…). */
   projectId: string | null
+  /** Optional: the slot belongs to one workstream of the project ("AI 9–11"). */
+  workstreamId?: string | null
   label: string
   /** 0 = Sunday … 6 = Saturday */
   weekdays: number[]

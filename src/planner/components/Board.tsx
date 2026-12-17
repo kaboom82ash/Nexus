@@ -12,7 +12,7 @@ import {
 } from '../actions'
 import { parseQuickAdd, splitPastedLines } from '../quickadd'
 import { formatHours } from '../dates'
-import { InlineText } from '../ui'
+import { InlineText, useNav } from '../ui'
 import { TASK_MIME, TaskRow } from './TaskRow'
 import type { Task, Workstream } from '../types'
 
@@ -70,6 +70,7 @@ export function WorkstreamColumn({
   selectedId?: string | null
 }) {
   const p = usePlanner()
+  const nav = useNav()
   const [menu, setMenu] = useState(false)
   const all = tasksOf((t) => t.workstreamId === workstream.id)
   const tasks = all.filter((t) => (showDone || t.status !== 'done') && (!filter || filter(t)))
@@ -121,6 +122,9 @@ export function WorkstreamColumn({
           value={workstream.name}
           onSave={(v) => v && store.patch('workstreams', workstream.id, { name: v }, 'Renamed workstream')}
         />
+        <button className="icon-btn" title="Open as checklist & timeline" onClick={() => nav.go({ name: 'workstream', id: workstream.id })}>
+          ↗
+        </button>
         <span className="wscol__count">
           {all.length - doneCount}
           {openHours > 0 && ` · ${formatHours(openHours)}`}

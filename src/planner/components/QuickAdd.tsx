@@ -14,6 +14,7 @@ import { formatDate, formatHours } from '../dates'
 import { searchThreads, googleMock, GoogleAuthNeeded, type ThreadSummary } from '../google'
 import { Segmented, errorText, useNav } from '../ui'
 import { Modal } from '../../components/Modal'
+import { AddWizard } from './AddWizard'
 
 function knownNames(projectHint: string | null) {
   const projects = sortedProjects()
@@ -108,7 +109,13 @@ export function QuickAddModal({
 }) {
   usePlanner()
   const nav = useNav()
-  const [mode, setMode] = useState<'type' | 'email'>('type')
+  const [mode, setMode] = useState<'guided' | 'type' | 'email'>(() =>
+    defaults.text ? 'type' : ((localStorage.getItem('nexus.planner.addMode') as 'guided' | 'type' | null) ?? 'guided'),
+  )
+  const switchMode = (m: 'guided' | 'type' | 'email') => {
+    setMode(m)
+    if (m !== 'email') localStorage.setItem('nexus.planner.addMode', m)
+  }
   const [text, setText] = useState(defaults.text ?? '')
   const [caret, setCaret] = useState(0)
   const [added, setAdded] = useState<string[]>([])
@@ -147,19 +154,25 @@ export function QuickAddModal({
 
   return (
     <Modal onClose={onClose}>
-      <div className="qa">
+      <div className={`qa ${mode === 'guided' ? 'qa--guided' : ''}`}>
         <div className="qa__top">
-          <h3 className="settings__title">Quick add</h3>
+          <h3 className="settings__title">Add tasks</h3>
           <Segmented
             value={mode}
-            onChange={setMode}
+            onChange={switchMode}
             options={[
-              { value: 'type', label: '⌨ Type' },
+              { value: 'guided', label: '🪄 Step by step' },
+              { value: 'type', label: '⌨ Type a line' },
               { value: 'email', label: '✉ From email' },
             ]}
           />
+          <button className="icon-btn qa__close" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
         </div>
-        {mode === 'type' ? (
+        {mode === 'guided' ? (
+          <AddWizard defaults={defaults} onClose={onClose} />
+        ) : mode === 'type' ? (
           <>
             <div className="qa__inputwrap">
               <textarea

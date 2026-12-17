@@ -1,8 +1,8 @@
 import { store, newId } from './store'
-import { addDays, startOfWeek } from './dates'
+import { addDays, startOfWeek, timeToMinutes } from './dates'
 import { listEvents, type CalEvent } from './google'
 import { planWeek, type Interval, type PlanResult } from './scheduler'
-import { logActivity } from './actions'
+import { logActivity, sortedProjects, workstreamsOf } from './actions'
 
 /** Calendar events per week (Monday ISO date → events), shared by views. */
 const eventCache = new Map<string, CalEvent[]>()
@@ -18,6 +18,13 @@ export async function weekEvents(weekStart: Date, interactive = false): Promise<
 
 export function cachedWeekEvents(weekStart: Date): CalEvent[] {
   return eventCache.get(weekStart.toISOString()) ?? []
+}
+
+/** Workstreams in board order: project by project, column by column. */
+export function workstreamOrder(): Map<string, number> {
+  const order = new Map<string, number>()
+  for (const pr of sortedProjects()) for (const w of workstreamsOf(pr.id)) order.set(w.id, order.size)
+  return order
 }
 
 function busyOf(events: CalEvent[]): Interval[] {
@@ -55,6 +62,7 @@ export function replanWeek(weekStart: Date, events: CalEvent[]): PlanResult {
     busy: busyOf(events),
     fixedBlocks: fixed,
     settings: store.settings,
+    workstreamOrder: workstreamOrder(),
   })
 
   store.transact('Planned the week', () => {
@@ -122,6 +130,8 @@ export function projectWeekLoad(projectId: string, weekStart = startOfWeek(new D
   for (const s of store.list('routineSessions')) {
     if (s.projectId === projectId) available += (s.weekdays.length * s.minutes) / 60
   }
+  // Workstream slots usually sit inside a project session; don't count twice.
+  available = Math.max(available - overlapHours(projectId), 0)
   let booked = 0
   for (const b of store.list('blocks')) {
     const t = store.get('tasks', b.taskId)
@@ -130,4 +140,21 @@ export function projectWeekLoad(projectId: string, weekStart = startOfWeek(new D
     if (s >= weekStart && s < weekEnd) booked += (new Date(b.end).getTime() - s.getTime()) / 3_600_000
   }
   return { available, booked }
+}
+
+/** Hours a week where a project's workstream slots overlap its project sessions. */
+function overlapHours(projectId: string): number {
+  const ss = store.list('routineSessions').filter((s) => s.projectId === projectId)
+  const proj = ss.filter((s) => !s.workstreamId)
+  const ws = ss.filter((s) => s.workstreamId)
+  let minutes = 0
+  for (const a of ws)
+    for (const b of proj)
+      for (const d of a.weekdays) {
+        if (!b.weekdays.includes(d)) continue
+        const s1 = timeToMinutes(a.startTime)
+        const s2 = timeToMinutes(b.startTime)
+        minutes += Math.max(0, Math.min(s1 + a.minutes, s2 + b.minutes) - Math.max(s1, s2))
+      }
+  return minutes / 60
 }

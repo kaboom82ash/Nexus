@@ -265,7 +265,13 @@ this device straight away; the setup steps below are optional.
 - **Projects → workstreams → tasks.** Each project has a dashboard: a board of
   workstreams, focus list, work sessions, files, emails, contacts, calendar,
   key info and activity tiles (rearrange or hide them with *Arrange tiles*).
-- **Quick add** (`n` or Ctrl/Cmd+K, or the big + on phones). One line can carry
+- **Left panel.** Each project expands (▸) to show its workstreams as a
+  checklist with done/total counts. A workstream opens its own page: a
+  checklist tab, a timeline tab, progress, and its time slots.
+- **Add tasks step by step** (`n` or Ctrl/Cmd+K, or the big + on phones): pick a
+  project, pick a workstream, then type tasks and tap chips for how long, when
+  it's due and priority. Enter adds each one; finish to plan the week.
+- **Type a line** in the same dialog. One line can carry
   everything: `Send deck @Acme /Sales ~1.5h !high ^fri +Jordan *week #weekly`
   (project, workstream, estimate, priority, due, contact, this week, repeat).
   Paste several lines to add several tasks. *From email* turns a Gmail thread
@@ -273,11 +279,20 @@ this device straight away; the setup steps below are optional.
 - **Per task:** linked emails, people, files (project folder, Google Drive,
   OneDrive or a web link), related calendar events, checklist, notes and
   history. *Draft email* opens Gmail compose; nothing is ever sent for you.
-- **Calendar.** Day / week / month. *Plan my week* fills each project's routine
-  work sessions with its tasks by estimated hours (then general work hours for
-  this-week and due tasks), skipping your Google Calendar events, and lists what
-  will not fit. Drag tasks onto the calendar, drag blocks to move them, drag the
+- **Calendar time slots.** Drag down on empty time (say Friday 9–11) to chart a
+  slot, choose the workstream (or a whole project), and tick the days it
+  repeats. Click a slot's name to change or delete it. The highlight menu dims
+  everything except one project or workstream.
+- **Calendar.** Day / week / month. *Plan my week* fills each workstream's slots
+  with that workstream's tasks first (due this week first, then by urgency),
+  then project sessions, then general work hours for this-week and due tasks,
+  keeping each workstream's work together. It skips your Google Calendar events
+  and lists what will not fit. Drag tasks onto the calendar, drag blocks to move them, drag the
   bottom edge to resize. Export the week as `.ics`.
+- **Timeline.** A Gantt chart of every project and workstream over 2, 4 or 8
+  weeks or a quarter: bars from first planned work to last deadline, progress,
+  daily booked hours, slot shading and due markers. Each project dashboard and
+  workstream page has its own.
 - **Routines.** Daily / weekly / monthly planning and core checklists with
   streaks, plus recurring work sessions per project with a weekly budget.
   *Add sessions to Google Calendar* (asks first) creates them as recurring

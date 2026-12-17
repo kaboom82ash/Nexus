@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { store, newId, usePlanner } from '../store'
-import { compareUrgency } from '../actions'
+import { compareUrgency, sortedProjects, workstreamsOf } from '../actions'
 import {
   DOW_SHORT,
   addDays,
@@ -17,8 +17,9 @@ import { GoogleAuthNeeded, googleMock, type CalEvent } from '../google'
 import { replanWeek, weekEvents } from '../scheduleOps'
 import { sessionIntervals, subtract, type Interval, type Shortfall } from '../scheduler'
 import { TASK_MIME } from '../components/TaskRow'
+import { SlotDialog, slotName, type SlotDraft } from '../components/SlotDialog'
 import { Card, ProjectDot, Segmented, errorText, useNav } from '../ui'
-import type { ScheduledBlock } from '../types'
+import type { RoutineSession, ScheduledBlock, Task } from '../types'
 
 const BLOCK_MIME = 'application/x-nexus-block'
 const DAY_START = 6 * 60
@@ -101,6 +102,15 @@ export function CalendarView() {
   const [trayFilter, setTrayFilter] = useState<'week' | 'all'>('week')
   const [resizeUpdatesEstimate, setResizeUpdatesEstimate] = useState(false)
   const [drag, setDrag] = useState<{ id: string; end: number } | null>(null)
+  // Drag on empty time to chart a slot: day index + minutes since midnight.
+  const [sel, setSel] = useState<{ day: number; a: number; b: number } | null>(null)
+  const [slot, setSlot] = useState<SlotDraft | null>(null)
+  // Highlight one project or workstream; everything else fades.
+  const [focus, setFocus] = useState<string>(() => sessionStorage.getItem('nexus.planner.calFocus') ?? '')
+  const setFocusKeep = (f: string) => {
+    setFocus(f)
+    sessionStorage.setItem('nexus.planner.calFocus', f)
+  }
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const weekStart = startOfWeek(anchor)
@@ -161,11 +171,52 @@ export function CalendarView() {
     return { available, booked }
   }
 
+  const fitsSession = (x: RoutineSession, t: Task) =>
+    x.projectId === t.projectId && (!x.workstreamId || x.workstreamId === t.workstreamId)
   const isGeneral = (b: ScheduledBlock) => {
     const t = store.get('tasks', b.taskId)
     if (!t) return false
     const s = +new Date(b.start)
-    return !sessionList.some((x) => x.session.projectId === t.projectId && s >= x.start && s < x.end)
+    return !sessionList.some((x) => fitsSession(x.session, t) && s >= x.start && s < x.end)
+  }
+  const focusMatch = (projectId: string | null | undefined, workstreamId: string | null | undefined) => {
+    if (!focus) return true
+    if (focus.startsWith('p:')) return projectId === focus.slice(2)
+    return workstreamId === focus.slice(2)
+  }
+
+  // Pointer drag on empty time → new slot dialog.
+  const minuteAt = (el: HTMLElement, clientY: number) => {
+    const y = clientY - el.getBoundingClientRect().top
+    const m = DAY_START + Math.round(((y / HOUR_PX) * 60) / 15) * 15
+    return Math.max(DAY_START, Math.min(DAY_END, m))
+  }
+  const startSelect = (e: React.PointerEvent<HTMLDivElement>, dayIdx: number) => {
+    const t = e.target as HTMLElement
+    if (e.button !== 0 || !(t === e.currentTarget || t.classList.contains('cal-slot') || t.classList.contains('cal-session'))) return
+    e.preventDefault()
+    const el = e.currentTarget
+    const a = minuteAt(el, e.clientY)
+    setSel({ day: dayIdx, a, b: a })
+    el.setPointerCapture(e.pointerId)
+    const move = (ev: PointerEvent) => setSel({ day: dayIdx, a, b: minuteAt(el, ev.clientY) })
+    const up = (ev: PointerEvent) => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      const b = minuteAt(el, ev.clientY)
+      setSel(null)
+      let lo = Math.min(a, b)
+      let hi = Math.max(a, b)
+      // A click (no drag) proposes an hour.
+      if (hi - lo < 15) {
+        lo = Math.floor(lo / 30) * 30
+        hi = Math.min(DAY_END, lo + 60)
+      }
+      const target = focus && (focus.startsWith('w:') || focus.startsWith('p:')) ? focus : undefined
+      setSlot({ weekday: days[dayIdx].getDay(), startMin: lo, endMin: hi, target })
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
   }
 
   const dropAt = (e: React.DragEvent, day: Date) => {
@@ -251,6 +302,7 @@ export function CalendarView() {
     .list('tasks')
     .filter((t) => t.status !== 'done' && !scheduledIds.has(t.id))
     .filter((t) => trayFilter === 'all' || t.thisWeek || (t.dueDate && t.dueDate <= weekEndStr))
+    .filter((t) => focusMatch(t.projectId, t.workstreamId))
     .sort(compareUrgency)
     .slice(0, 60)
 
@@ -289,7 +341,22 @@ export function CalendarView() {
             { value: 'month', label: 'Month' },
           ]}
         />
-        <button className="btn btn--primary" onClick={plan} title="Fill each project's work sessions with its tasks, around your meetings">
+        <select className="cal-focus" value={focus} onChange={(e) => setFocusKeep(e.target.value)} title="Highlight one project or workstream">
+          <option value="">Show everything</option>
+          {sortedProjects()
+            .filter((pr) => pr.status === 'active')
+            .map((pr) => (
+              <optgroup key={pr.id} label={pr.name}>
+                <option value={`p:${pr.id}`}>{pr.name} — all</option>
+                {workstreamsOf(pr.id).map((w) => (
+                  <option key={w.id} value={`w:${w.id}`}>
+                    {pr.name} › {w.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+        </select>
+        <button className="btn btn--primary" onClick={plan} title="Fill each workstream's time slots and project's sessions with their tasks, around your meetings">
           ✨ Plan my week
         </button>
         <button className="btn btn--sm" onClick={() => exportIcs(p.list('blocks').filter((b) => new Date(b.start) >= weekStart && new Date(b.start) < addDays(weekStart, 7)), weekStart)}>
@@ -308,6 +375,11 @@ export function CalendarView() {
       ) : googleMock() ? (
         <p className="settings__hint">Showing sample meetings — add a Google Client ID in ⚙ Global settings to use your calendar.</p>
       ) : null}
+      {mode !== 'month' && (
+        <p className="settings__hint">
+          Drag down on empty time to chart a slot for a workstream (say AI, 9–11 on weekdays); click a slot’s name to change it.
+        </p>
+      )}
 
       <div className="cal-layout">
         <div className="cal-main">
@@ -354,7 +426,7 @@ export function CalendarView() {
                       </div>
                     ))}
                   </div>
-                  {days.map((d) => {
+                  {days.map((d, dayIdx) => {
                     const dayStart = +d
                     const dayEnd = +addDays(d, 1)
                     const top = (ms: number) => ((minutesOfDay(new Date(ms)) - DAY_START) / 60) * HOUR_PX
@@ -376,23 +448,39 @@ export function CalendarView() {
                           if (e.dataTransfer.types.includes(TASK_MIME) || e.dataTransfer.types.includes(BLOCK_MIME)) e.preventDefault()
                         }}
                         onDrop={(e) => dropAt(e, d)}
+                        onPointerDown={(e) => startSelect(e, dayIdx)}
                       >
                         {hours.map((h) => (
                           <div key={h} className="cal-slot" style={{ height: HOUR_PX }} />
                         ))}
                         {daySessions.map((x, i) => {
                           const pr = x.session.projectId ? p.get('projects', x.session.projectId) : null
+                          const dim = !focusMatch(x.session.projectId, x.session.workstreamId) || (focus.startsWith('w:') && !x.session.workstreamId)
                           return (
                             <div
                               key={`s${i}`}
-                              className={`cal-session ${pr ? '' : 'is-personal'}`}
-                              style={{ top: top(x.start), height: height(x.start, x.end), background: pr ? `${pr.color}22` : undefined, borderColor: pr?.color }}
-                              title={pr ? `${pr.name} work session` : x.session.label || 'Protected time'}
+                              className={`cal-session ${pr ? '' : 'is-personal'} ${x.session.workstreamId ? 'is-ws' : ''} ${dim ? 'is-dim' : ''}`}
+                              style={{ top: top(x.start), height: height(x.start, x.end), background: pr ? `${pr.color}${x.session.workstreamId ? '33' : '1c'}` : undefined, borderColor: pr?.color }}
+                              title={`${slotName(x.session)} · ${formatTime(new Date(x.start))}–${formatTime(new Date(x.end))}`}
                             >
-                              <span>{pr ? `${pr.icon} ${pr.name}` : `🛡 ${x.session.label || 'Protected'}`}</span>
+                              <button
+                                className="cal-session__name"
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onClick={() => setSlot({ sessionId: x.session.id, weekday: d.getDay(), startMin: 0, endMin: 0 })}
+                              >
+                                {slotName(x.session)}
+                              </button>
                             </div>
                           )
                         })}
+                        {sel && sel.day === dayIdx && (
+                          <div
+                            className="cal-sel"
+                            style={{ top: ((Math.min(sel.a, sel.b) - DAY_START) / 60) * HOUR_PX, height: Math.max(4, (Math.abs(sel.b - sel.a) / 60) * HOUR_PX) }}
+                          >
+                            {formatTime(atMinutes(d, Math.min(sel.a, sel.b)))}–{formatTime(atMinutes(d, Math.max(sel.a, sel.b)))}
+                          </div>
+                        )}
                         {items.map((it) => {
                           const style = {
                             top: top(it.start),
@@ -410,10 +498,11 @@ export function CalendarView() {
                           const t = p.get('tasks', it.b.taskId)
                           const pr = t && p.get('projects', t.projectId)
                           const overdue = t && t.dueDate && ymd(new Date(it.b.start)) > t.dueDate
+                          const dimBlock = !focusMatch(t?.projectId, t?.workstreamId)
                           return (
                             <div
                               key={it.id}
-                              className={`cal-block ${it.end.valueOf() - it.start.valueOf() <= 45 * 60_000 ? 'is-short' : ''} ${isGeneral(it.b) ? 'is-general' : ''} ${t?.status === 'done' ? 'is-done' : ''} ${overdue ? 'is-late' : ''}`}
+                              className={`cal-block ${it.end.valueOf() - it.start.valueOf() <= 45 * 60_000 ? 'is-short' : ''} ${isGeneral(it.b) ? 'is-general' : ''} ${t?.status === 'done' ? 'is-done' : ''} ${overdue ? 'is-late' : ''} ${dimBlock ? 'is-dim' : ''}`}
                               style={{ ...style, background: pr?.color ?? 'var(--accent)' }}
                               draggable
                               onDragStart={(e) => {
@@ -421,7 +510,7 @@ export function CalendarView() {
                                 e.dataTransfer.effectAllowed = 'move'
                               }}
                               onClick={() => t && nav.openTask(t.id)}
-                              title={`${t?.title ?? ''}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
+                              title={`${t?.title ?? ''}${t ? ` · ${p.get('workstreams', t.workstreamId)?.name ?? ''}` : ''}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
                             >
                               <div className="cal-block__title">
                                 {it.b.pinned && '📌 '}
@@ -517,12 +606,13 @@ export function CalendarView() {
           </label>
           <div className="legend small dim">
             <div><span className="legend__sw legend__sw--block" /> work block (📌 = placed by you, kept by “Plan my week”)</div>
-            <div><span className="legend__sw legend__sw--general" /> dashed = outside the project’s sessions</div>
-            <div><span className="legend__sw legend__sw--session" /> project session</div>
+            <div><span className="legend__sw legend__sw--general" /> dashed = outside its workstream’s slots</div>
+            <div><span className="legend__sw legend__sw--session" /> time slot (project or workstream)</div>
             <div><span className="legend__sw legend__sw--event" /> Google Calendar event</div>
           </div>
         </aside>
       </div>
+      {slot && <SlotDialog draft={slot} onClose={() => setSlot(null)} />}
     </div>
   )
 }

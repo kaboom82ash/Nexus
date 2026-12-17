@@ -19,16 +19,18 @@ import { ProjectFiles } from '../components/ProjectFiles'
 import { linkThread } from '../components/TaskPanel'
 import { addFromLine } from '../components/QuickAdd'
 import { SessionEditor } from './Routines'
+import { Gantt } from './Timeline'
 import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
 import { PROJECT_COLORS, type Project } from '../types'
 
-const TILES = ['board', 'focus', 'sessions', 'files', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+const TILES = ['board', 'timeline', 'focus', 'sessions', 'files', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
   board: 'Workstreams',
+  timeline: 'Timeline',
   focus: 'This week & overdue',
-  sessions: 'Work sessions',
+  sessions: 'Work sessions & time slots',
   files: 'Files',
   emails: 'Recent emails',
   contacts: 'People',
@@ -259,6 +261,12 @@ export function ProjectDashboard({ id }: { id: string }) {
             <Board projectId={id} showDone={showDone} />
           </Card>
         )
+      case 'timeline':
+        return (
+          <Card key={k} className={`span-2 ${dim}`} title={TILE_NAMES[k]} actions={tileActions(k)}>
+            <Gantt projectId={id} weeks={4} />
+          </Card>
+        )
       case 'focus':
         return (
           <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
@@ -291,6 +299,7 @@ export function ProjectDashboard({ id }: { id: string }) {
                     {new Date(x.start).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} {formatTime(new Date(x.start))}
                   </b>{' '}
                   · {formatHours(x.session.minutes / 60)}
+                  {x.session.workstreamId && <> · {p.get('workstreams', x.session.workstreamId)?.name}</>}
                   <div className="small dim">{tasksIn.length ? tasksIn.map((t) => t!.title).join(', ') : 'Nothing planned yet — use “Plan my week” on the calendar.'}</div>
                 </div>
               )

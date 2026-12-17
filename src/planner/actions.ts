@@ -250,6 +250,9 @@ export function moveWorkstream(workstreamId: string, projectId: string) {
     for (const t of store.list('tasks')) {
       if (t.workstreamId === workstreamId) store.patch('tasks', t.id, { projectId })
     }
+    for (const s of store.list('routineSessions')) {
+      if (s.workstreamId === workstreamId) store.patch('routineSessions', s.id, { projectId })
+    }
   })
 }
 
@@ -268,6 +271,7 @@ export function deleteWorkstream(id: string) {
   if (!ws) return
   store.transact(`Deleted workstream “${ws.name}”`, () => {
     for (const t of store.list('tasks')) if (t.workstreamId === id) deleteTask(t.id)
+    for (const s of store.list('routineSessions')) if (s.workstreamId === id) store.remove('routineSessions', s.id)
     store.remove('workstreams', id)
   })
 }
