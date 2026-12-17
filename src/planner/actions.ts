@@ -277,6 +277,8 @@ export function deleteWorkstream(id: string) {
   store.transact(`Deleted workstream “${ws.name}”`, () => {
     for (const t of store.list('tasks')) if (t.workstreamId === id) deleteTask(t.id)
     for (const s of store.list('routineSessions')) if (s.workstreamId === id) store.remove('routineSessions', s.id)
+    // Bookmarks stay with the project.
+    for (const b of store.list('bookmarks')) if (b.workstreamId === id) store.put('bookmarks', { ...b, workstreamId: null })
     store.remove('workstreams', id)
   })
 }
@@ -342,7 +344,7 @@ export function deleteProject(id: string) {
       for (const ch of store.list('routineChecks')) if (ch.itemId === r.id) store.remove('routineChecks', ch.id)
       store.remove('routineItems', r.id)
     }
-    for (const c of ['links', 'fileSources', 'routineSessions', 'activity'] as const) {
+    for (const c of ['links', 'fileSources', 'routineSessions', 'activity', 'bookmarks'] as const) {
       for (const r of store.list(c)) {
         if ((r as { projectId: string | null }).projectId === id) store.remove(c, r.id)
       }

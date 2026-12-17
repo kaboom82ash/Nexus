@@ -176,6 +176,22 @@ export interface Activity extends Base {
   at: string
 }
 
+/** A saved web page for a project or one of its workstreams, with an optional Claude prompt to run over it. */
+export interface Bookmark extends Base {
+  projectId: string
+  /** null = the whole project. */
+  workstreamId?: string | null
+  title: string
+  url: string
+  notes: string
+  /** What Claude should get or check on this page when you click Run. */
+  prompt?: string | null
+  /** Let Claude also search the web, not only read this page. */
+  allowSearch?: boolean | null
+  lastRunAt?: string | null
+  sortOrder: number
+}
+
 export interface Collections {
   projects: Project
   workstreams: Workstream
@@ -188,6 +204,7 @@ export interface Collections {
   routineChecks: RoutineCheck
   blocks: ScheduledBlock
   activity: Activity
+  bookmarks: Bookmark
 }
 
 export type CollectionName = keyof Collections
@@ -204,6 +221,7 @@ export const COLLECTIONS: CollectionName[] = [
   'routineChecks',
   'blocks',
   'activity',
+  'bookmarks',
 ]
 
 /** Supabase table for each collection. */
@@ -219,6 +237,7 @@ export const TABLES: Record<CollectionName, string> = {
   routineChecks: 'routine_checks',
   blocks: 'scheduled_blocks',
   activity: 'activity_log',
+  bookmarks: 'bookmarks',
 }
 
 export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }

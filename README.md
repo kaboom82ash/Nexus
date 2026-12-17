@@ -362,6 +362,17 @@ this device straight away; the setup steps below are optional.
   drag a chip to the bar that appears at the bottom to make it top level
   again. A project page shows the path to its parents, an *Inside* picker and
   its sub-projects. Deleting a project moves its sub-projects up one level.
+- **Bookmarks & web.** Save links on a project (a dashboard tile) or a
+  workstream (on its page): name, notes, and which workstream they belong to.
+  Each one opens in a new tab. **✨ Ask / Run** sends a prompt to Claude, which
+  reads the bookmarked pages with its web fetch tool (and, if ticked, searches
+  the web), then answers with the links it used. Save the prompt on a
+  bookmark and ✨ Run repeats it. Keep the answer by copying it, saving it to
+  the project's folder as Markdown, or making a task with it in the notes.
+  Claude reads public pages only: it can't sign in, click or fill in forms,
+  and says so with the steps to take yourself. Uses the same Claude API key
+  as routine prompts (Settings → Claude, kept in this browser). Supabase
+  stores only the link, notes and prompt, never page text or answers.
 - **Export & import** (in the **Actions** menu at the top). Export one day or the full planner (all projects or the
   ones you pick) as Excel (.xlsx) or as a printable page you save as PDF. Edit
   the Tasks sheet in Excel (status, priority, estimate, dates, notes, move to
@@ -386,7 +397,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0007) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0008) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

@@ -9,6 +9,7 @@ import { RoutineRings } from '../components/RoutineRings'
 import { projectFreshness } from '../freshness'
 import { TaskRow } from '../components/TaskRow'
 import { ProjectFiles } from '../components/ProjectFiles'
+import { Bookmarks } from '../components/Bookmarks'
 import { TileSummary } from '../components/TileSummary'
 import { linkThread } from '../components/TaskPanel'
 import { addFromLine } from '../components/QuickAdd'
@@ -18,7 +19,7 @@ import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
 import { PROJECT_COLORS, type Project } from '../types'
 
-const TILES = ['board', 'timeline', 'focus', 'routines', 'sessions', 'files', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+const TILES = ['board', 'timeline', 'focus', 'routines', 'sessions', 'files', 'bookmarks', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
   board: 'Workstreams',
@@ -27,6 +28,7 @@ const TILE_NAMES: Record<TileKey, string> = {
   routines: 'Routines',
   sessions: 'Work sessions & time slots',
   files: 'Files',
+  bookmarks: 'Bookmarks & web',
   emails: 'Recent emails',
   contacts: 'People',
   events: 'Upcoming events',
@@ -43,6 +45,7 @@ const DEFAULT_SPAN: Record<TileKey, Width> = {
   routines: 2,
   sessions: 2,
   files: 2,
+  bookmarks: 2,
   emails: 2,
   contacts: 1,
   events: 1,
@@ -380,6 +383,13 @@ export function ProjectDashboard({ id }: { id: string }) {
           k,
           <>
             <ProjectFiles projectId={id} />
+          </>,
+        )
+      case 'bookmarks':
+        return frame(
+          k,
+          <>
+            <Bookmarks projectId={id} />
           </>,
         )
       case 'emails':

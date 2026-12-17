@@ -4642,3 +4642,96 @@ body {
   max-height: 560px;
   overflow: auto;
 }
+
+/* ---------- Bookmarks & web prompts ---------- */
+.bmarks__list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.bmark {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elev-2);
+}
+.bmark__icon {
+  font-size: 16px;
+  line-height: 22px;
+}
+.bmark__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.bmark__title {
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.bmark__title:hover {
+  text-decoration: underline;
+}
+.bmark__notes,
+.bmark__prompt {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bmark__prompt {
+  color: var(--accent);
+}
+.bmark__acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.bmark--edit {
+  flex-direction: column;
+  align-items: stretch;
+}
+.bmark--edit input,
+.bmark--edit textarea,
+.bmark--edit select,
+.bmarks__add input,
+.bmarks__add select {
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+}
+.bmarks__add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.bmarks__add input {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.wprompt__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+.wprompt__sources a {
+  color: var(--accent);
+}

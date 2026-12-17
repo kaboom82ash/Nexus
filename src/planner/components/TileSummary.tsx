@@ -143,6 +143,16 @@ export function TileSummary({ tile, project }: { tile: string; project: Project 
         </div>
       )
     }
+    case 'bookmarks': {
+      const bms = p.list('bookmarks').filter((b) => b.projectId === id)
+      return (
+        <div className="tsum tsum--row">
+          <span className="tsum__big">🔗</span>
+          <Stat n={bms.length} label={bms.length === 1 ? 'bookmark' : 'bookmarks'} />
+          <Stat n={bms.filter((b) => b.prompt).length} label="with prompts" />
+        </div>
+      )
+    }
     case 'emails': {
       const mails = p.list('links').filter((l) => l.kind === 'email' && (l.projectId === id || tasks.some((t) => t.id === l.taskId)))
       return (

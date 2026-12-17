@@ -7,6 +7,7 @@ import { TaskRow } from '../components/TaskRow'
 import { SessionEditor } from './Routines'
 import { Gantt } from './Timeline'
 import { Card, Empty, InlineText, ProgressBar, ProjectDot, Segmented, useNav } from '../ui'
+import { Bookmarks } from '../components/Bookmarks'
 
 /**
  * One workstream: its tasks as a checklist, its recurring time slots, and a
@@ -138,6 +139,9 @@ export function WorkstreamView({ id }: { id: string }) {
               the calendar to add one.
             </p>
             <SessionEditor projectId={pr.id} workstreamId={id} compact />
+          </Card>
+          <Card title="🔗 Bookmarks & web">
+            <Bookmarks projectId={pr.id} workstreamId={id} />
           </Card>
         </div>
       </div>
