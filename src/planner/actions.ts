@@ -281,6 +281,11 @@ export function deleteProject(id: string) {
   if (!p) return
   store.transact(`Deleted project “${p.name}”`, () => {
     for (const w of workstreamsOf(id)) deleteWorkstream(w.id)
+    for (const r of store.list('routineItems')) {
+      if (r.projectId !== id) continue
+      for (const ch of store.list('routineChecks')) if (ch.itemId === r.id) store.remove('routineChecks', ch.id)
+      store.remove('routineItems', r.id)
+    }
     for (const c of ['links', 'fileSources', 'routineSessions', 'activity'] as const) {
       for (const r of store.list(c)) {
         if ((r as { projectId: string | null }).projectId === id) store.remove(c, r.id)

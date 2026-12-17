@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type CSSProperties } from 'react'
 import { store, newId, usePlanner } from '../store'
 import { sortedProjects, workstreamsOf } from '../actions'
 import { DOW_SHORT, addDays, atMinutes, formatHours, periodKey, startOfDay, timeToMinutes } from '../dates'
@@ -39,13 +39,23 @@ function step(d: Date, cadence: Cadence): Date {
   return x
 }
 
-function RoutineCell({ cadence, section }: { cadence: Cadence; section: RoutineItem['section'] }) {
+function RoutineCell({
+  cadence,
+  section,
+  projectId = null,
+  placeholder = '+ Add',
+}: {
+  cadence: Cadence
+  section: RoutineItem['section']
+  projectId?: string | null
+  placeholder?: string
+}) {
   const p = usePlanner()
   const [text, setText] = useState('')
   const period = periodKey(cadence)
   const items = p
     .list('routineItems')
-    .filter((i) => i.cadence === cadence && i.section === section)
+    .filter((i) => i.cadence === cadence && i.section === section && (i.projectId ?? null) === projectId)
     .sort((a, b) => a.sortOrder - b.sortOrder)
   const checks = p.list('routineChecks')
   const isChecked = (id: string) => checks.find((c) => c.itemId === id && c.period === period)
@@ -77,7 +87,7 @@ function RoutineCell({ cadence, section }: { cadence: Cadence; section: RoutineI
       })}
       <input
         className="addrow"
-        placeholder="+ Add"
+        placeholder={placeholder}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -85,6 +95,7 @@ function RoutineCell({ cadence, section }: { cadence: Cadence; section: RoutineI
             store.put('routineItems', {
               id: newId(),
               updatedAt: new Date().toISOString(),
+              projectId,
               cadence,
               section,
               title: text.trim(),
@@ -96,6 +107,57 @@ function RoutineCell({ cadence, section }: { cadence: Cadence; section: RoutineI
         }}
       />
     </div>
+  )
+}
+
+/** A project's own daily / weekly / monthly checklist (weekly report, check inbox…). */
+export function ProjectRoutines({ projectId }: { projectId: string }) {
+  return (
+    <div className="prout">
+      {CADENCES.map((c) => (
+        <div key={c.key} className={`prout__col prout__col--${c.key}`}>
+          <div className="prout__head">
+            <span className="prout__icon">{c.key === 'daily' ? '☀️' : c.key === 'weekly' ? '🗓' : '📆'}</span>
+            <div>
+              <b>{c.label}</b>
+              <div className="small dim">{c.resets}</div>
+            </div>
+          </div>
+          <RoutineCell cadence={c.key} section="core" projectId={projectId} placeholder={`+ Add ${c.label.toLowerCase()} routine`} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ProjectRoutinesCard() {
+  const p = usePlanner()
+  const projects = sortedProjects().filter((x) => x.status === 'active')
+  const [pick, setPick] = useState<string>(() => sessionStorage.getItem('nexus.planner.routineProject') ?? '')
+  const current = projects.find((x) => x.id === pick) ?? projects[0]
+  if (!current) return null
+  const count = (id: string) => p.list('routineItems').filter((i) => i.projectId === id).length
+  return (
+    <Card title="Project routines">
+      <p className="settings__hint">Recurring checklists that belong to one project, like a weekly status report or a monthly invoice run. Daily ones also show on Today.</p>
+      <div className="prout-tabs">
+        {projects.map((pr) => (
+          <button
+            key={pr.id}
+            className={`prout-tab ${pr.id === current.id ? 'is-on' : ''}`}
+            style={{ '--pc': pr.color } as CSSProperties}
+            onClick={() => {
+              setPick(pr.id)
+              sessionStorage.setItem('nexus.planner.routineProject', pr.id)
+            }}
+          >
+            <span>{pr.icon}</span> {pr.name}
+            {count(pr.id) > 0 && <span className="prout-tab__n">{count(pr.id)}</span>}
+          </button>
+        ))}
+      </div>
+      <ProjectRoutines projectId={current.id} />
+    </Card>
   )
 }
 
@@ -231,7 +293,7 @@ export function Routines() {
       <div className="view__head">
         <h2>Routines</h2>
       </div>
-      <Card title="Routine checklist">
+      <Card title="My routine checklist">
         <div className="rgrid">
           <div />
           {CADENCES.map((c) => (
@@ -252,6 +314,8 @@ export function Routines() {
           ))}
         </div>
       </Card>
+
+      <ProjectRoutinesCard />
 
       <Card title="Project work sessions" actions={<PublishSessions />}>
         <p className="settings__hint">

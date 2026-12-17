@@ -18,18 +18,19 @@ import { TaskRow } from '../components/TaskRow'
 import { ProjectFiles } from '../components/ProjectFiles'
 import { linkThread } from '../components/TaskPanel'
 import { addFromLine } from '../components/QuickAdd'
-import { SessionEditor } from './Routines'
+import { ProjectRoutines, SessionEditor } from './Routines'
 import { Gantt } from './Timeline'
 import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
 import { PROJECT_COLORS, type Project } from '../types'
 
-const TILES = ['board', 'timeline', 'focus', 'sessions', 'files', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+const TILES = ['board', 'timeline', 'focus', 'routines', 'sessions', 'files', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
   board: 'Workstreams',
   timeline: 'Timeline',
   focus: 'This week & overdue',
+  routines: 'Routines',
   sessions: 'Work sessions & time slots',
   files: 'Files',
   emails: 'Recent emails',
@@ -271,6 +272,12 @@ export function ProjectDashboard({ id }: { id: string }) {
         return (
           <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
             {focus.length ? focus.map((t) => <TaskRow key={t.id} task={t} />) : <p className="settings__hint">Nothing flagged for this week. Use *week in quick add or “+ This week” on a task.</p>}
+          </Card>
+        )
+      case 'routines':
+        return (
+          <Card key={k} className={`span-2 ${dim}`} title={TILE_NAMES[k]} actions={tileActions(k)}>
+            <ProjectRoutines projectId={id} />
           </Card>
         )
       case 'sessions':

@@ -110,6 +110,8 @@ export interface RoutineSession extends Base {
 }
 
 export interface RoutineItem extends Base {
+  /** null/undefined = a personal routine; otherwise the project it belongs to. */
+  projectId?: string | null
   cadence: Cadence
   section: 'planning' | 'core'
   title: string

@@ -295,8 +295,18 @@ this device straight away; the setup steps below are optional.
   workstream page has its own.
 - **Routines.** Daily / weekly / monthly planning and core checklists with
   streaks, plus recurring work sessions per project with a weekly budget.
+  Each project can also have its own daily / weekly / monthly routines (on the
+  Routines page and as a tile on the project dashboard); daily ones show on
+  Today.
   *Add sessions to Google Calendar* (asks first) creates them as recurring
   events.
+- **Export & import.** Export one day or the full planner (all projects or the
+  ones you pick) as Excel (.xlsx) or as a printable page you save as PDF. Edit
+  the Tasks sheet in Excel (status, priority, estimate, dates, notes, move to
+  another project or workstream, or add rows), then *Import updates*: every
+  change is listed with before → after, rows also edited in the planner since
+  the export are flagged and left unticked, and nothing merges until you
+  confirm. The merge is one undoable step and never deletes anything.
 - **Today, This week, Master list, Contacts** views; keyboard: `j`/`k` move,
   `x` done, `e` open, `s` schedule, `w` this week, `/` search. Undo after any
   change.

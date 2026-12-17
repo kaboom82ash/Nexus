@@ -13,6 +13,7 @@ import { Routines } from './views/Routines'
 import { Contacts } from './views/Contacts'
 import { Settings } from './views/Settings'
 import { Timeline } from './views/Timeline'
+import { Exchange } from './views/Exchange'
 import { WorkstreamView } from './views/Workstream'
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -36,6 +37,7 @@ const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
   { view: { name: 'timeline' }, icon: '▤', label: 'Timeline' },
   { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
   { view: { name: 'contacts' }, icon: '👤', label: 'Contacts' },
+  { view: { name: 'exchange' }, icon: '⇅', label: 'Export & import' },
   { view: { name: 'settings' }, icon: '⚙', label: 'Settings' },
 ]
 
@@ -150,6 +152,9 @@ export function PlannerApp() {
       break
     case 'timeline':
       body = <Timeline />
+      break
+    case 'exchange':
+      body = <Exchange />
       break
     case 'workstream':
       body = <WorkstreamView key={(view as { id: string }).id} id={(view as { id: string }).id} />

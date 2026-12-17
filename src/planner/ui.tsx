@@ -13,6 +13,7 @@ export type View =
   | { name: 'contacts' }
   | { name: 'settings' }
   | { name: 'timeline' }
+  | { name: 'exchange' }
   | { name: 'project'; id: string }
   | { name: 'workstream'; id: string }
 

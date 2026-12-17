@@ -17,6 +17,7 @@ import { GoogleAuthNeeded, googleMock, type CalEvent } from '../google'
 import { replanWeek, weekEvents } from '../scheduleOps'
 import { sessionIntervals, subtract, type Interval, type Shortfall } from '../scheduler'
 import { TASK_MIME } from '../components/TaskRow'
+import { EXCHANGE_PRESET_KEY } from './Exchange'
 import { SlotDialog, slotName, type SlotDraft } from '../components/SlotDialog'
 import { Card, ProjectDot, Segmented, errorText, useNav } from '../ui'
 import type { RoutineSession, ScheduledBlock, Task } from '../types'
@@ -358,6 +359,16 @@ export function CalendarView() {
         </select>
         <button className="btn btn--primary" onClick={plan} title="Fill each workstream's time slots and project's sessions with their tasks, around your meetings">
           ✨ Plan my week
+        </button>
+        <button
+          className="btn btn--sm"
+          title="Export this day (or the whole planner) as Excel or PDF"
+          onClick={() => {
+            sessionStorage.setItem(EXCHANGE_PRESET_KEY, JSON.stringify({ what: 'day', date: ymd(mode === 'day' ? anchor : (startOfDay(new Date()) >= weekStart && startOfDay(new Date()) < addDays(weekStart, 7) ? startOfDay(new Date()) : weekStart)) }))
+            nav.go({ name: 'exchange' })
+          }}
+        >
+          ⬇ Excel / PDF
         </button>
         <button className="btn btn--sm" onClick={() => exportIcs(p.list('blocks').filter((b) => new Date(b.start) >= weekStart && new Date(b.start) < addDays(weekStart, 7)), weekStart)}>
           Export .ics

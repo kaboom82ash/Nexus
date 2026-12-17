@@ -95,7 +95,10 @@ export function Today() {
   const callBack = callBackTasks()
   const ids = [...overdue, ...dueToday, ...followUps].map((t) => t.id)
   const sel = useTaskKeys(ids)
-  const routineToday = p.list('routineItems').filter((i) => i.cadence === 'daily')
+  const routineToday = p
+    .list('routineItems')
+    .filter((i) => i.cadence === 'daily' && (!i.projectId || p.get('projects', i.projectId)?.status === 'active'))
+    .sort((a, b) => (a.projectId ? 1 : 0) - (b.projectId ? 1 : 0))
   const ticked = new Set(p.list('routineChecks').filter((c) => c.period === periodKey('daily')).map((c) => c.itemId))
 
   return (
@@ -142,6 +145,7 @@ export function Today() {
                     else store.put('routineChecks', { id: crypto.randomUUID(), updatedAt: new Date().toISOString(), itemId: i.id, period: periodKey('daily') }, `Ticked ${i.title}`)
                   }}
                 />
+                {i.projectId && <ProjectDot project={p.get('projects', i.projectId)} />}
                 {i.title}
               </label>
             ))}
