@@ -1,0 +1,413 @@
+import { useRef, useState } from 'react'
+import { store, newId, usePlanner } from '../store'
+import {
+  createProject,
+  createTask,
+  ensureWorkstream,
+  findProjectByName,
+  workstreamsOf,
+} from '../actions'
+import { parseEvernoteHtml, type ImportResult } from '../importer'
+import {
+  getSupabaseConfig,
+  setSupabaseConfig,
+  signInWithEmail,
+  signInWithGoogle,
+  signOut,
+  syncNow,
+  useSyncStatus,
+} from '../sync'
+import { getMicrosoftClientId, oneDriveAccount, oneDriveSignOut, setMicrosoftClientId } from '../files'
+import { DOW_SHORT } from '../dates'
+import { Card, errorText, useAsync, useNav } from '../ui'
+import { isMockMode } from '../../lib/gmail'
+import { COLLECTIONS, type PlannerData } from '../types'
+
+function applyImport(result: ImportResult, picked: Set<string>, includeRoutine: boolean) {
+  let tasks = 0
+  store.transact('Imported from Evernote', () => {
+    for (const ip of result.projects) {
+      if (!picked.has(ip.name)) continue
+      const existing = findProjectByName(ip.name)
+      const project = existing ?? createProject(ip.name)
+      for (const iw of ip.workstreams) {
+        const ws = ensureWorkstream(project.id, iw.name)
+        for (const it of iw.tasks) {
+          createTask({
+            title: it.title,
+            projectId: project.id,
+            workstreamId: ws.id,
+            dueDate: it.dueDate,
+            starred: it.starred,
+            status: it.done ? 'done' : 'todo',
+            completedAt: it.done ? new Date().toISOString() : null,
+          })
+          tasks++
+        }
+      }
+      // A new project starts with an empty "General" list; drop it if unused.
+      if (!existing) {
+        const lists = workstreamsOf(project.id)
+        const general = lists.find((w) => w.name === 'General')
+        if (general && lists.length > 1 && !store.list('tasks').some((t) => t.workstreamId === general.id)) {
+          store.remove('workstreams', general.id)
+        }
+      }
+    }
+    if (includeRoutine) {
+      const existing = new Set(store.list('routineItems').map((i) => `${i.cadence}|${i.title.toLowerCase()}`))
+      result.routine.forEach((r, i) => {
+        if (existing.has(`${r.cadence}|${r.title.toLowerCase()}`)) return
+        store.put('routineItems', {
+          id: newId(),
+          updatedAt: new Date().toISOString(),
+          cadence: r.cadence,
+          section: r.section,
+          title: r.title,
+          sortOrder: i,
+        })
+      })
+    }
+  })
+  return tasks
+}
+
+function ImportCard() {
+  const nav = useNav()
+  const fileRef = useRef<HTMLInputElement>(null)
+  const jsonRef = useRef<HTMLInputElement>(null)
+  const [result, setResult] = useState<ImportResult | null>(null)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [routine, setRoutine] = useState(true)
+  const [msg, setMsg] = useState<string | null>(null)
+
+  const onFile = (file: File) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const r = parseEvernoteHtml(String(reader.result))
+        setResult(r)
+        setPicked(new Set(r.projects.map((p) => p.name)))
+        setMsg(r.projects.length ? null : 'No tasks found in that file.')
+      } catch (e) {
+        setMsg(errorText(e))
+      }
+    }
+    reader.readAsText(file)
+  }
+
+  const exportJson = () => {
+    const payload = { nexusPlanner: 1, exportedAt: new Date().toISOString(), data: store.data, settings: store.settings }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `nexus-planner-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  }
+
+  const importJson = (file: File) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result))
+        const data = (parsed.data ?? parsed) as Partial<PlannerData>
+        if (!COLLECTIONS.some((c) => data[c])) throw new Error('Not a Nexus Planner export')
+        if (!confirm('Replace ALL planner data on this device (and in Supabase) with this file?')) return
+        store.replaceAll(data)
+        if (parsed.settings) store.setSettings(parsed.settings)
+        setMsg('Planner restored from file.')
+      } catch (e) {
+        setMsg(errorText(e))
+      }
+    }
+    reader.readAsText(file)
+  }
+
+  return (
+    <Card title="Import & export">
+      <p className="settings__hint">
+        Import an Evernote note exported as HTML (in Evernote: File → Export Note → HTML). Each heading row becomes a project,
+        each list a workstream and each checkbox a task. Nothing is deleted; matching projects are added to.
+      </p>
+      <div className="row wrap">
+        <button className="btn btn--primary" onClick={() => fileRef.current?.click()}>
+          Import Evernote HTML…
+        </button>
+        <button className="btn" onClick={exportJson}>
+          Export planner (JSON)
+        </button>
+        <button className="btn" onClick={() => jsonRef.current?.click()}>
+          Restore from JSON…
+        </button>
+      </div>
+      <input ref={fileRef} type="file" accept=".html,.htm,text/html" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+      <input ref={jsonRef} type="file" accept=".json,application/json" hidden onChange={(e) => e.target.files?.[0] && importJson(e.target.files[0])} />
+      {msg && <p className="settings__hint">{msg}</p>}
+      {result && result.projects.length > 0 && (
+        <div className="importprev">
+          <div className="panel-sub">Found {result.projects.length} projects — untick any you don’t want</div>
+          <div className="importprev__list">
+            {result.projects.map((ip) => {
+              const n = ip.workstreams.reduce((s, w) => s + w.tasks.length, 0)
+              return (
+                <label key={ip.name} className="importprev__item">
+                  <input
+                    type="checkbox"
+                    checked={picked.has(ip.name)}
+                    onChange={() => {
+                      const next = new Set(picked)
+                      if (next.has(ip.name)) next.delete(ip.name)
+                      else next.add(ip.name)
+                      setPicked(next)
+                    }}
+                  />
+                  <b>{ip.name}</b>
+                  <span className="small dim">
+                    {ip.workstreams.length} lists · {n} tasks
+                    {findProjectByName(ip.name) ? ' · adds to existing project' : ''}
+                  </span>
+                  <span className="small dim importprev__ws">{ip.workstreams.map((w) => w.name).join(', ')}</span>
+                </label>
+              )
+            })}
+          </div>
+          {result.routine.length > 0 && (
+            <label className="row small">
+              <input type="checkbox" checked={routine} onChange={(e) => setRoutine(e.target.checked)} /> Also add {result.routine.length} routine
+              items (Daily / Weekly / Monthly)
+            </label>
+          )}
+          <div className="row">
+            <button
+              className="btn btn--primary"
+              onClick={() => {
+                const n = applyImport(result, picked, routine)
+                setResult(null)
+                setMsg(`Imported ${n} tasks. You can undo this from the message at the bottom.`)
+                nav.toast(`Imported ${n} tasks`)
+              }}
+            >
+              Import {picked.size} projects
+            </button>
+            <button className="btn" onClick={() => setResult(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function SupabaseCard() {
+  const status = useSyncStatus()
+  const cfg = getSupabaseConfig()
+  const [url, setUrl] = useState(cfg.url)
+  const [key, setKey] = useState(cfg.key)
+  const [email, setEmail] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const configured = !!cfg.url && !!cfg.key
+  const label: Record<string, string> = {
+    off: 'Not set up — data is only on this device',
+    'signed-out': 'Not signed in — data is only on this device',
+    syncing: 'Syncing…',
+    synced: 'Synced ✓',
+    offline: 'Offline — changes saved on this device',
+    error: 'Sync problem',
+  }
+  return (
+    <Card title="Save to Supabase">
+      <p className="settings__hint">
+        Status: <b>{label[status.state]}</b>
+        {status.email && ` · ${status.email}`}
+        {status.pending > 0 && ` · ${status.pending} changes waiting`}
+        {status.lastSynced && ` · last sync ${new Date(status.lastSynced).toLocaleTimeString()}`}
+      </p>
+      {status.message && <p className="widget__error">{status.message}</p>}
+      <ol className="small setup-steps">
+        <li>
+          Create a free project at supabase.com. In its SQL Editor, run the file <code>supabase/migrations/0001_planner.sql</code> from
+          this repository (it creates the tables with per-user security).
+        </li>
+        <li>
+          In Project Settings → API, copy the <b>Project URL</b> and the <b>anon / publishable</b> key (never the secret service-role key).
+        </li>
+        <li>
+          In Authentication → URL Configuration, add this page’s address (<code>{window.location.origin + window.location.pathname}</code>) as a
+          redirect URL. To sign in with Google, enable the Google provider there too; email links work without it.
+        </li>
+      </ol>
+      <div className="fields">
+        <label>
+          Project URL
+          <input placeholder="https://xxxx.supabase.co" value={url} onChange={(e) => setUrl(e.target.value)} />
+        </label>
+        <label>
+          Anon / publishable key
+          <input type="password" placeholder="eyJ… or sb_publishable_…" value={key} onChange={(e) => setKey(e.target.value)} />
+        </label>
+      </div>
+      <div className="row wrap">
+        <button
+          className="btn"
+          onClick={() => {
+            setMsg(null)
+            try {
+              setSupabaseConfig(url, key)
+              setMsg('Saved. Now sign in below.')
+            } catch (e) {
+              setMsg(errorText(e))
+            }
+          }}
+        >
+          Save connection
+        </button>
+        {configured && status.state === 'signed-out' && (
+          <>
+            <button className="btn btn--primary" onClick={() => signInWithGoogle().catch((e) => setMsg(errorText(e)))}>
+              Sign in with Google
+            </button>
+            <input placeholder="or your email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <button
+              className="btn"
+              disabled={!email.includes('@')}
+              onClick={() =>
+                signInWithEmail(email).then(
+                  () => setMsg('Check your email for the sign-in link.'),
+                  (e) => setMsg(errorText(e)),
+                )
+              }
+            >
+              Email me a link
+            </button>
+          </>
+        )}
+        {status.email && (
+          <>
+            <button className="btn" onClick={syncNow}>
+              Sync now
+            </button>
+            <button className="btn" onClick={() => signOut()}>
+              Sign out
+            </button>
+          </>
+        )}
+      </div>
+      {msg && <p className="settings__hint">{msg}</p>}
+    </Card>
+  )
+}
+
+function ConnectionsCard() {
+  const [ms, setMs] = useState(getMicrosoftClientId())
+  const account = useAsync(() => oneDriveAccount(), [ms])
+  return (
+    <Card title="Google & Microsoft">
+      <p className="settings__hint">
+        <b>Google</b> (Gmail, Calendar, Drive): {isMockMode() ? 'sample data — ' : 'Client ID set. '}
+        set the Client ID in Nexus ⚙ Global settings. In Google Cloud, enable the Gmail, Calendar and Drive APIs and add the scopes{' '}
+        <code>gmail.readonly</code>, <code>calendar.readonly</code>, <code>drive.readonly</code> (and <code>calendar.events</code> if you want to
+        add sessions to your calendar). Each one is asked for the first time you use it.
+      </p>
+      <label className="field">
+        <span>
+          <b>OneDrive</b> — Microsoft app (client) ID
+        </span>
+        <input
+          placeholder="00000000-0000-0000-0000-000000000000 (blank = sample files)"
+          value={ms}
+          onChange={(e) => {
+            setMs(e.target.value)
+            setMicrosoftClientId(e.target.value)
+          }}
+        />
+      </label>
+      <p className="settings__hint">
+        Register a “Single-page application” in Azure → App registrations, with redirect URI{' '}
+        <code>{window.location.origin + window.location.pathname}</code> and the delegated <code>Files.Read</code> permission.
+        {account.data && (
+          <>
+            {' '}
+            Signed in as <b>{account.data.username}</b>.{' '}
+            <button className="btn btn--sm" onClick={() => oneDriveSignOut().then(account.reload)}>
+              Sign out of OneDrive
+            </button>
+          </>
+        )}
+      </p>
+    </Card>
+  )
+}
+
+function SchedulingCard() {
+  const p = usePlanner()
+  const s = p.settings
+  return (
+    <Card title="Scheduling & appearance">
+      <div className="fields">
+        <label>
+          Work day starts
+          <input type="time" value={s.workStart} onChange={(e) => store.setSettings({ workStart: e.target.value || '09:00' })} />
+        </label>
+        <label>
+          Work day ends
+          <input type="time" value={s.workEnd} onChange={(e) => store.setSettings({ workEnd: e.target.value || '17:00' })} />
+        </label>
+        <label>
+          Shortest block
+          <select value={s.minChunkMinutes} onChange={(e) => store.setSettings({ minChunkMinutes: Number(e.target.value) })}>
+            {[15, 30, 45, 60, 90].map((m) => (
+              <option key={m} value={m}>
+                {m} min
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Theme
+          <select value={s.theme} onChange={(e) => store.setSettings({ theme: e.target.value as 'dark' | 'light' })}>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+      </div>
+      <div className="row">
+        Work days:
+        <div className="dows">
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+            <button
+              key={d}
+              className={`dow ${s.workDays.includes(d) ? 'is-on' : ''}`}
+              onClick={() => store.setSettings({ workDays: s.workDays.includes(d) ? s.workDays.filter((x) => x !== d) : [...s.workDays, d] })}
+            >
+              {DOW_SHORT[d].slice(0, 2)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="row small">
+        <input type="checkbox" checked={s.useGeneralTime} onChange={(e) => store.setSettings({ useGeneralTime: e.target.checked })} />
+        When a project’s sessions are full, use general working hours for this-week and due tasks
+      </label>
+      <label className="row small">
+        <input type="checkbox" checked={!s.onboardingDismissed} onChange={(e) => store.setSettings({ onboardingDismissed: !e.target.checked })} />
+        Show the setup checklist on Home
+      </label>
+    </Card>
+  )
+}
+
+export function Settings() {
+  return (
+    <div className="view">
+      <div className="view__head">
+        <h2>Planner settings</h2>
+      </div>
+      <ImportCard />
+      <SupabaseCard />
+      <ConnectionsCard />
+      <SchedulingCard />
+    </div>
+  )
+}

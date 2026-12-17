@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { DashboardState, TileCustom, WidgetInstance } from './lib/types'
 import {
   loadState,
@@ -14,12 +14,34 @@ import { DashboardGrid } from './components/DashboardGrid'
 import { WidgetPicker } from './components/WidgetPicker'
 import { GmailAuthBar } from './components/GmailAuthBar'
 import { GlobalSettings } from './components/GlobalSettings'
+// The planner (and its Supabase / Microsoft sign-in code) loads on first use.
+const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ default: m.PlannerApp })))
 
 export default function App() {
   const [state, setState] = useState<DashboardState>(() => loadState())
   const [pickerIndex, setPickerIndex] = useState<number | null>(null)
   const [showGlobalSettings, setShowGlobalSettings] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [mode, setMode] = useState<'dashboards' | 'planner'>(() =>
+    localStorage.getItem('nexus.mode') === 'planner' ? 'planner' : 'dashboards',
+  )
+  const switchMode = (m: 'dashboards' | 'planner') => {
+    setMode(m)
+    localStorage.setItem('nexus.mode', m)
+  }
+
+  // Planner widgets on the dashboard ask to open the planner at a view/task.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const d = (e as CustomEvent<{ view?: string; projectId?: string; taskId?: string }>).detail ?? {}
+      if (d.projectId) localStorage.setItem('nexus.planner.view', JSON.stringify({ name: 'project', id: d.projectId }))
+      else if (d.view) localStorage.setItem('nexus.planner.view', JSON.stringify({ name: d.view }))
+      if (d.taskId) sessionStorage.setItem('nexus.planner.openTask', d.taskId)
+      switchMode('planner')
+    }
+    window.addEventListener('nexus:open-planner', onOpen)
+    return () => window.removeEventListener('nexus:open-planner', onOpen)
+  }, [])
 
   useEffect(() => {
     saveState(state)
@@ -153,6 +175,21 @@ export default function App() {
           <span className="brand__mark">◲</span>
           <span className="brand__name">Nexus</span>
         </div>
+        <div className="modeswitch" role="tablist">
+          <button
+            className={`modeswitch__btn ${mode === 'dashboards' ? 'is-on' : ''}`}
+            onClick={() => switchMode('dashboards')}
+          >
+            ▦ Dashboards
+          </button>
+          <button
+            className={`modeswitch__btn ${mode === 'planner' ? 'is-on' : ''}`}
+            onClick={() => switchMode('planner')}
+          >
+            ✓ Planner
+          </button>
+        </div>
+        {mode === 'dashboards' && (
         <TabBar
           tabs={state.tabs}
           activeTabId={state.activeTabId}
@@ -161,21 +198,26 @@ export default function App() {
           onRemove={removeTab}
           onRename={renameTab}
         />
+        )}
         <div className="app__meta">
           <GmailAuthBar />
-          <span className="app__count">
-            {filledCount}/{activeTab.tiles.length} tiles
-          </span>
-          <button className="btn btn--sm" onClick={doExport} title="Export dashboard">
-            Export
-          </button>
-          <button
-            className="btn btn--sm"
-            onClick={() => fileInputRef.current?.click()}
-            title="Import dashboard"
-          >
-            Import
-          </button>
+          {mode === 'dashboards' && (
+            <>
+              <span className="app__count">
+                {filledCount}/{activeTab.tiles.length} tiles
+              </span>
+              <button className="btn btn--sm" onClick={doExport} title="Export dashboard">
+                Export
+              </button>
+              <button
+                className="btn btn--sm"
+                onClick={() => fileInputRef.current?.click()}
+                title="Import dashboard"
+              >
+                Import
+              </button>
+            </>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -193,15 +235,21 @@ export default function App() {
         </div>
       </header>
 
-      <main className="app__main">
-        <DashboardGrid
-          tab={activeTab}
-          onAdd={(index) => setPickerIndex(index)}
-          onRemove={removeWidget}
-          onUpdate={updateTile}
-          onMove={moveWidget}
-        />
-      </main>
+      {mode === 'planner' ? (
+        <Suspense fallback={<main className="app__main">Loading planner…</main>}>
+          <PlannerApp />
+        </Suspense>
+      ) : (
+        <main className="app__main">
+          <DashboardGrid
+            tab={activeTab}
+            onAdd={(index) => setPickerIndex(index)}
+            onRemove={removeWidget}
+            onUpdate={updateTile}
+            onMove={moveWidget}
+          />
+        </main>
+      )}
 
       {pickerIndex !== null && (
         <WidgetPicker

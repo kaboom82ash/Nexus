@@ -42,6 +42,11 @@ jobs:
           # Optional: set a repository secret named GOOGLE_CLIENT_ID to enable
           # live Gmail data on the deployed site. Left empty -> sample-data mode.
           VITE_GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          # Optional Planner settings (can also be entered in the app instead).
+          # Only the Supabase anon / publishable key, never the service-role key.
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          VITE_MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
 
       - name: Setup Pages
         # Requires Pages to be enabled once in repo Settings -> Pages with

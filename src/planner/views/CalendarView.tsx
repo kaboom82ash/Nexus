@@ -1,0 +1,563 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { store, newId, usePlanner } from '../store'
+import { compareUrgency } from '../actions'
+import {
+  DOW_SHORT,
+  addDays,
+  atMinutes,
+  formatDate,
+  formatHours,
+  formatTime,
+  startOfDay,
+  startOfWeek,
+  timeToMinutes,
+  ymd,
+} from '../dates'
+import { GoogleAuthNeeded, googleMock, type CalEvent } from '../google'
+import { replanWeek, weekEvents } from '../scheduleOps'
+import { sessionIntervals, subtract, type Interval, type Shortfall } from '../scheduler'
+import { TASK_MIME } from '../components/TaskRow'
+import { Card, ProjectDot, Segmented, errorText, useNav } from '../ui'
+import type { ScheduledBlock } from '../types'
+
+const BLOCK_MIME = 'application/x-nexus-block'
+const DAY_START = 6 * 60
+const DAY_END = 23 * 60
+const HOUR_PX = 48
+const MIN = 60_000
+
+type Mode = 'day' | 'week' | 'month'
+
+function minutesOfDay(d: Date) {
+  return d.getHours() * 60 + d.getMinutes()
+}
+
+/** Assign overlapping items to side-by-side lanes. */
+function lanes<T extends { start: number; end: number }>(items: T[]): (T & { lane: number; lanes: number })[] {
+  const sorted = [...items].sort((a, b) => a.start - b.start || b.end - a.end)
+  const out: (T & { lane: number; lanes: number })[] = []
+  let group: (T & { lane: number; lanes: number })[] = []
+  let groupEnd = -Infinity
+  const flush = () => {
+    const n = Math.max(1, ...group.map((g) => g.lane + 1))
+    for (const g of group) g.lanes = n
+    out.push(...group)
+    group = []
+  }
+  for (const it of sorted) {
+    if (it.start >= groupEnd) {
+      flush()
+      groupEnd = -Infinity
+    }
+    const used = new Set(group.filter((g) => g.end > it.start).map((g) => g.lane))
+    let lane = 0
+    while (used.has(lane)) lane++
+    group.push({ ...it, lane, lanes: 1 })
+    groupEnd = Math.max(groupEnd, it.end)
+  }
+  flush()
+  return out
+}
+
+function icsEscape(s: string) {
+  return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n')
+}
+function icsDate(d: Date) {
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+}
+
+function exportIcs(blocks: ScheduledBlock[], weekStart: Date) {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nexus Planner//EN', 'CALSCALE:GREGORIAN']
+  for (const b of blocks) {
+    const t = store.get('tasks', b.taskId)
+    const pr = t && store.get('projects', t.projectId)
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${b.id}@nexus-planner`,
+      `DTSTAMP:${icsDate(new Date())}`,
+      `DTSTART:${icsDate(new Date(b.start))}`,
+      `DTEND:${icsDate(new Date(b.end))}`,
+      `SUMMARY:${icsEscape(`${t?.title ?? 'Work block'}${pr ? ` (${pr.name})` : ''}`)}`,
+      'END:VEVENT',
+    )
+  }
+  lines.push('END:VCALENDAR')
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' })
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(blob)
+  a.download = `planner-week-${ymd(weekStart)}.ics`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+}
+
+export function CalendarView() {
+  const p = usePlanner()
+  const nav = useNav()
+  const [mode, setMode] = useState<Mode>(() => (window.innerWidth < 700 ? 'day' : 'week'))
+  const [anchor, setAnchor] = useState(() => startOfDay(new Date()))
+  const [events, setEvents] = useState<CalEvent[]>([])
+  const [calError, setCalError] = useState<unknown>(null)
+  const [overbooked, setOverbooked] = useState<Shortfall[] | null>(null)
+  const [trayFilter, setTrayFilter] = useState<'week' | 'all'>('week')
+  const [resizeUpdatesEstimate, setResizeUpdatesEstimate] = useState(false)
+  const [drag, setDrag] = useState<{ id: string; end: number } | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  const weekStart = startOfWeek(anchor)
+  const days = mode === 'day' ? [anchor] : Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+  const rangeStart = days[0]
+  const rangeEnd = addDays(days[days.length - 1], 1)
+
+  const loadEvents = async (interactive: boolean) => {
+    setCalError(null)
+    try {
+      setEvents(await weekEvents(weekStart, interactive))
+    } catch (e) {
+      setCalError(e)
+      setEvents([])
+    }
+  }
+  useEffect(() => {
+    void loadEvents(false)
+  }, [weekStart.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // Start the view around 8am.
+    if (scrollRef.current) scrollRef.current.scrollTop = ((8 * 60 - DAY_START) / 60) * HOUR_PX
+  }, [mode])
+
+  const sessions = p.list('routineSessions')
+  const sessionList = useMemo(() => sessionIntervals(sessions, weekStart), [sessions, weekStart.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
+  const blocks = p
+    .list('blocks')
+    .filter((b) => new Date(b.start) < rangeEnd && new Date(b.end) > rangeStart)
+
+  const busy: Interval[] = events.filter((e) => !e.allDay).map((e) => ({ start: +new Date(e.start), end: +new Date(e.end) }))
+
+  // Capacity per day: (work hours ∪ project sessions) − meetings, vs booked blocks.
+  const capacity = (day: Date) => {
+    const s = store.settings
+    const base: Interval[] = []
+    if (s.workDays.includes(day.getDay())) {
+      base.push({ start: +atMinutes(day, timeToMinutes(s.workStart)), end: +atMinutes(day, timeToMinutes(s.workEnd)) })
+    }
+    for (const x of sessionList) {
+      if (x.session.projectId && startOfDay(new Date(x.start)).getTime() === day.getTime()) base.push({ start: x.start, end: x.end })
+    }
+    // merge
+    const merged: Interval[] = []
+    for (const iv of base.sort((a, b) => a.start - b.start)) {
+      const last = merged[merged.length - 1]
+      if (last && iv.start <= last.end) last.end = Math.max(last.end, iv.end)
+      else merged.push({ ...iv })
+    }
+    const personal = sessionList.filter((x) => !x.session.projectId).map((x) => ({ start: x.start, end: x.end }))
+    const free = subtract(merged, [...busy, ...personal])
+    const available = free.reduce((s2, iv) => s2 + iv.end - iv.start, 0) / 3_600_000
+    const dayEnd = +addDays(day, 1)
+    const booked =
+      blocks
+        .filter((b) => +new Date(b.start) >= +day && +new Date(b.start) < dayEnd)
+        .reduce((s2, b) => s2 + (+new Date(b.end) - +new Date(b.start)), 0) / 3_600_000
+    return { available, booked }
+  }
+
+  const isGeneral = (b: ScheduledBlock) => {
+    const t = store.get('tasks', b.taskId)
+    if (!t) return false
+    const s = +new Date(b.start)
+    return !sessionList.some((x) => x.session.projectId === t.projectId && s >= x.start && s < x.end)
+  }
+
+  const dropAt = (e: React.DragEvent, day: Date) => {
+    e.preventDefault()
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const y = e.clientY - rect.top
+    let mins = DAY_START + Math.round(((y / HOUR_PX) * 60) / 15) * 15
+    mins = Math.max(DAY_START, Math.min(DAY_END - 15, mins))
+    const start = atMinutes(day, mins)
+    const taskId = e.dataTransfer.getData(TASK_MIME)
+    const blockId = e.dataTransfer.getData(BLOCK_MIME)
+    if (taskId) {
+      const t = store.get('tasks', taskId)
+      if (!t) return
+      const len = Math.max(15, Math.round((t.estimateHours * 60) / 15) * 15 || 30)
+      store.put(
+        'blocks',
+        { id: newId(), updatedAt: new Date().toISOString(), taskId, start: start.toISOString(), end: new Date(+start + len * MIN).toISOString(), pinned: true },
+        `Scheduled “${t.title}”`,
+      )
+    } else if (blockId) {
+      const b = store.get('blocks', blockId)
+      if (!b) return
+      const len = +new Date(b.end) - +new Date(b.start)
+      store.patch('blocks', blockId, { start: start.toISOString(), end: new Date(+start + len).toISOString(), pinned: true }, 'Moved work block')
+    }
+  }
+
+  const startResize = (e: React.PointerEvent, b: ScheduledBlock) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const startY = e.clientY
+    const origEnd = +new Date(b.end)
+    const minEnd = +new Date(b.start) + 15 * MIN
+    const move = (ev: PointerEvent) => {
+      const delta = Math.round((((ev.clientY - startY) / HOUR_PX) * 60) / 15) * 15
+      setDrag({ id: b.id, end: Math.max(minEnd, origEnd + delta * MIN) })
+    }
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      const delta = Math.round((((ev.clientY - startY) / HOUR_PX) * 60) / 15) * 15
+      const end = Math.max(minEnd, origEnd + delta * MIN)
+      setDrag(null)
+      if (end === origEnd) return
+      store.transact('Resized work block', () => {
+        store.patch('blocks', b.id, { end: new Date(end).toISOString(), pinned: true })
+        if (resizeUpdatesEstimate) {
+          const t = store.get('tasks', b.taskId)
+          if (t) {
+            const total = store
+              .list('blocks')
+              .filter((x) => x.taskId === t.id)
+              .reduce((s2, x) => s2 + (+new Date(x.end) - +new Date(x.start)), 0)
+            store.patch('tasks', t.id, { estimateHours: Math.round((total / 3_600_000) * 4) / 4 })
+          }
+        }
+      })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  const plan = () => {
+    const res = replanWeek(weekStart, events)
+    setOverbooked(res.overbooked)
+    nav.toast(`Planned ${res.blocks.length} blocks${res.overbooked.length ? ` · ${res.overbooked.length} didn’t fit` : ''}`)
+  }
+
+  const shift = (n: number) => {
+    if (mode === 'day') setAnchor(addDays(anchor, n))
+    else if (mode === 'week') setAnchor(addDays(anchor, 7 * n))
+    else {
+      const d = new Date(anchor)
+      d.setMonth(d.getMonth() + n, 1)
+      setAnchor(startOfDay(d))
+    }
+  }
+
+  const weekEndStr = ymd(addDays(weekStart, 6))
+  const scheduledIds = new Set(p.list('blocks').filter((b) => new Date(b.end) > new Date()).map((b) => b.taskId))
+  const tray = p
+    .list('tasks')
+    .filter((t) => t.status !== 'done' && !scheduledIds.has(t.id))
+    .filter((t) => trayFilter === 'all' || t.thisWeek || (t.dueDate && t.dueDate <= weekEndStr))
+    .sort(compareUrgency)
+    .slice(0, 60)
+
+  const title =
+    mode === 'month'
+      ? anchor.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+      : mode === 'day'
+        ? anchor.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+        : `${weekStart.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${addDays(weekStart, 6).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`
+
+  const hours = Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, i) => DAY_START / 60 + i)
+  const now = new Date()
+
+  return (
+    <div className="view view--calendar">
+      <div className="view__head">
+        <h2>Calendar</h2>
+        <div className="row">
+          <button className="btn btn--sm" onClick={() => shift(-1)} aria-label="Previous">
+            ←
+          </button>
+          <button className="btn btn--sm" onClick={() => setAnchor(startOfDay(new Date()))}>
+            Today
+          </button>
+          <button className="btn btn--sm" onClick={() => shift(1)} aria-label="Next">
+            →
+          </button>
+          <b className="cal-title">{title}</b>
+        </div>
+        <Segmented
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'day', label: 'Day' },
+            { value: 'week', label: 'Week' },
+            { value: 'month', label: 'Month' },
+          ]}
+        />
+        <button className="btn btn--primary" onClick={plan} title="Fill each project's work sessions with its tasks, around your meetings">
+          ✨ Plan my week
+        </button>
+        <button className="btn btn--sm" onClick={() => exportIcs(p.list('blocks').filter((b) => new Date(b.start) >= weekStart && new Date(b.start) < addDays(weekStart, 7)), weekStart)}>
+          Export .ics
+        </button>
+      </div>
+      {calError instanceof GoogleAuthNeeded ? (
+        <p className="settings__hint">
+          Google Calendar is not connected, so meetings are not shown or avoided.{' '}
+          <button className="btn btn--sm btn--primary" onClick={() => loadEvents(true)}>
+            Connect Calendar
+          </button>
+        </p>
+      ) : calError ? (
+        <p className="widget__error">{errorText(calError)}</p>
+      ) : googleMock() ? (
+        <p className="settings__hint">Showing sample meetings — add a Google Client ID in ⚙ Global settings to use your calendar.</p>
+      ) : null}
+
+      <div className="cal-layout">
+        <div className="cal-main">
+          {mode === 'month' ? (
+            <MonthGrid anchor={anchor} onPickDay={(d) => {
+              setAnchor(d)
+              setMode('day')
+            }} />
+          ) : (
+            <>
+              <div className="cal-head" style={{ gridTemplateColumns: `48px repeat(${days.length}, 1fr)` }}>
+                <div />
+                {days.map((d) => {
+                  const cap = capacity(d)
+                  const isToday = ymd(d) === ymd(now)
+                  return (
+                    <div key={+d} className={`cal-dayhead ${isToday ? 'is-today' : ''}`}>
+                      <div>
+                        {DOW_SHORT[d.getDay()]} <b>{d.getDate()}</b>
+                      </div>
+                      <div className="cap" title={`${formatHours(cap.booked)} booked of ${formatHours(cap.available)} free`}>
+                        <div className={`cap__fill ${cap.booked > cap.available ? 'is-over' : ''}`} style={{ width: `${cap.available ? Math.min(100, (cap.booked / cap.available) * 100) : cap.booked ? 100 : 0}%` }} />
+                      </div>
+                      <div className="cap__text">
+                        {formatHours(cap.booked)}/{formatHours(cap.available)}
+                      </div>
+                      {events
+                        .filter((e) => e.allDay && ymd(new Date(e.start)) <= ymd(d) && ymd(new Date(+new Date(e.end) - 1)) >= ymd(d))
+                        .map((e) => (
+                          <div key={e.id} className="allday" title={e.title}>
+                            {e.title}
+                          </div>
+                        ))}
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="cal-scroll" ref={scrollRef}>
+                <div className="cal-grid" style={{ gridTemplateColumns: `48px repeat(${days.length}, 1fr)`, height: hours.length * HOUR_PX }}>
+                  <div className="cal-hours">
+                    {hours.map((h) => (
+                      <div key={h} className="cal-hour" style={{ height: HOUR_PX }}>
+                        {formatTime(atMinutes(new Date(), h * 60)).replace(':00', '')}
+                      </div>
+                    ))}
+                  </div>
+                  {days.map((d) => {
+                    const dayStart = +d
+                    const dayEnd = +addDays(d, 1)
+                    const top = (ms: number) => ((minutesOfDay(new Date(ms)) - DAY_START) / 60) * HOUR_PX
+                    const height = (s: number, e: number) => Math.max(14, ((e - s) / 3_600_000) * HOUR_PX)
+                    const daySessions = sessionList.filter((x) => x.start >= dayStart && x.start < dayEnd)
+                    const items = lanes([
+                      ...events
+                        .filter((e) => !e.allDay && +new Date(e.start) < dayEnd && +new Date(e.end) > dayStart)
+                        .map((e) => ({ kind: 'event' as const, id: e.id, start: Math.max(+new Date(e.start), dayStart), end: Math.min(+new Date(e.end), dayEnd), ev: e })),
+                      ...blocks
+                        .filter((b) => +new Date(b.start) >= dayStart && +new Date(b.start) < dayEnd)
+                        .map((b) => ({ kind: 'block' as const, id: b.id, start: +new Date(b.start), end: drag?.id === b.id ? drag.end : +new Date(b.end), b })),
+                    ])
+                    return (
+                      <div
+                        key={dayStart}
+                        className="cal-day"
+                        onDragOver={(e) => {
+                          if (e.dataTransfer.types.includes(TASK_MIME) || e.dataTransfer.types.includes(BLOCK_MIME)) e.preventDefault()
+                        }}
+                        onDrop={(e) => dropAt(e, d)}
+                      >
+                        {hours.map((h) => (
+                          <div key={h} className="cal-slot" style={{ height: HOUR_PX }} />
+                        ))}
+                        {daySessions.map((x, i) => {
+                          const pr = x.session.projectId ? p.get('projects', x.session.projectId) : null
+                          return (
+                            <div
+                              key={`s${i}`}
+                              className={`cal-session ${pr ? '' : 'is-personal'}`}
+                              style={{ top: top(x.start), height: height(x.start, x.end), background: pr ? `${pr.color}22` : undefined, borderColor: pr?.color }}
+                              title={pr ? `${pr.name} work session` : x.session.label || 'Protected time'}
+                            >
+                              <span>{pr ? `${pr.icon} ${pr.name}` : `🛡 ${x.session.label || 'Protected'}`}</span>
+                            </div>
+                          )
+                        })}
+                        {items.map((it) => {
+                          const style = {
+                            top: top(it.start),
+                            height: height(it.start, it.end),
+                            left: `calc(${(it.lane / it.lanes) * 100}% + 2px)`,
+                            width: `calc(${100 / it.lanes}% - 4px)`,
+                          }
+                          if (it.kind === 'event') {
+                            return (
+                              <a key={it.id} className="cal-event" style={style} href={it.ev.url} target="_blank" rel="noreferrer" title={it.ev.title}>
+                                <b>{formatTime(new Date(it.ev.start))}</b> {it.ev.title}
+                              </a>
+                            )
+                          }
+                          const t = p.get('tasks', it.b.taskId)
+                          const pr = t && p.get('projects', t.projectId)
+                          const overdue = t && t.dueDate && ymd(new Date(it.b.start)) > t.dueDate
+                          return (
+                            <div
+                              key={it.id}
+                              className={`cal-block ${it.end.valueOf() - it.start.valueOf() <= 45 * 60_000 ? 'is-short' : ''} ${isGeneral(it.b) ? 'is-general' : ''} ${t?.status === 'done' ? 'is-done' : ''} ${overdue ? 'is-late' : ''}`}
+                              style={{ ...style, background: pr?.color ?? 'var(--accent)' }}
+                              draggable
+                              onDragStart={(e) => {
+                                e.dataTransfer.setData(BLOCK_MIME, it.b.id)
+                                e.dataTransfer.effectAllowed = 'move'
+                              }}
+                              onClick={() => t && nav.openTask(t.id)}
+                              title={`${t?.title ?? ''}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
+                            >
+                              <div className="cal-block__title">
+                                {it.b.pinned && '📌 '}
+                                {t?.title ?? '(deleted task)'}
+                              </div>
+                              <div className="cal-block__time">
+                                {formatTime(new Date(it.start))}–{formatTime(new Date(it.end))}
+                              </div>
+                              <button
+                                className="cal-block__x"
+                                title="Remove block"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  store.remove('blocks', it.b.id, 'Removed work block')
+                                }}
+                              >
+                                ✕
+                              </button>
+                              <div className="cal-block__resize" onPointerDown={(e) => startResize(e, it.b)} title="Drag to change length" />
+                            </div>
+                          )
+                        })}
+                        {ymd(d) === ymd(now) && minutesOfDay(now) >= DAY_START && (
+                          <div className="cal-now" style={{ top: top(+now) }} />
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <aside className="cal-side">
+          {overbooked && overbooked.length > 0 && (
+            <Card title={`Overbooked · ${overbooked.length}`} className="overbooked">
+              {overbooked.map((o) => {
+                const t = p.get('tasks', o.taskId)
+                if (!t) return null
+                return (
+                  <div key={o.taskId} className="obrow" onClick={() => nav.openTask(t.id)}>
+                    <span className={o.reason === 'due' ? 'danger-text' : 'warn-text'}>{o.reason === 'due' ? '⛔' : '⚠'}</span>
+                    <span className="grow">{t.title}</span>
+                    <span className="small">
+                      short {formatHours(o.missingHours)}
+                      {o.reason === 'due' && t.dueDate ? ` before ${formatDate(t.dueDate)}` : ' this week'}
+                    </span>
+                  </div>
+                )
+              })}
+              <p className="settings__hint">Add sessions on Routines, move the due date, or drag the task onto any free time.</p>
+            </Card>
+          )}
+          <Card
+            title="Unscheduled"
+            actions={
+              <Segmented
+                value={trayFilter}
+                onChange={setTrayFilter}
+                options={[
+                  { value: 'week', label: 'This week' },
+                  { value: 'all', label: 'All' },
+                ]}
+              />
+            }
+          >
+            <p className="settings__hint">Drag a task onto the calendar to book it.</p>
+            {tray.map((t) => {
+              const pr = p.get('projects', t.projectId)
+              return (
+                <div
+                  key={t.id}
+                  className="traytask"
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(TASK_MIME, t.id)
+                    e.dataTransfer.effectAllowed = 'move'
+                  }}
+                  onClick={() => nav.openTask(t.id)}
+                >
+                  <ProjectDot project={pr} />
+                  <span className="grow">{t.title}</span>
+                  <span className="small dim">{formatHours(t.estimateHours)}</span>
+                </div>
+              )
+            })}
+            {tray.length === 0 && <p className="settings__hint">Everything is scheduled.</p>}
+          </Card>
+          <label className="small row">
+            <input type="checkbox" checked={resizeUpdatesEstimate} onChange={(e) => setResizeUpdatesEstimate(e.target.checked)} />
+            Resizing a block updates the task’s estimate
+          </label>
+          <div className="legend small dim">
+            <div><span className="legend__sw legend__sw--block" /> work block (📌 = placed by you, kept by “Plan my week”)</div>
+            <div><span className="legend__sw legend__sw--general" /> dashed = outside the project’s sessions</div>
+            <div><span className="legend__sw legend__sw--session" /> project session</div>
+            <div><span className="legend__sw legend__sw--event" /> Google Calendar event</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function MonthGrid({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: Date) => void }) {
+  const p = usePlanner()
+  const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
+  const start = startOfWeek(first)
+  const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i))
+  const tasks = p.list('tasks').filter((t) => t.status !== 'done' && t.dueDate)
+  const blocks = p.list('blocks')
+  return (
+    <div className="month">
+      {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+        <div key={d} className="month__dow">
+          {d}
+        </div>
+      ))}
+      {cells.map((d) => {
+        const key = ymd(d)
+        const due = tasks.filter((t) => t.dueDate === key)
+        const booked = blocks.filter((b) => ymd(new Date(b.start)) === key).reduce((s, b) => s + (+new Date(b.end) - +new Date(b.start)), 0) / 3_600_000
+        return (
+          <button key={key} className={`month__cell ${d.getMonth() !== anchor.getMonth() ? 'is-out' : ''} ${key === ymd(new Date()) ? 'is-today' : ''}`} onClick={() => onPickDay(d)}>
+            <span className="month__num">{d.getDate()}</span>
+            {booked > 0 && <span className="chip">⏱ {formatHours(booked)}</span>}
+            {due.slice(0, 3).map((t) => (
+              <span key={t.id} className="month__task" style={{ borderLeftColor: p.get('projects', t.projectId)?.color }}>
+                {t.title}
+              </span>
+            ))}
+            {due.length > 3 && <span className="small dim">+{due.length - 3} more</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}

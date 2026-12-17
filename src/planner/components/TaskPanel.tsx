@@ -1,0 +1,632 @@
+import { useState } from 'react'
+import { store, newId, usePlanner } from '../store'
+import {
+  deleteTask,
+  ensureContact,
+  logActivity,
+  moveTask,
+  sortedProjects,
+  toggleDone,
+  workstreamsOf,
+} from '../actions'
+import { formatHours } from '../dates'
+import {
+  driveSearch,
+  googleMock,
+  GoogleAuthNeeded,
+  relatedEvents,
+  searchThreads,
+  getThread,
+  type ThreadSummary,
+} from '../google'
+import { scheduleSoon } from '../scheduleOps'
+import { InlineText, Segmented, errorText, useAsync, useNav } from '../ui'
+import { fileIcon } from '../files'
+import { ProjectFiles } from './ProjectFiles'
+import type { LinkedItem, Task } from '../types'
+
+type Tab = 'emails' | 'contacts' | 'files' | 'calendar' | 'activity'
+
+export function composeUrl(to: string[], subject: string, body = ''): string {
+  const u = new URL('https://mail.google.com/mail/')
+  u.searchParams.set('view', 'cm')
+  u.searchParams.set('fs', '1')
+  if (to.length) u.searchParams.set('to', to.join(','))
+  u.searchParams.set('su', subject)
+  if (body) u.searchParams.set('body', body)
+  return u.toString()
+}
+
+export function linkThread(task: Task, t: ThreadSummary) {
+  store.transact(`Linked email “${t.subject}”`, () => {
+    store.put('links', {
+      id: newId(),
+      updatedAt: new Date().toISOString(),
+      taskId: task.id,
+      projectId: task.projectId,
+      kind: 'email',
+      source: 'gmail',
+      externalId: t.id,
+      title: t.subject,
+      url: t.url,
+      meta: { from: t.from, fromEmail: t.fromEmail, date: t.date, snippet: t.snippet, attachments: t.attachments },
+      pinned: false,
+    })
+    logActivity(task.projectId, task.id, `Linked email “${t.subject}”`)
+  })
+}
+
+function AuthHint({ error, retry, what }: { error: unknown; retry: () => void; what: string }) {
+  if (!error) return null
+  if (error instanceof GoogleAuthNeeded) {
+    return (
+      <p className="settings__hint">
+        {what} is not connected.{' '}
+        <button className="btn btn--sm btn--primary" onClick={retry}>
+          Connect
+        </button>
+      </p>
+    )
+  }
+  return <p className="widget__error">{errorText(error)}</p>
+}
+
+export function LinkRow({ link, onRemove }: { link: LinkedItem; onRemove?: () => void }) {
+  const icon =
+    link.kind === 'email' ? '✉️' : link.kind === 'event' ? '📆' : link.kind === 'url' ? '🔗' : fileIcon(link.title, false)
+  const sub =
+    link.kind === 'email'
+      ? `${(link.meta.from as string) ?? ''} · ${link.meta.date ? new Date(link.meta.date as string).toLocaleDateString() : ''}`
+      : link.source
+  return (
+    <div className="linkrow">
+      <span className="linkrow__icon">{icon}</span>
+      <a className="linkrow__main" href={link.url || undefined} target="_blank" rel="noreferrer" onClick={(e) => !link.url && e.preventDefault()}>
+        <div className="linkrow__title">{link.title}</div>
+        <div className="linkrow__sub">{sub}</div>
+      </a>
+      <button
+        className={`icon-btn ${link.pinned ? 'is-on' : ''}`}
+        title={link.pinned ? 'Unpin' : 'Pin'}
+        onClick={() => store.patch('links', link.id, { pinned: !link.pinned }, link.pinned ? 'Unpinned' : 'Pinned')}
+      >
+        📌
+      </button>
+      {onRemove && (
+        <button className="icon-btn" title="Unlink" onClick={onRemove}>
+          ✕
+        </button>
+      )}
+    </div>
+  )
+}
+
+function EmailsTab({ task }: { task: Task }) {
+  const p = usePlanner()
+  const links = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email')
+  const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
+  const emails = contacts.flatMap((c) => c!.emails)
+  const project = p.get('projects', task.projectId)
+  const words = task.title.replace(/[^\w\s]/g, ' ').split(/\s+/).filter((w) => w.length > 3).slice(0, 4)
+  const defaultQ = [
+    words.length ? `(${words.join(' OR ')})` : '',
+    emails.length ? `{${emails.map((e) => `from:${e} to:${e}`).join(' ')}}` : '',
+  ]
+    .filter(Boolean)
+    .join(' OR ') || project?.name || task.title
+  const [q, setQ] = useState(defaultQ)
+  const [interactive, setInteractive] = useState(false)
+  const res = useAsync(() => searchThreads(q, 8, interactive), [q, interactive])
+  const linkedIds = new Set(links.map((l) => l.externalId))
+
+  return (
+    <div>
+      {links.length === 0 && <p className="settings__hint">No emails linked yet. Pick one below.</p>}
+      {links.map((l) => (
+        <LinkRow key={l.id} link={l} onRemove={() => store.remove('links', l.id, 'Unlinked email')} />
+      ))}
+      <div className="panel-sub">Suggested emails</div>
+      <input
+        className="grow"
+        defaultValue={q}
+        onKeyDown={(e) => e.key === 'Enter' && setQ((e.target as HTMLInputElement).value)}
+        placeholder="Gmail search — press Enter"
+      />
+      {googleMock() && <p className="settings__hint">Sample emails until a Google Client ID is set.</p>}
+      <AuthHint error={res.error} retry={() => setInteractive(true)} what="Gmail" />
+      {res.loading && <p className="settings__hint">Searching…</p>}
+      {res.data
+        ?.filter((t) => !linkedIds.has(t.id))
+        .map((t) => (
+          <div key={t.id} className="mailrow mailrow--compact">
+            <a href={t.url} target="_blank" rel="noreferrer" className="mailrow__main">
+              <div className="mailrow__subject">{t.subject}</div>
+              <div className="mailrow__meta">
+                {t.from} · {new Date(t.date).toLocaleDateString()}
+              </div>
+            </a>
+            <button className="btn btn--sm" onClick={() => linkThread(task, t)}>
+              Link
+            </button>
+          </div>
+        ))}
+    </div>
+  )
+}
+
+function ContactsTab({ task }: { task: Task }) {
+  const p = usePlanner()
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
+  // People from linked emails, as one-click suggestions.
+  const fromEmails = new Map<string, string>()
+  for (const l of p.list('links')) {
+    if (l.taskId === task.id && l.kind === 'email' && l.meta.fromEmail) {
+      fromEmails.set(String(l.meta.fromEmail), String(l.meta.from ?? l.meta.fromEmail))
+    }
+  }
+  const linkedEmails = new Set(contacts.flatMap((c) => c!.emails.map((e) => e.toLowerCase())))
+  const add = (n: string, e?: string) => {
+    if (!n.trim()) return
+    store.transact(`Added ${n} to task`, () => {
+      const c = ensureContact(n, e || undefined)
+      if (!task.contactIds.includes(c.id)) store.patch('tasks', task.id, { contactIds: [...task.contactIds, c.id] })
+    })
+  }
+  return (
+    <div>
+      {contacts.map((c) => (
+        <div key={c!.id} className="contactrow">
+          <div className="contactrow__avatar">{c!.name.slice(0, 1).toUpperCase()}</div>
+          <div className="grow">
+            <div className="contactrow__name">{c!.name}</div>
+            <div className="contactrow__sub">
+              {[c!.emails[0], c!.phone, c!.company].filter(Boolean).join(' · ') || 'No email yet'}
+            </div>
+          </div>
+          {c!.emails[0] && (
+            <a className="btn btn--sm" href={composeUrl(c!.emails, `Follow up: ${task.title}`)} target="_blank" rel="noreferrer">
+              ✉ Draft
+            </a>
+          )}
+          <button
+            className="icon-btn"
+            title="Remove from task"
+            onClick={() => store.patch('tasks', task.id, { contactIds: task.contactIds.filter((x) => x !== c!.id) }, 'Removed contact')}
+          >
+            ✕
+          </button>
+        </div>
+      ))}
+      {[...fromEmails].filter(([e]) => !linkedEmails.has(e.toLowerCase())).length > 0 && (
+        <>
+          <div className="panel-sub">From linked emails</div>
+          {[...fromEmails]
+            .filter(([e]) => !linkedEmails.has(e.toLowerCase()))
+            .map(([e, n]) => (
+              <button key={e} className="chip chip--btn" onClick={() => add(n, e)}>
+                + {n}
+              </button>
+            ))}
+        </>
+      )}
+      <div className="panel-sub">Add a person</div>
+      <div className="row">
+        <input
+          list="pl-contacts"
+          placeholder="Name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              add(name, email)
+              setName('')
+              setEmail('')
+            }
+          }}
+        />
+        <input placeholder="Email (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <button
+          className="btn btn--sm"
+          onClick={() => {
+            add(name, email)
+            setName('')
+            setEmail('')
+          }}
+        >
+          Add
+        </button>
+      </div>
+      <datalist id="pl-contacts">
+        {p.list('contacts').map((c) => (
+          <option key={c.id} value={c.name} />
+        ))}
+      </datalist>
+    </div>
+  )
+}
+
+function FilesTab({ task }: { task: Task }) {
+  const p = usePlanner()
+  const links = p.list('links').filter((l) => l.taskId === task.id && (l.kind === 'file' || l.kind === 'url'))
+  const attachments = p
+    .list('links')
+    .filter((l) => l.taskId === task.id && l.kind === 'email')
+    .flatMap((l) => ((l.meta.attachments as { name: string }[]) ?? []).map((a) => ({ ...a, url: l.url, from: l.title })))
+  const [mode, setMode] = useState<'project' | 'drive' | 'url'>('project')
+  const [q, setQ] = useState('')
+  const [interactive, setInteractive] = useState(false)
+  const drive = useAsync(() => (mode === 'drive' ? driveSearch(q, false, interactive) : Promise.resolve([])), [mode, q, interactive])
+  const [url, setUrl] = useState('')
+  const addLink = (l: Omit<LinkedItem, 'id' | 'updatedAt' | 'taskId' | 'projectId' | 'pinned'>) =>
+    store.transact(`Linked “${l.title}”`, () => {
+      store.put('links', {
+        ...l,
+        id: newId(),
+        updatedAt: new Date().toISOString(),
+        taskId: task.id,
+        projectId: task.projectId,
+        pinned: false,
+      })
+      logActivity(task.projectId, task.id, `Linked file “${l.title}”`)
+    })
+
+  return (
+    <div>
+      {links.map((l) => (
+        <LinkRow key={l.id} link={l} onRemove={() => store.remove('links', l.id, 'Unlinked file')} />
+      ))}
+      {attachments.length > 0 && (
+        <>
+          <div className="panel-sub">Attachments in linked emails</div>
+          {attachments.map((a, i) => (
+            <a key={i} className="linkrow" href={a.url} target="_blank" rel="noreferrer">
+              <span className="linkrow__icon">{fileIcon(a.name, false)}</span>
+              <span className="linkrow__main">
+                <div className="linkrow__title">{a.name}</div>
+                <div className="linkrow__sub">in “{a.from}”</div>
+              </span>
+            </a>
+          ))}
+        </>
+      )}
+      <div className="panel-sub">Link a file</div>
+      <Segmented
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'project', label: 'Project files' },
+          { value: 'drive', label: 'Google Drive' },
+          { value: 'url', label: 'Web link' },
+        ]}
+      />
+      {mode === 'project' && (
+        <ProjectFiles
+          projectId={task.projectId}
+          compact
+          onPick={(f, src) =>
+            addLink({
+              kind: 'file',
+              source: f.source,
+              externalId: f.ref,
+              title: f.name,
+              url: f.url ?? '',
+              meta: { sourceId: src.id, size: f.size, modified: f.modified, mimeType: f.mimeType },
+            })
+          }
+        />
+      )}
+      {mode === 'drive' && (
+        <>
+          <input
+            className="grow"
+            placeholder="Search Drive by name — Enter"
+            onKeyDown={(e) => e.key === 'Enter' && setQ((e.target as HTMLInputElement).value)}
+          />
+          <AuthHint error={drive.error} retry={() => setInteractive(true)} what="Google Drive" />
+          {drive.data?.map((f) => (
+            <div key={f.id} className="mailrow mailrow--compact">
+              <a className="mailrow__main" href={f.url} target="_blank" rel="noreferrer">
+                {fileIcon(f.name, f.isFolder)} {f.name}
+              </a>
+              <button
+                className="btn btn--sm"
+                onClick={() =>
+                  addLink({ kind: 'file', source: 'gdrive', externalId: f.id, title: f.name, url: f.url, meta: { mimeType: f.mimeType } })
+                }
+              >
+                Link
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+      {mode === 'url' && (
+        <div className="row">
+          <input className="grow" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <button
+            className="btn btn--sm"
+            disabled={!/^https?:\/\//.test(url)}
+            onClick={() => {
+              addLink({ kind: 'url', source: 'web', externalId: url, title: url.replace(/^https?:\/\//, '').slice(0, 60), url, meta: {} })
+              setUrl('')
+            }}
+          >
+            Add
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CalendarTab({ task }: { task: Task }) {
+  const p = usePlanner()
+  const nav = useNav()
+  const blocks = p
+    .list('blocks')
+    .filter((b) => b.taskId === task.id)
+    .sort((a, b) => a.start.localeCompare(b.start))
+  const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
+  const [interactive, setInteractive] = useState(false)
+  const terms = task.title.split(/\s+/).filter((w) => w.length > 3)
+  const ev = useAsync(
+    () => relatedEvents(terms, contacts.flatMap((c) => c!.emails), interactive),
+    [task.title, task.contactIds.join(), interactive],
+  )
+  return (
+    <div>
+      <div className="panel-sub">Work blocks</div>
+      {blocks.length === 0 && <p className="settings__hint">Not scheduled yet.</p>}
+      {blocks.map((b) => (
+        <div key={b.id} className="linkrow">
+          <span className="linkrow__icon">{b.pinned ? '📌' : '🗓'}</span>
+          <span className="linkrow__main" onClick={() => nav.go({ name: 'calendar' })}>
+            <div className="linkrow__title">
+              {new Date(b.start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+            </div>
+            <div className="linkrow__sub">{formatHours((new Date(b.end).getTime() - new Date(b.start).getTime()) / 3600000)}</div>
+          </span>
+          <button className="icon-btn" title="Remove block" onClick={() => store.remove('blocks', b.id, 'Removed work block')}>
+            ✕
+          </button>
+        </div>
+      ))}
+      <div className="panel-sub">Related calendar events</div>
+      <AuthHint error={ev.error} retry={() => setInteractive(true)} what="Google Calendar" />
+      {ev.loading && <p className="settings__hint">Loading…</p>}
+      {ev.data?.length === 0 && <p className="settings__hint">No events mention this task or its people.</p>}
+      {ev.data?.map((e) => (
+        <a key={e.id} className="linkrow" href={e.url} target="_blank" rel="noreferrer">
+          <span className="linkrow__icon">📆</span>
+          <span className="linkrow__main">
+            <div className="linkrow__title">{e.title}</div>
+            <div className="linkrow__sub">
+              {new Date(e.start).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+            </div>
+          </span>
+        </a>
+      ))}
+    </div>
+  )
+}
+
+function ActivityTab({ task }: { task: Task }) {
+  const p = usePlanner()
+  const items = p
+    .list('activity')
+    .filter((a) => a.taskId === task.id)
+    .sort((a, b) => b.at.localeCompare(a.at))
+  return (
+    <div>
+      {items.map((a) => (
+        <div key={a.id} className="activity">
+          <span className="activity__when">{new Date(a.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+          {a.text}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function TaskPanel({ taskId }: { taskId: string }) {
+  const p = usePlanner()
+  const nav = useNav()
+  const task = p.get('tasks', taskId)
+  const [tab, setTab] = useState<Tab>('emails')
+  const [sub, setSub] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  if (!task) return null
+  const set = (changes: Partial<Task>, label = 'Updated task') => store.patch('tasks', task.id, changes, label)
+  const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
+  const counts = {
+    emails: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email').length,
+    files: p.list('links').filter((l) => l.taskId === task.id && (l.kind === 'file' || l.kind === 'url')).length,
+    contacts: contacts.length,
+  }
+
+  return (
+    <aside className="tpanel" onKeyDown={(e) => e.stopPropagation()}>
+      <header className="tpanel__head">
+        <button className={`tcheck ${task.status === 'done' ? 'is-on' : ''}`} onClick={() => toggleDone(task)}>
+          {task.status === 'done' ? '✓' : ''}
+        </button>
+        <InlineText className="tpanel__title" value={task.title} onSave={(v) => v && set({ title: v }, 'Renamed task')} />
+        <button className="icon-btn" title="Close (Esc)" onClick={() => nav.openTask(null)}>
+          ✕
+        </button>
+      </header>
+
+      <div className="tpanel__body">
+        <div className="fields">
+          <label>
+            Project
+            <select
+              value={task.projectId}
+              onChange={(e) => {
+                const ws = workstreamsOf(e.target.value)[0]
+                if (ws) moveTask(task.id, ws.id)
+              }}
+            >
+              {sortedProjects().map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Workstream
+            <select value={task.workstreamId} onChange={(e) => moveTask(task.id, e.target.value)}>
+              {workstreamsOf(task.projectId).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Status
+            <select value={task.status} onChange={(e) => set({ status: e.target.value as Task['status'], completedAt: e.target.value === 'done' ? new Date().toISOString() : null })}>
+              <option value="todo">To do</option>
+              <option value="doing">In progress</option>
+              <option value="waiting">Waiting</option>
+              <option value="done">Done</option>
+            </select>
+          </label>
+          <label>
+            Priority
+            <Segmented
+              value={task.priority}
+              onChange={(v) => set({ priority: v })}
+              options={[
+                { value: 'high', label: 'High' },
+                { value: 'med', label: 'Med' },
+                { value: 'low', label: 'Low' },
+              ]}
+            />
+          </label>
+          <label>
+            Estimate (hours)
+            <input
+              type="number"
+              min={0}
+              step={0.25}
+              value={task.estimateHours}
+              onChange={(e) => set({ estimateHours: Math.max(0, Number(e.target.value) || 0) })}
+            />
+          </label>
+          <label>
+            Due
+            <input type="date" value={task.dueDate ?? ''} onChange={(e) => set({ dueDate: e.target.value || null })} />
+          </label>
+          <label>
+            Follow up
+            <input type="date" value={task.followUpDate ?? ''} onChange={(e) => set({ followUpDate: e.target.value || null })} />
+          </label>
+          <label>
+            Repeats
+            <select value={task.recurrence} onChange={(e) => set({ recurrence: e.target.value as Task['recurrence'] })}>
+              <option value="none">No</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </label>
+        </div>
+        <div className="row wrap">
+          <button className={`btn btn--sm ${task.thisWeek ? 'btn--primary' : ''}`} onClick={() => set({ thisWeek: !task.thisWeek })}>
+            {task.thisWeek ? '✓ This week' : '+ This week'}
+          </button>
+          <button className={`btn btn--sm ${task.starred ? 'btn--primary' : ''}`} onClick={() => set({ starred: !task.starred })}>
+            ⭐ {task.starred ? 'Flagged' : 'Flag'}
+          </button>
+          <button
+            className="btn btn--sm"
+            onClick={() => {
+              const when = scheduleSoon(task.id)
+              setMsg(when ? `Scheduled for ${when}` : 'No free time found in the next 3 weeks')
+            }}
+          >
+            🗓 Schedule next free slot
+          </button>
+          <a className="btn btn--sm" href={composeUrl(contacts.flatMap((c) => c!.emails.slice(0, 1)), task.title)} target="_blank" rel="noreferrer">
+            ✉ Draft email
+          </a>
+          <button
+            className="btn btn--sm btn--danger"
+            onClick={() => {
+              deleteTask(task.id)
+              nav.openTask(null)
+            }}
+          >
+            Delete
+          </button>
+        </div>
+        {msg && <p className="settings__hint">{msg}</p>}
+
+        <div className="panel-sub">Checklist</div>
+        {task.subtasks.map((s) => (
+          <div key={s.id} className="subtask">
+            <input
+              type="checkbox"
+              checked={s.done}
+              onChange={() => set({ subtasks: task.subtasks.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)) })}
+            />
+            <InlineText
+              value={s.title}
+              onSave={(v) =>
+                set({
+                  subtasks: v
+                    ? task.subtasks.map((x) => (x.id === s.id ? { ...x, title: v } : x))
+                    : task.subtasks.filter((x) => x.id !== s.id),
+                })
+              }
+            />
+          </div>
+        ))}
+        <input
+          className="addrow"
+          placeholder="+ Add checklist item"
+          value={sub}
+          onChange={(e) => setSub(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && sub.trim()) {
+              set({ subtasks: [...task.subtasks, { id: newId(), title: sub.trim(), done: false }] }, 'Added checklist item')
+              setSub('')
+            }
+          }}
+        />
+
+        <div className="panel-sub">Notes</div>
+        <InlineText multiline className="notes" value={task.notes} placeholder="Add notes (Ctrl+Enter to save)" onSave={(v) => set({ notes: v }, 'Edited notes')} />
+
+        <div className="tabs">
+          {(
+            [
+              ['emails', `✉ Emails${counts.emails ? ` ${counts.emails}` : ''}`],
+              ['contacts', `👤 People${counts.contacts ? ` ${counts.contacts}` : ''}`],
+              ['files', `📎 Files${counts.files ? ` ${counts.files}` : ''}`],
+              ['calendar', '📆 Calendar'],
+              ['activity', '🕘 Activity'],
+            ] as [Tab, string][]
+          ).map(([k, label]) => (
+            <button key={k} className={`tabs__btn ${tab === k ? 'is-on' : ''}`} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="tabs__body">
+          {tab === 'emails' && <EmailsTab task={task} />}
+          {tab === 'contacts' && <ContactsTab task={task} />}
+          {tab === 'files' && <FilesTab task={task} />}
+          {tab === 'calendar' && <CalendarTab task={task} />}
+          {tab === 'activity' && <ActivityTab task={task} />}
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+export { getThread }

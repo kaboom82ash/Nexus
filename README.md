@@ -56,6 +56,83 @@ turn it off to open your mail app instead.
 - **Export / import the whole dashboard**: the header **Export** / **Import**
   buttons save and restore all tabs and tiles as a JSON file.
 
+## Planner (tasks, routines and project dashboards)
+
+Switch the header from **▦ Dashboards** to **✓ Planner**. Everything works on
+this device straight away; the setup steps below are optional.
+
+- **Projects → workstreams → tasks.** Each project has a dashboard: a board of
+  workstreams, focus list, work sessions, files, emails, contacts, calendar,
+  key info and activity tiles (rearrange or hide them with *Arrange tiles*).
+- **Quick add** (`n` or Ctrl/Cmd+K, or the big + on phones). One line can carry
+  everything: `Send deck @Acme /Sales ~1.5h !high ^fri +Jordan *week #weekly`
+  (project, workstream, estimate, priority, due, contact, this week, repeat).
+  Paste several lines to add several tasks. *From email* turns a Gmail thread
+  into a task with the thread and sender attached.
+- **Per task:** linked emails, people, files (project folder, Google Drive,
+  OneDrive or a web link), related calendar events, checklist, notes and
+  history. *Draft email* opens Gmail compose; nothing is ever sent for you.
+- **Calendar.** Day / week / month. *Plan my week* fills each project's routine
+  work sessions with its tasks by estimated hours (then general work hours for
+  this-week and due tasks), skipping your Google Calendar events, and lists what
+  will not fit. Drag tasks onto the calendar, drag blocks to move them, drag the
+  bottom edge to resize. Export the week as `.ics`.
+- **Routines.** Daily / weekly / monthly planning and core checklists with
+  streaks, plus recurring work sessions per project with a weekly budget.
+  *Add sessions to Google Calendar* (asks first) creates them as recurring
+  events.
+- **Today, This week, Master list, Contacts** views; keyboard: `j`/`k` move,
+  `x` done, `e` open, `s` schedule, `w` this week, `/` search. Undo after any
+  change.
+- **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
+  Call Back can be added to any dashboard tile.
+
+### Import your Evernote list
+
+In Evernote: *File → Export Note → HTML*. Then Planner → Settings → *Import
+Evernote HTML…*. Each heading row becomes a project, each list a workstream and
+each checkbox a task (ticked ones come in as done, `M-D-YY:` prefixes become due
+dates). You see a preview first and can untick projects; nothing is deleted.
+Imported tasks start with a 30-minute estimate so they can be scheduled.
+
+### Save to Supabase (sync between devices)
+
+1. Create a free project at supabase.com and run
+   `supabase/migrations/0001_planner.sql` in its SQL Editor. Every table has
+   row-level security, so each signed-in user sees only their own rows.
+2. Put the **Project URL** and the **anon / publishable key** in Planner →
+   Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the
+   service-role key in this app; it is refused.
+3. In Supabase → Authentication → URL Configuration add the site's address as a
+   redirect URL. Sign in with an email link, or enable the Google provider.
+
+Changes are saved on the device first and synced when online, so the planner
+keeps working offline. Google and Microsoft sign-ins stay in the browser and
+are never stored in Supabase; for files, only names and links are stored, never
+their contents.
+
+### Project files folder
+
+On a project dashboard, *Files → Connect* a folder:
+
+- **Folder on this computer.** In the desktop app (`desktop/`) the folder opens
+  in Explorer / Finder and files open in their own apps. In Chrome or Edge the
+  browser asks for read access and can show and preview files.
+- **OneDrive.** Set the Microsoft app (client) ID (Planner → Settings or
+  `VITE_MICROSOFT_CLIENT_ID`) and sign in; read-only (`Files.Read`).
+- **Google Drive.** Uses the Google Client ID from ⚙ Global settings with
+  `drive.readonly`.
+
+Drag a file onto a task to link it.
+
+### Google scopes used
+
+`gmail.readonly` (email search and threads), `calendar.readonly` (events), and
+only when you choose to add sessions to your calendar, `calendar.events`;
+`drive.readonly` for Drive files. Each is requested the first time it is
+needed. Enable the Gmail, Calendar and Drive APIs in the same Google Cloud
+project as the Client ID.
+
 ## Run it as a desktop app
 
 **Install from the browser (PWA).** Open the site in Chrome/Edge and click the

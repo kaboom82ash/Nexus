@@ -1,0 +1,219 @@
+import { useState } from 'react'
+import { store, usePlanner } from '../store'
+import {
+  createTask,
+  createWorkstream,
+  deleteWorkstream,
+  moveTask,
+  moveWorkstream,
+  sortedProjects,
+  tasksOf,
+  workstreamsOf,
+} from '../actions'
+import { parseQuickAdd, splitPastedLines } from '../quickadd'
+import { formatHours } from '../dates'
+import { InlineText } from '../ui'
+import { TASK_MIME, TaskRow } from './TaskRow'
+import type { Task, Workstream } from '../types'
+
+/** Inline "+ Add task" row: Enter adds and keeps focus; pasting many lines adds many. */
+export function AddTaskRow({ workstream }: { workstream: Workstream }) {
+  const [text, setText] = useState('')
+  const add = (line: string) => {
+    const parsed = parseQuickAdd(line, { projects: [], workstreams: [], contacts: [] })
+    if (!parsed.title) return
+    createTask({
+      title: parsed.title,
+      projectId: workstream.projectId,
+      workstreamId: workstream.id,
+      estimateHours: parsed.estimateHours ?? undefined,
+      priority: parsed.priority ?? undefined,
+      dueDate: parsed.dueDate,
+      thisWeek: parsed.thisWeek,
+      recurrence: parsed.recurrence ?? undefined,
+    })
+  }
+  return (
+    <input
+      className="addrow"
+      placeholder="+ Add task  (Enter)"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && text.trim()) {
+          add(text)
+          setText('')
+        }
+        if (e.key === 'Escape') (e.target as HTMLInputElement).blur()
+        e.stopPropagation()
+      }}
+      onPaste={(e) => {
+        const lines = splitPastedLines(e.clipboardData.getData('text'))
+        if (lines.length > 1) {
+          e.preventDefault()
+          store.transact(`Added ${lines.length} tasks`, () => lines.forEach(add))
+        }
+      }}
+    />
+  )
+}
+
+export function WorkstreamColumn({
+  workstream,
+  filter,
+  showDone,
+  selectedId,
+}: {
+  workstream: Workstream
+  filter?: (t: Task) => boolean
+  showDone: boolean
+  selectedId?: string | null
+}) {
+  const p = usePlanner()
+  const [menu, setMenu] = useState(false)
+  const all = tasksOf((t) => t.workstreamId === workstream.id)
+  const tasks = all.filter((t) => (showDone || t.status !== 'done') && (!filter || filter(t)))
+  const openHours = all.filter((t) => t.status !== 'done').reduce((s, t) => s + t.estimateHours, 0)
+  const doneCount = all.filter((t) => t.status === 'done').length
+
+  return (
+    <div
+      className="wscol"
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes(TASK_MIME) || e.dataTransfer.types.includes('application/x-nexus-ws')) {
+          e.preventDefault()
+          e.currentTarget.classList.add('is-dropover')
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) e.currentTarget.classList.remove('is-dropover')
+      }}
+      onDrop={(e) => {
+        e.currentTarget.classList.remove('is-dropover')
+        const id = e.dataTransfer.getData(TASK_MIME)
+        if (id) moveTask(id, workstream.id, null)
+        const wsId = e.dataTransfer.getData('application/x-nexus-ws')
+        if (wsId && wsId !== workstream.id) {
+          // Reorder: put the dragged workstream before this one.
+          const list = workstreamsOf(workstream.projectId).filter((w) => w.id !== wsId)
+          const dragged = p.get('workstreams', wsId)
+          if (!dragged) return
+          store.transact('Reordered workstreams', () => {
+            if (dragged.projectId !== workstream.projectId) moveWorkstream(wsId, workstream.projectId)
+            const idx = list.findIndex((w) => w.id === workstream.id)
+            list.splice(idx, 0, { ...dragged, projectId: workstream.projectId })
+            list.forEach((w, i) => store.patch('workstreams', w.id, { sortOrder: i }))
+          })
+        }
+      }}
+    >
+      <header
+        className="wscol__head"
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.setData('application/x-nexus-ws', workstream.id)
+          e.dataTransfer.effectAllowed = 'move'
+        }}
+        title="Drag to reorder or onto another project"
+      >
+        <InlineText
+          className="wscol__name"
+          value={workstream.name}
+          onSave={(v) => v && store.patch('workstreams', workstream.id, { name: v }, 'Renamed workstream')}
+        />
+        <span className="wscol__count">
+          {all.length - doneCount}
+          {openHours > 0 && ` · ${formatHours(openHours)}`}
+        </span>
+        <button className="icon-btn" title="Workstream options" onClick={() => setMenu((m) => !m)}>
+          ⋯
+        </button>
+        {menu && (
+          <div className="menu" onMouseLeave={() => setMenu(false)}>
+            <div className="menu__label">Move to project</div>
+            {sortedProjects()
+              .filter((x) => x.id !== workstream.projectId)
+              .map((x) => (
+                <button
+                  key={x.id}
+                  className="menu__item"
+                  onClick={() => {
+                    moveWorkstream(workstream.id, x.id)
+                    setMenu(false)
+                  }}
+                >
+                  {x.icon} {x.name}
+                </button>
+              ))}
+            <div className="menu__sep" />
+            <button
+              className="menu__item menu__item--danger"
+              onClick={() => {
+                if (all.length === 0 || confirm(`Delete “${workstream.name}” and its ${all.length} tasks?`)) {
+                  deleteWorkstream(workstream.id)
+                }
+                setMenu(false)
+              }}
+            >
+              Delete workstream
+            </button>
+          </div>
+        )}
+      </header>
+      <div className="wscol__tasks">
+        {tasks.map((t) => (
+          <TaskRow key={t.id} task={t} selected={selectedId === t.id} onDropBefore={(id) => moveTask(id, workstream.id, t.id)} />
+        ))}
+        {tasks.length === 0 && <div className="wscol__empty">No tasks yet</div>}
+      </div>
+      <AddTaskRow workstream={workstream} />
+    </div>
+  )
+}
+
+export function Board({
+  projectId,
+  filter,
+  showDone,
+}: {
+  projectId: string
+  filter?: (t: Task) => boolean
+  showDone: boolean
+}) {
+  usePlanner()
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const list = workstreamsOf(projectId)
+  return (
+    <div className="board">
+      {list.map((w) => (
+        <WorkstreamColumn key={w.id} workstream={w} filter={filter} showDone={showDone} />
+      ))}
+      <div className="wscol wscol--add">
+        {adding ? (
+          <input
+            autoFocus
+            className="addrow"
+            placeholder="Workstream name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => setAdding(false)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && name.trim()) {
+                createWorkstream(projectId, name.trim())
+                setName('')
+                setAdding(false)
+              }
+              if (e.key === 'Escape') setAdding(false)
+              e.stopPropagation()
+            }}
+          />
+        ) : (
+          <button className="btn btn--ghost wscol__addbtn" onClick={() => setAdding(true)}>
+            + Add workstream
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

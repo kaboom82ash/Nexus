@@ -1,8 +1,9 @@
 // Nexus desktop shell (Electron): a native window + a real system-tray icon.
 // By default it loads the hosted dashboard; override with NEXUS_URL to point at
 // a local dev server (e.g. NEXUS_URL=http://localhost:5173/Nexus/).
-const { app, BrowserWindow, Tray, Menu, nativeImage, shell } = require('electron')
+const { app, BrowserWindow, Tray, Menu, nativeImage, shell, ipcMain, dialog } = require('electron')
 const path = require('path')
+const fs = require('fs')
 
 const APP_URL = process.env.NEXUS_URL || 'https://kaboom82ash.github.io/Nexus/'
 
@@ -20,7 +21,11 @@ function createWindow() {
     title: 'Nexus',
     icon: path.join(__dirname, 'icon.png'),
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true },
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
   })
 
   win.loadURL(APP_URL)
@@ -29,6 +34,10 @@ function createWindow() {
   // open inside the app so the sign-in flow can complete.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://accounts.google.com')) return { action: 'allow' }
+    // Microsoft sign-in popup for OneDrive.
+    if (url.startsWith('https://login.microsoftonline.com') || url.startsWith('https://login.live.com')) {
+      return { action: 'allow' }
+    }
     shell.openExternal(url)
     return { action: 'deny' }
   })
@@ -41,6 +50,78 @@ function createWindow() {
     }
   })
 }
+
+// ---- Project folders ---------------------------------------------------------
+// Folders the user picked in the native dialog. Only paths inside these can be
+// listed or opened, so a web page can never browse the rest of the disk.
+const allowFile = () => path.join(app.getPath('userData'), 'allowed-folders.json')
+function loadAllowed() {
+  try {
+    return JSON.parse(fs.readFileSync(allowFile(), 'utf8')).filter((x) => typeof x === 'string')
+  } catch {
+    return []
+  }
+}
+function saveAllowed(list) {
+  fs.mkdirSync(path.dirname(allowFile()), { recursive: true })
+  fs.writeFileSync(allowFile(), JSON.stringify(list, null, 2))
+}
+function isAllowed(p) {
+  let real
+  try {
+    real = fs.realpathSync(path.resolve(p))
+  } catch {
+    return false
+  }
+  return loadAllowed().some((root) => {
+    let r
+    try {
+      r = fs.realpathSync(root)
+    } catch {
+      return false
+    }
+    return real === r || real.startsWith(r.endsWith(path.sep) ? r : r + path.sep)
+  })
+}
+
+ipcMain.handle('nexus:pick-folder', async () => {
+  const res = await dialog.showOpenDialog(win, {
+    title: 'Choose this project\'s folder',
+    properties: ['openDirectory'],
+  })
+  if (res.canceled || !res.filePaths[0]) return null
+  const chosen = fs.realpathSync(res.filePaths[0])
+  const list = loadAllowed()
+  if (!list.includes(chosen)) saveAllowed([...list, chosen])
+  return chosen
+})
+
+ipcMain.handle('nexus:list-folder', async (_e, p) => {
+  if (!isAllowed(p)) throw new Error('Folder not allowed — choose it again in the project settings.')
+  const dir = fs.realpathSync(path.resolve(p))
+  const names = await fs.promises.readdir(dir)
+  const out = []
+  for (const name of names) {
+    if (name.startsWith('.')) continue
+    try {
+      const full = path.join(dir, name)
+      const st = await fs.promises.stat(full)
+      out.push({ name, path: full, isDir: st.isDirectory(), size: st.size, mtime: st.mtimeMs })
+    } catch {
+      /* unreadable entry: skip */
+    }
+  }
+  return out
+})
+
+ipcMain.handle('nexus:open-path', async (_e, p) => {
+  if (!isAllowed(p)) return 'Not allowed — choose the folder again in the project settings.'
+  return shell.openPath(path.resolve(p)) // '' on success, else an error message
+})
+
+ipcMain.handle('nexus:show-in-folder', async (_e, p) => {
+  if (isAllowed(p)) shell.showItemInFolder(path.resolve(p))
+})
 
 function toggleWindow() {
   if (!win) return createWindow()

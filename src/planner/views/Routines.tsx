@@ -1,0 +1,289 @@
+import { Fragment, useState } from 'react'
+import { store, newId, usePlanner } from '../store'
+import { sortedProjects } from '../actions'
+import { DOW_SHORT, addDays, atMinutes, formatHours, periodKey, startOfDay, timeToMinutes } from '../dates'
+import { projectWeekLoad } from '../scheduleOps'
+import { createWeeklyEvent } from '../google'
+import { Card, InlineText, ProgressBar, errorText } from '../ui'
+import type { Cadence, RoutineItem, RoutineSession } from '../types'
+
+const CADENCES: { key: Cadence; label: string; resets: string }[] = [
+  { key: 'daily', label: 'Daily', resets: 'resets every day' },
+  { key: 'weekly', label: 'Weekly', resets: 'resets every Monday' },
+  { key: 'monthly', label: 'Monthly', resets: 'resets on the 1st' },
+]
+const SECTIONS: { key: RoutineItem['section']; label: string }[] = [
+  { key: 'planning', label: 'Planning' },
+  { key: 'core', label: 'Core' },
+]
+
+/** How many periods in a row (ending now or last period) this item was ticked. */
+function streak(itemId: string, cadence: Cadence): number {
+  const checks = new Set(store.list('routineChecks').filter((c) => c.itemId === itemId).map((c) => c.period))
+  let n = 0
+  let d = new Date()
+  // If the current period isn't ticked yet, count from the previous one.
+  if (!checks.has(periodKey(cadence, d))) d = step(d, cadence)
+  while (checks.has(periodKey(cadence, d)) && n < 999) {
+    n++
+    d = step(d, cadence)
+  }
+  return n
+}
+function step(d: Date, cadence: Cadence): Date {
+  if (cadence === 'daily') return addDays(d, -1)
+  if (cadence === 'weekly') return addDays(d, -7)
+  const x = new Date(d)
+  x.setDate(1)
+  x.setMonth(x.getMonth() - 1)
+  return x
+}
+
+function RoutineCell({ cadence, section }: { cadence: Cadence; section: RoutineItem['section'] }) {
+  const p = usePlanner()
+  const [text, setText] = useState('')
+  const period = periodKey(cadence)
+  const items = p
+    .list('routineItems')
+    .filter((i) => i.cadence === cadence && i.section === section)
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+  const checks = p.list('routineChecks')
+  const isChecked = (id: string) => checks.find((c) => c.itemId === id && c.period === period)
+  return (
+    <div className="rcell">
+      {items.map((i) => {
+        const ch = isChecked(i.id)
+        const st = streak(i.id, cadence)
+        return (
+          <div key={i.id} className={`ritem ${ch ? 'is-done' : ''}`}>
+            <button
+              className={`tcheck ${ch ? 'is-on' : ''}`}
+              onClick={() =>
+                ch
+                  ? store.remove('routineChecks', ch.id, `Unticked ${i.title}`)
+                  : store.put('routineChecks', { id: newId(), updatedAt: new Date().toISOString(), itemId: i.id, period }, `Ticked ${i.title}`)
+              }
+            >
+              {ch ? '✓' : ''}
+            </button>
+            <InlineText
+              value={i.title}
+              onSave={(v) => (v ? store.patch('routineItems', i.id, { title: v }) : store.remove('routineItems', i.id, 'Removed routine item'))}
+              title="Click to edit (clear the text to delete)"
+            />
+            {st > 1 && <span className="streak" title={`${st} in a row`}>🔥{st}</span>}
+          </div>
+        )
+      })}
+      <input
+        className="addrow"
+        placeholder="+ Add"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && text.trim()) {
+            store.put('routineItems', {
+              id: newId(),
+              updatedAt: new Date().toISOString(),
+              cadence,
+              section,
+              title: text.trim(),
+              sortOrder: items.length,
+            }, 'Added routine item')
+            setText('')
+          }
+          e.stopPropagation()
+        }}
+      />
+    </div>
+  )
+}
+
+/** Editor for routine work sessions (one project, or personal blocks when projectId is null). */
+export function SessionEditor({ projectId, compact = false }: { projectId: string | null; compact?: boolean }) {
+  const p = usePlanner()
+  const sessions = p.list('routineSessions').filter((s) => s.projectId === projectId)
+  const set = (s: RoutineSession, c: Partial<RoutineSession>) => store.patch('routineSessions', s.id, c, 'Changed session')
+  const add = () =>
+    store.put(
+      'routineSessions',
+      {
+        id: newId(),
+        updatedAt: new Date().toISOString(),
+        projectId,
+        label: projectId ? '' : 'Personal time',
+        weekdays: [1, 3, 5],
+        startTime: projectId ? '09:00' : '18:00',
+        minutes: projectId ? 120 : 90,
+      },
+      'Added session',
+    )
+  return (
+    <div className={`sessed ${compact ? 'sessed--compact' : ''}`}>
+      {sessions.map((s) => (
+        <div key={s.id} className="sessed__row">
+          {!projectId && (
+            <input className="sessed__label" value={s.label} placeholder="Family time" onChange={(e) => set(s, { label: e.target.value })} />
+          )}
+          <div className="dows">
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => (
+              <button
+                key={d}
+                className={`dow ${s.weekdays.includes(d) ? 'is-on' : ''}`}
+                onClick={() => set(s, { weekdays: s.weekdays.includes(d) ? s.weekdays.filter((x) => x !== d) : [...s.weekdays, d] })}
+              >
+                {DOW_SHORT[d].slice(0, 2)}
+              </button>
+            ))}
+          </div>
+          <input type="time" value={s.startTime} onChange={(e) => set(s, { startTime: e.target.value || '09:00' })} />
+          <select value={s.minutes} onChange={(e) => set(s, { minutes: Number(e.target.value) })}>
+            {[30, 45, 60, 90, 120, 150, 180, 240, 300, 360, 480].map((m) => (
+              <option key={m} value={m}>
+                {formatHours(m / 60)}
+              </option>
+            ))}
+          </select>
+          <button className="icon-btn" title="Remove session" onClick={() => store.remove('routineSessions', s.id, 'Removed session')}>
+            ✕
+          </button>
+        </div>
+      ))}
+      <button className="btn btn--sm" onClick={add}>
+        + {projectId ? 'Add work session' : 'Add protected time'}
+      </button>
+    </div>
+  )
+}
+
+function PublishSessions() {
+  const p = usePlanner()
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const sessions = p.list('routineSessions').filter((s) => s.weekdays.length)
+  const publish = async () => {
+    if (!confirm(`Create ${sessions.length} repeating events on your Google Calendar (titles start with “[Planner]”)?`)) return
+    setBusy(true)
+    setMsg(null)
+    try {
+      for (const s of sessions) {
+        const proj = s.projectId ? p.get('projects', s.projectId) : null
+        const title = `[Planner] ${proj ? proj.name : s.label || 'Personal time'}`
+        // First occurrence: the next day this session runs.
+        let day = startOfDay(new Date())
+        for (let i = 0; i < 7 && !s.weekdays.includes(day.getDay()); i++) day = addDays(day, 1)
+        await createWeeklyEvent(title, atMinutes(day, timeToMinutes(s.startTime)), s.minutes, s.weekdays)
+      }
+      setMsg(`Created ${sessions.length} repeating events.`)
+    } catch (e) {
+      setMsg(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="row">
+      <button className="btn btn--sm" disabled={busy || !sessions.length} onClick={publish}>
+        📆 Add sessions to Google Calendar…
+      </button>
+      {msg && <span className="small">{msg}</span>}
+    </div>
+  )
+}
+
+export function Routines() {
+  const p = usePlanner()
+  const projects = sortedProjects().filter((x) => x.status === 'active')
+  return (
+    <div className="view">
+      <div className="view__head">
+        <h2>Routines</h2>
+      </div>
+      <Card title="Routine checklist">
+        <div className="rgrid">
+          <div />
+          {CADENCES.map((c) => (
+            <div key={c.key} className="rgrid__colhead">
+              {c.label}
+              <div className="small dim">{c.resets}</div>
+            </div>
+          ))}
+          {SECTIONS.map((s) => (
+            <Fragment key={s.key}>
+              <div className="rgrid__rowhead">
+                {s.label}
+              </div>
+              {CADENCES.map((c) => (
+                <RoutineCell key={`${s.key}-${c.key}`} cadence={c.key} section={s.key} />
+              ))}
+            </Fragment>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Project work sessions" actions={<PublishSessions />}>
+        <p className="settings__hint">
+          Recurring time for each project. “Plan my week” fills these with that project’s tasks, by estimated hours.
+        </p>
+        <table className="sesstable">
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th>Sessions</th>
+              <th>Hours / week</th>
+            </tr>
+          </thead>
+          <tbody>
+            {projects.map((pr) => {
+              const load = projectWeekLoad(pr.id)
+              const open = p.list('tasks').filter((t) => t.projectId === pr.id && t.status !== 'done').reduce((s, t) => s + t.estimateHours, 0)
+              const short = pr.weeklyHours > 0 && load.available < pr.weeklyHours
+              const over = load.available > 0 && open > load.available * 4
+              return (
+                <tr key={pr.id}>
+                  <td>
+                    <span className="pdot" style={{ background: pr.color }} /> {pr.icon} {pr.name}
+                  </td>
+                  <td>
+                    <SessionEditor projectId={pr.id} compact />
+                  </td>
+                  <td className="sesstable__hours">
+                    <div>
+                      Sessions <b>{formatHours(load.available)}</b>
+                    </div>
+                    <div>
+                      Budget{' '}
+                      <input
+                        className="num-sm"
+                        type="number"
+                        min={0}
+                        step={0.5}
+                        value={pr.weeklyHours}
+                        onChange={(e) => store.patch('projects', pr.id, { weeklyHours: Math.max(0, Number(e.target.value) || 0) })}
+                      />
+                      h
+                    </div>
+                    <div>
+                      Open work <b>{formatHours(open)}</b>
+                    </div>
+                    <div>
+                      Booked <b>{formatHours(load.booked)}</b>
+                    </div>
+                    <ProgressBar value={load.available ? load.booked / load.available : 0} color={pr.color} />
+                    {short && <div className="warn-text small">Under-allocated: sessions are below the budget.</div>}
+                    {over && <div className="warn-text small">Over-allocated: open work is more than 4 weeks of sessions.</div>}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </Card>
+
+      <Card title="Protected personal time">
+        <p className="settings__hint">Family Time, Me Time, Workout… The planner never puts project work here.</p>
+        <SessionEditor projectId={null} />
+      </Card>
+    </div>
+  )
+}

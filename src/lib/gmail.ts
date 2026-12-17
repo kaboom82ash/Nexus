@@ -317,6 +317,25 @@ async function acquireToken(scope: string, interactive: boolean): Promise<string
   })
 }
 
+/**
+ * Access token for any Google API scope (Calendar, Drive…), sharing the same
+ * sign-in and token cache as Gmail. `interactive` may show Google's consent
+ * popup, so only pass true from a click.
+ */
+export function getGoogleToken(scope: string, interactive: boolean): Promise<string> {
+  return requestToken(scope, interactive)
+}
+
+/** True when a still-valid token for this scope is cached. */
+export function hasGoogleToken(scope: string): boolean {
+  return validScopeToken(scope) !== null
+}
+
+/** Forget a scope's token (after a 401). */
+export function dropGoogleToken(scope: string): void {
+  setScopeToken(scope, null)
+}
+
 /** Read-only Gmail access token (inbox reading widgets). */
 function getAccessToken(interactive: boolean): Promise<string> {
   return requestToken(GMAIL_SCOPE, interactive)

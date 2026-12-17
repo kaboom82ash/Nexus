@@ -1,0 +1,391 @@
+import { dropGoogleToken, getGoogleToken, isMockMode } from '../lib/gmail'
+import { addDays } from './dates'
+
+/**
+ * Gmail, Google Calendar and Google Drive lookups for the planner.
+ * All read-only, except creating calendar events (only on an explicit click,
+ * after confirmation). With no Google Client ID set, returns sample data.
+ */
+
+export const SCOPES = {
+  gmail: 'https://www.googleapis.com/auth/gmail.readonly',
+  calendarRead: 'https://www.googleapis.com/auth/calendar.readonly',
+  calendarWrite: 'https://www.googleapis.com/auth/calendar.events',
+  drive: 'https://www.googleapis.com/auth/drive.readonly',
+}
+
+export class GoogleAuthNeeded extends Error {
+  constructor(public scope: string) {
+    super('Google sign-in needed')
+  }
+}
+
+async function gfetch<T>(scope: string, url: string, interactive: boolean, init?: RequestInit): Promise<T> {
+  let token: string
+  try {
+    token = await getGoogleToken(scope, interactive)
+  } catch {
+    throw new GoogleAuthNeeded(scope)
+  }
+  const res = await fetch(url, {
+    ...init,
+    headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}` },
+  })
+  if (res.status === 401) {
+    dropGoogleToken(scope)
+    throw new GoogleAuthNeeded(scope)
+  }
+  if (!res.ok) {
+    let msg = `Google API error (${res.status})`
+    try {
+      const j = await res.json()
+      msg = j?.error?.message ?? msg
+    } catch {
+      /* ignore */
+    }
+    throw new Error(msg)
+  }
+  return (await res.json()) as T
+}
+
+export const googleMock = () => isMockMode()
+
+// ---- Gmail ------------------------------------------------------------------
+export interface ThreadSummary {
+  id: string
+  subject: string
+  from: string
+  fromEmail: string
+  participants: { name: string; email: string }[]
+  snippet: string
+  date: string
+  url: string
+  attachments: { name: string; mimeType: string }[]
+}
+
+function parseAddress(raw: string): { name: string; email: string } {
+  const m = raw.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/)
+  if (m) return { name: m[1].trim() || m[2], email: m[2].trim() }
+  return { name: raw.trim(), email: raw.trim() }
+}
+
+function splitAddresses(v: string): { name: string; email: string }[] {
+  return v
+    .split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map(parseAddress)
+}
+
+const MOCK_THREADS: ThreadSummary[] = [
+  {
+    id: 'mock-t1',
+    subject: 'Dealer pricing for next quarter',
+    from: 'Miron Sales',
+    fromEmail: 'sales@example.com',
+    participants: [{ name: 'Miron Sales', email: 'sales@example.com' }],
+    snippet: 'Attached is the updated dealer price sheet we discussed on the call…',
+    date: new Date(Date.now() - 86400000).toISOString(),
+    url: 'https://mail.google.com/',
+    attachments: [{ name: 'Dealer price sheet.pdf', mimeType: 'application/pdf' }],
+  },
+  {
+    id: 'mock-t2',
+    subject: 'Re: Website launch checklist',
+    from: 'Jordan Lee',
+    fromEmail: 'jordan@example.com',
+    participants: [{ name: 'Jordan Lee', email: 'jordan@example.com' }],
+    snippet: 'Looks good — two small things before we go live on Friday…',
+    date: new Date(Date.now() - 3 * 86400000).toISOString(),
+    url: 'https://mail.google.com/',
+    attachments: [],
+  },
+  {
+    id: 'mock-t3',
+    subject: 'Sales tax filing changed to quarterly',
+    from: 'State Revenue Dept',
+    fromEmail: 'noreply@example.gov',
+    participants: [{ name: 'State Revenue Dept', email: 'noreply@example.gov' }],
+    snippet: 'Your filing frequency has been updated. Your next return is due…',
+    date: new Date(Date.now() - 6 * 86400000).toISOString(),
+    url: 'https://mail.google.com/',
+    attachments: [],
+  },
+]
+
+export async function searchThreads(query: string, max = 8, interactive = false): Promise<ThreadSummary[]> {
+  if (googleMock()) {
+    const q = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !w.includes(':'))
+    const hits = MOCK_THREADS.filter((t) =>
+      q.length === 0 || q.some((w) => (t.subject + ' ' + t.snippet + ' ' + t.from).toLowerCase().includes(w)),
+    )
+    return hits.length ? hits : MOCK_THREADS.slice(0, 2)
+  }
+  const list = await gfetch<{ threads?: { id: string }[] }>(
+    SCOPES.gmail,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=${max}&q=${encodeURIComponent(query)}`,
+    interactive,
+  )
+  const ids = (list.threads ?? []).map((t) => t.id)
+  return Promise.all(ids.map((id) => getThread(id, interactive)))
+}
+
+interface GmailPart {
+  filename?: string
+  mimeType?: string
+  parts?: GmailPart[]
+}
+
+export async function getThread(id: string, interactive = false): Promise<ThreadSummary> {
+  const t = await gfetch<{
+    id: string
+    messages: {
+      id: string
+      snippet: string
+      internalDate: string
+      payload: { headers: { name: string; value: string }[]; parts?: GmailPart[] }
+    }[]
+  }>(
+    SCOPES.gmail,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc`,
+    interactive,
+  )
+  const first = t.messages[0]
+  const last = t.messages[t.messages.length - 1]
+  const header = (m: typeof first, n: string) =>
+    m.payload.headers.find((h) => h.name.toLowerCase() === n.toLowerCase())?.value ?? ''
+  const from = parseAddress(header(last, 'From'))
+  const people = new Map<string, { name: string; email: string }>()
+  for (const m of t.messages) {
+    for (const h of ['From', 'To', 'Cc']) {
+      for (const a of splitAddresses(header(m, h))) people.set(a.email.toLowerCase(), a)
+    }
+  }
+  const attachments: ThreadSummary['attachments'] = []
+  const walk = (parts?: GmailPart[]) => {
+    for (const p of parts ?? []) {
+      if (p.filename) attachments.push({ name: p.filename, mimeType: p.mimeType ?? '' })
+      walk(p.parts)
+    }
+  }
+  for (const m of t.messages) walk(m.payload.parts)
+  return {
+    id: t.id,
+    subject: header(first, 'Subject') || '(no subject)',
+    from: from.name,
+    fromEmail: from.email,
+    participants: Array.from(people.values()),
+    snippet: last.snippet,
+    date: new Date(Number(last.internalDate)).toISOString(),
+    url: `https://mail.google.com/mail/u/0/#all/${t.id}`,
+    attachments,
+  }
+}
+
+// ---- Calendar -----------------------------------------------------------------
+export interface CalEvent {
+  id: string
+  title: string
+  start: string
+  end: string
+  allDay: boolean
+  attendees: string[]
+  url: string
+  location: string
+}
+
+function mockEvents(from: Date): CalEvent[] {
+  const mk = (dayOffset: number, h: number, len: number, title: string): CalEvent => {
+    const s = new Date(from)
+    s.setDate(s.getDate() + dayOffset)
+    s.setHours(h, 0, 0, 0)
+    const e = new Date(s.getTime() + len * 60000)
+    return {
+      id: `mock-${dayOffset}-${h}`,
+      title,
+      start: s.toISOString(),
+      end: e.toISOString(),
+      allDay: false,
+      attendees: [],
+      url: 'https://calendar.google.com/',
+      location: '',
+    }
+  }
+  return [
+    mk(0, 10, 60, 'Team sync'),
+    mk(1, 14, 90, 'Dealer call'),
+    mk(2, 9, 30, 'Dentist'),
+    mk(3, 11, 60, 'Lunch with mentor'),
+    mk(4, 15, 60, 'Weekly review'),
+  ]
+}
+
+export async function listEvents(from: Date, to: Date, interactive = false, q?: string): Promise<CalEvent[]> {
+  if (googleMock()) {
+    const all = mockEvents(from).filter((e) => new Date(e.start) < to)
+    if (!q) return all
+    return all.filter((e) => e.title.toLowerCase().includes(q.toLowerCase()))
+  }
+  const url = new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
+  url.searchParams.set('timeMin', from.toISOString())
+  url.searchParams.set('timeMax', to.toISOString())
+  url.searchParams.set('singleEvents', 'true')
+  url.searchParams.set('orderBy', 'startTime')
+  url.searchParams.set('maxResults', '250')
+  if (q) url.searchParams.set('q', q)
+  const data = await gfetch<{
+    items?: {
+      id: string
+      summary?: string
+      start: { dateTime?: string; date?: string }
+      end: { dateTime?: string; date?: string }
+      attendees?: { email: string }[]
+      htmlLink: string
+      location?: string
+      transparency?: string
+      status?: string
+    }[]
+  }>(SCOPES.calendarRead, url.toString(), interactive)
+  return (data.items ?? [])
+    .filter((e) => e.status !== 'cancelled')
+    .map((e) => ({
+      id: e.id,
+      title: e.summary ?? '(busy)',
+      start: e.start.dateTime ?? new Date(e.start.date + 'T00:00:00').toISOString(),
+      end: e.end.dateTime ?? new Date(e.end.date + 'T00:00:00').toISOString(),
+      allDay: !e.start.dateTime,
+      attendees: (e.attendees ?? []).map((a) => a.email),
+      url: e.htmlLink,
+      location: e.location ?? '',
+    }))
+}
+
+/** Events in a window around now that mention any of the given words/emails. */
+export async function relatedEvents(terms: string[], emails: string[], interactive = false): Promise<CalEvent[]> {
+  const from = addDays(new Date(), -30)
+  const to = addDays(new Date(), 60)
+  const all = await listEvents(from, to, interactive)
+  const ts = terms.map((t) => t.toLowerCase()).filter((t) => t.length > 2)
+  const es = emails.map((e) => e.toLowerCase())
+  return all.filter(
+    (e) =>
+      e.attendees.some((a) => es.includes(a.toLowerCase())) ||
+      ts.some((t) => e.title.toLowerCase().includes(t)),
+  )
+}
+
+export async function createCalendarEvent(title: string, start: Date, end: Date, description: string): Promise<string> {
+  if (googleMock()) return 'https://calendar.google.com/'
+  const data = await gfetch<{ htmlLink: string }>(
+    SCOPES.calendarWrite,
+    'https://www.googleapis.com/calendar/v3/calendars/primary/events',
+    true,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        summary: title,
+        description,
+        start: { dateTime: start.toISOString() },
+        end: { dateTime: end.toISOString() },
+        transparency: 'opaque',
+      }),
+    },
+  )
+  return data.htmlLink
+}
+
+/** A weekly repeating event (routine work session) on the primary calendar. */
+export async function createWeeklyEvent(
+  title: string,
+  firstStart: Date,
+  minutes: number,
+  weekdays: number[],
+): Promise<string> {
+  if (googleMock()) return 'https://calendar.google.com/'
+  const codes = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const local = (d: Date) => {
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`
+  }
+  const end = new Date(firstStart.getTime() + minutes * 60000)
+  const data = await gfetch<{ htmlLink: string }>(
+    SCOPES.calendarWrite,
+    'https://www.googleapis.com/calendar/v3/calendars/primary/events',
+    true,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        summary: title,
+        description: 'Work session from Nexus Planner',
+        start: { dateTime: local(firstStart), timeZone },
+        end: { dateTime: local(end), timeZone },
+        recurrence: [`RRULE:FREQ=WEEKLY;BYDAY=${weekdays.map((d) => codes[d]).join(',')}`],
+        transparency: 'opaque',
+      }),
+    },
+  )
+  return data.htmlLink
+}
+
+// ---- Drive ----------------------------------------------------------------------
+export interface DriveFile {
+  id: string
+  name: string
+  mimeType: string
+  modifiedTime: string
+  size: number | null
+  url: string
+  isFolder: boolean
+}
+
+const FOLDER = 'application/vnd.google-apps.folder'
+
+const MOCK_DRIVE: DriveFile[] = [
+  { id: 'mock-f1', name: 'Project plan.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', modifiedTime: new Date(Date.now() - 2 * 86400000).toISOString(), size: 48000, url: 'https://drive.google.com/', isFolder: false },
+  { id: 'mock-f2', name: 'Budget.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', modifiedTime: new Date(Date.now() - 5 * 86400000).toISOString(), size: 22000, url: 'https://drive.google.com/', isFolder: false },
+  { id: 'mock-f3', name: 'Logo.png', mimeType: 'image/png', modifiedTime: new Date(Date.now() - 9 * 86400000).toISOString(), size: 120000, url: 'https://drive.google.com/', isFolder: false },
+]
+
+type RawDrive = { id: string; name: string; mimeType: string; modifiedTime: string; size?: string; webViewLink?: string }
+const toDrive = (f: RawDrive): DriveFile => ({
+  id: f.id,
+  name: f.name,
+  mimeType: f.mimeType,
+  modifiedTime: f.modifiedTime,
+  size: f.size ? Number(f.size) : null,
+  url: f.webViewLink ?? `https://drive.google.com/open?id=${f.id}`,
+  isFolder: f.mimeType === FOLDER,
+})
+
+async function driveQuery(q: string, interactive: boolean, max = 100): Promise<DriveFile[]> {
+  const url = new URL('https://www.googleapis.com/drive/v3/files')
+  url.searchParams.set('q', q)
+  url.searchParams.set('pageSize', String(max))
+  url.searchParams.set('orderBy', 'folder,modifiedTime desc')
+  url.searchParams.set('fields', 'files(id,name,mimeType,modifiedTime,size,webViewLink)')
+  url.searchParams.set('supportsAllDrives', 'true')
+  url.searchParams.set('includeItemsFromAllDrives', 'true')
+  const data = await gfetch<{ files?: RawDrive[] }>(SCOPES.drive, url.toString(), interactive)
+  return (data.files ?? []).map(toDrive)
+}
+
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+
+export async function driveListFolder(folderId: string, interactive = false): Promise<DriveFile[]> {
+  if (googleMock()) return MOCK_DRIVE
+  return driveQuery(`'${esc(folderId)}' in parents and trashed = false`, interactive)
+}
+
+export async function driveSearch(text: string, foldersOnly = false, interactive = false): Promise<DriveFile[]> {
+  if (googleMock()) {
+    const f = MOCK_DRIVE.filter((x) => x.name.toLowerCase().includes(text.toLowerCase()))
+    return foldersOnly ? [{ ...MOCK_DRIVE[0], id: 'mock-folder', name: text || 'Sample folder', isFolder: true, mimeType: FOLDER }] : f
+  }
+  const parts = ['trashed = false']
+  if (text) parts.push(`name contains '${esc(text)}'`)
+  if (foldersOnly) parts.push(`mimeType = '${FOLDER}'`)
+  return driveQuery(parts.join(' and '), interactive, 25)
+}

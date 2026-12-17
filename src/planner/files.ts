@@ -1,0 +1,392 @@
+import {
+  PublicClientApplication,
+  InteractionRequiredAuthError,
+  type AccountInfo,
+} from '@azure/msal-browser'
+import { driveListFolder, googleMock, type DriveFile } from './google'
+import type { FileSource } from './types'
+
+/**
+ * Project file sources: a folder on this computer, a OneDrive folder and a
+ * Google Drive folder, merged into one list. Only references are stored —
+ * file contents never leave the computer or go to Supabase.
+ */
+
+export interface FileEntry {
+  key: string
+  source: FileSource['kind']
+  sourceId: string
+  name: string
+  /** local: relative path; cloud: item id */
+  ref: string
+  mimeType: string
+  size: number | null
+  modified: string | null
+  url: string | null
+  isFolder: boolean
+}
+
+// ---- Desktop (Electron) bridge ------------------------------------------------
+interface DesktopEntry {
+  name: string
+  path: string
+  isDir: boolean
+  size: number
+  mtime: number
+}
+interface DesktopBridge {
+  pickFolder: () => Promise<string | null>
+  listFolder: (p: string) => Promise<DesktopEntry[]>
+  openPath: (p: string) => Promise<string>
+  showInFolder: (p: string) => Promise<void>
+}
+declare global {
+  interface Window {
+    nexusDesktop?: DesktopBridge
+    showDirectoryPicker?: (opts?: { id?: string; mode?: 'read' }) => Promise<FileSystemDirectoryHandle>
+  }
+}
+
+export const desktop = (): DesktopBridge | null =>
+  typeof window !== 'undefined' && window.nexusDesktop ? window.nexusDesktop : null
+
+export const canPickLocalFolder = () => !!desktop() || typeof window.showDirectoryPicker === 'function'
+
+// ---- Browser folder handles, kept in IndexedDB -----------------------------------
+const DB = 'nexus-planner'
+const STORE = 'folderHandles'
+
+function idb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1)
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE)
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+}
+async function idbPut(key: string, value: unknown) {
+  const db = await idb()
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite')
+    tx.objectStore(STORE).put(value, key)
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+  })
+}
+async function idbGet<T>(key: string): Promise<T | undefined> {
+  const db = await idb()
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(STORE).objectStore(STORE).get(key)
+    req.onsuccess = () => resolve(req.result as T | undefined)
+    req.onerror = () => reject(req.error)
+  })
+}
+
+/** Ask the user for a folder. Returns { ref, label } to save on the source. */
+export async function pickLocalFolder(): Promise<{ ref: string; label: string } | null> {
+  const d = desktop()
+  if (d) {
+    const p = await d.pickFolder()
+    if (!p) return null
+    return { ref: `path:${p}`, label: p.split(/[\\/]/).filter(Boolean).pop() ?? p }
+  }
+  if (!window.showDirectoryPicker) {
+    throw new Error('This browser cannot open local folders. Use Chrome or Edge, or the Nexus desktop app.')
+  }
+  const handle = await window.showDirectoryPicker({ mode: 'read' })
+  const key = `h:${crypto.randomUUID()}`
+  await idbPut(key, handle)
+  return { ref: key, label: handle.name }
+}
+
+type PermHandle = FileSystemDirectoryHandle & {
+  queryPermission?: (o: { mode: 'read' }) => Promise<PermissionState>
+  requestPermission?: (o: { mode: 'read' }) => Promise<PermissionState>
+  values?: () => AsyncIterable<FileSystemHandle>
+}
+
+export class FolderPermissionNeeded extends Error {
+  constructor() {
+    super('Click “Allow access” to read this folder again.')
+  }
+}
+export class FolderOnOtherDevice extends Error {
+  constructor() {
+    super('This folder was connected on another computer.')
+  }
+}
+
+async function getHandle(ref: string, interactive: boolean): Promise<PermHandle> {
+  const h = (await idbGet<PermHandle>(ref)) ?? null
+  if (!h) throw new FolderOnOtherDevice()
+  if (h.queryPermission) {
+    let state = await h.queryPermission({ mode: 'read' })
+    if (state !== 'granted' && interactive && h.requestPermission) state = await h.requestPermission({ mode: 'read' })
+    if (state !== 'granted') throw new FolderPermissionNeeded()
+  }
+  return h
+}
+
+async function listLocal(src: FileSource, interactive: boolean, sub = ''): Promise<FileEntry[]> {
+  if (src.ref.startsWith('path:')) {
+    const d = desktop()
+    if (!d) throw new Error('This folder is on your computer — open Nexus in the desktop app to see it.')
+    const root = src.ref.slice(5)
+    const entries = await d.listFolder(sub ? `${root}/${sub}` : root)
+    return entries.map((e) => ({
+      key: `${src.id}:${e.path}`,
+      source: 'local',
+      sourceId: src.id,
+      name: e.name,
+      ref: e.path,
+      mimeType: '',
+      size: e.isDir ? null : e.size,
+      modified: new Date(e.mtime).toISOString(),
+      url: null,
+      isFolder: e.isDir,
+    }))
+  }
+  let dir: PermHandle = await getHandle(src.ref, interactive)
+  for (const part of sub.split('/').filter(Boolean)) dir = (await dir.getDirectoryHandle(part)) as PermHandle
+  const out: FileEntry[] = []
+  for await (const h of dir.values!()) {
+    if (h.kind === 'directory') {
+      out.push({ key: `${src.id}:${sub}/${h.name}`, source: 'local', sourceId: src.id, name: h.name, ref: `${sub}/${h.name}`.replace(/^\//, ''), mimeType: '', size: null, modified: null, url: null, isFolder: true })
+    } else {
+      const f = await (h as FileSystemFileHandle).getFile()
+      out.push({
+        key: `${src.id}:${sub}/${h.name}`,
+        source: 'local',
+        sourceId: src.id,
+        name: h.name,
+        ref: `${sub}/${h.name}`.replace(/^\//, ''),
+        mimeType: f.type,
+        size: f.size,
+        modified: new Date(f.lastModified).toISOString(),
+        url: null,
+        isFolder: false,
+      })
+    }
+  }
+  return out
+}
+
+/** Open a local file in its app (desktop) or in a new tab (browser). */
+export async function openLocal(src: FileSource, entry: FileEntry) {
+  if (src.ref.startsWith('path:')) {
+    const err = await desktop()?.openPath(entry.ref)
+    if (err) throw new Error(err)
+    return
+  }
+  let dir: PermHandle = await getHandle(src.ref, true)
+  const parts = entry.ref.split('/').filter(Boolean)
+  const fileName = parts.pop()!
+  for (const p of parts) dir = (await dir.getDirectoryHandle(p)) as PermHandle
+  const file = await (await dir.getFileHandle(fileName)).getFile()
+  const url = URL.createObjectURL(file)
+  const win = window.open(url, '_blank')
+  if (!win) {
+    // Popup blocked: download instead.
+    const a = document.createElement('a')
+    a.href = url
+    a.download = file.name
+    a.click()
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+export async function openLocalFolder(src: FileSource) {
+  if (src.ref.startsWith('path:')) {
+    const err = await desktop()?.openPath(src.ref.slice(5))
+    if (err) throw new Error(err)
+  } else {
+    throw new Error('Browsers cannot open a folder window. Use the Nexus desktop app for “Open folder”.')
+  }
+}
+
+/** Small preview for images / PDFs / text (local files only). */
+export async function localPreviewUrl(src: FileSource, entry: FileEntry): Promise<string | null> {
+  if (src.ref.startsWith('path:')) return null
+  if (!/^(image\/|application\/pdf|text\/)/.test(entry.mimeType)) return null
+  let dir: PermHandle = await getHandle(src.ref, false)
+  const parts = entry.ref.split('/').filter(Boolean)
+  const fileName = parts.pop()!
+  for (const p of parts) dir = (await dir.getDirectoryHandle(p)) as PermHandle
+  const file = await (await dir.getFileHandle(fileName)).getFile()
+  return URL.createObjectURL(file)
+}
+
+// ---- OneDrive (Microsoft Graph) ------------------------------------------------
+const MS_CLIENT_KEY = 'nexus.microsoft.clientId'
+const MS_SCOPES = ['Files.Read']
+
+export function getMicrosoftClientId(): string {
+  const env = (import.meta.env.VITE_MICROSOFT_CLIENT_ID as string | undefined) ?? ''
+  return env.trim() || (localStorage.getItem(MS_CLIENT_KEY) ?? '').trim()
+}
+export function setMicrosoftClientId(id: string) {
+  if (id.trim()) localStorage.setItem(MS_CLIENT_KEY, id.trim())
+  else localStorage.removeItem(MS_CLIENT_KEY)
+  msal = null
+}
+
+let msal: PublicClientApplication | null = null
+let msalReady: Promise<void> | null = null
+async function getMsal(): Promise<PublicClientApplication> {
+  const clientId = getMicrosoftClientId()
+  if (!clientId) throw new Error('Add a Microsoft app Client ID in Planner settings to use OneDrive.')
+  if (!msal) {
+    msal = new PublicClientApplication({
+      auth: {
+        clientId,
+        authority: 'https://login.microsoftonline.com/common',
+        redirectUri: window.location.origin + window.location.pathname,
+      },
+      cache: { cacheLocation: 'localStorage' },
+    })
+    msalReady = msal.initialize().then(() => msal!.handleRedirectPromise().then(() => undefined))
+  }
+  await msalReady
+  return msal
+}
+
+export function oneDriveMock(): boolean {
+  return !getMicrosoftClientId()
+}
+
+export async function oneDriveAccount(): Promise<AccountInfo | null> {
+  if (oneDriveMock()) return null
+  const m = await getMsal()
+  return m.getAllAccounts()[0] ?? null
+}
+
+async function msToken(interactive: boolean): Promise<string> {
+  const m = await getMsal()
+  let account = m.getAllAccounts()[0]
+  if (!account) {
+    if (!interactive) throw new Error('Sign in to OneDrive')
+    const r = await m.loginPopup({ scopes: MS_SCOPES, prompt: 'select_account' })
+    account = r.account!
+  }
+  try {
+    return (await m.acquireTokenSilent({ scopes: MS_SCOPES, account })).accessToken
+  } catch (e) {
+    if (interactive && e instanceof InteractionRequiredAuthError) {
+      return (await m.acquireTokenPopup({ scopes: MS_SCOPES, account })).accessToken
+    }
+    throw new Error('Sign in to OneDrive again')
+  }
+}
+
+export async function oneDriveSignOut() {
+  if (oneDriveMock()) return
+  const m = await getMsal()
+  const account = m.getAllAccounts()[0]
+  if (account) await m.logoutPopup({ account })
+}
+
+interface GraphItem {
+  id: string
+  name: string
+  size?: number
+  lastModifiedDateTime?: string
+  webUrl?: string
+  folder?: unknown
+  file?: { mimeType?: string }
+}
+
+export interface CloudItem {
+  id: string
+  name: string
+  isFolder: boolean
+  mimeType: string
+  size: number | null
+  modified: string | null
+  url: string | null
+}
+
+const MOCK_ONEDRIVE: CloudItem[] = [
+  { id: 'od-1', name: 'Contracts', isFolder: true, mimeType: '', size: null, modified: null, url: null },
+  { id: 'od-2', name: 'Invoice 1042.pdf', isFolder: false, mimeType: 'application/pdf', size: 88000, modified: new Date(Date.now() - 4 * 86400000).toISOString(), url: 'https://onedrive.live.com/' },
+  { id: 'od-3', name: 'Notes.txt', isFolder: false, mimeType: 'text/plain', size: 1200, modified: new Date(Date.now() - 86400000).toISOString(), url: 'https://onedrive.live.com/' },
+]
+
+export async function oneDriveChildren(folderId: string | null, interactive = false): Promise<CloudItem[]> {
+  if (oneDriveMock()) return MOCK_ONEDRIVE
+  const token = await msToken(interactive)
+  const path = folderId ? `items/${encodeURIComponent(folderId)}` : 'root'
+  const res = await fetch(
+    `https://graph.microsoft.com/v1.0/me/drive/${path}/children?$top=200&$select=id,name,size,lastModifiedDateTime,webUrl,folder,file`,
+    { headers: { Authorization: `Bearer ${token}` } },
+  )
+  if (!res.ok) throw new Error(`OneDrive error (${res.status})`)
+  const data = (await res.json()) as { value: GraphItem[] }
+  return data.value.map((i) => ({
+    id: i.id,
+    name: i.name,
+    isFolder: !!i.folder,
+    mimeType: i.file?.mimeType ?? '',
+    size: i.folder ? null : i.size ?? null,
+    modified: i.lastModifiedDateTime ?? null,
+    url: i.webUrl ?? null,
+  }))
+}
+
+// ---- merged listing ----------------------------------------------------------------
+export async function listSource(src: FileSource, interactive = false, sub = ''): Promise<FileEntry[]> {
+  if (src.kind === 'local') return listLocal(src, interactive, sub)
+  if (src.kind === 'onedrive') {
+    const items = await oneDriveChildren(sub || src.ref || null, interactive)
+    return items.map((i) => ({
+      key: `${src.id}:${i.id}`,
+      source: 'onedrive',
+      sourceId: src.id,
+      name: i.name,
+      ref: i.id,
+      mimeType: i.mimeType,
+      size: i.size,
+      modified: i.modified,
+      url: i.url,
+      isFolder: i.isFolder,
+    }))
+  }
+  const files: DriveFile[] = await driveListFolder(sub || src.ref, interactive)
+  return files.map((f) => ({
+    key: `${src.id}:${f.id}`,
+    source: 'gdrive',
+    sourceId: src.id,
+    name: f.name,
+    ref: f.id,
+    mimeType: f.mimeType,
+    size: f.size,
+    modified: f.modifiedTime,
+    url: f.url,
+    isFolder: f.isFolder,
+  }))
+}
+
+export function sourceIsSample(src: FileSource): boolean {
+  if (src.kind === 'gdrive') return googleMock()
+  if (src.kind === 'onedrive') return oneDriveMock()
+  return false
+}
+
+export function fileIcon(name: string, isFolder: boolean): string {
+  if (isFolder) return '📁'
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'svg'].includes(ext)) return '🖼️'
+  if (ext === 'pdf') return '📕'
+  if (['doc', 'docx', 'txt', 'md', 'rtf', 'pages'].includes(ext)) return '📄'
+  if (['xls', 'xlsx', 'csv', 'numbers'].includes(ext)) return '📊'
+  if (['ppt', 'pptx', 'key'].includes(ext)) return '📽️'
+  if (['zip', 'rar', '7z'].includes(ext)) return '🗜️'
+  if (['mp4', 'mov', 'avi', 'mp3', 'wav'].includes(ext)) return '🎞️'
+  return '📎'
+}
+
+export function formatSize(n: number | null): string {
+  if (n == null) return ''
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}

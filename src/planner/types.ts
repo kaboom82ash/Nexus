@@ -1,0 +1,218 @@
+/**
+ * Planner data model. Every record has an `id` (uuid) and `updatedAt` (ISO).
+ * Field names are camelCase here and snake_case in Supabase; the sync layer
+ * converts between the two automatically.
+ */
+
+export type Priority = 'high' | 'med' | 'low'
+export type TaskStatus = 'todo' | 'doing' | 'waiting' | 'done'
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly'
+export type Cadence = 'daily' | 'weekly' | 'monthly'
+
+interface Base {
+  id: string
+  updatedAt: string
+}
+
+export interface Project extends Base {
+  name: string
+  color: string
+  icon: string
+  goal: string
+  status: 'active' | 'paused' | 'done'
+  weeklyHours: number
+  keyInfo: string
+  /** Saved Gmail search that defines "this project's email". */
+  gmailQuery: string
+  sortOrder: number
+}
+
+export interface Workstream extends Base {
+  projectId: string
+  name: string
+  sortOrder: number
+}
+
+export interface Subtask {
+  id: string
+  title: string
+  done: boolean
+}
+
+export interface Task extends Base {
+  projectId: string
+  workstreamId: string
+  title: string
+  notes: string
+  estimateHours: number
+  priority: Priority
+  status: TaskStatus
+  /** YYYY-MM-DD */
+  dueDate: string | null
+  followUpDate: string | null
+  thisWeek: boolean
+  starred: boolean
+  recurrence: Recurrence
+  subtasks: Subtask[]
+  contactIds: string[]
+  sortOrder: number
+  createdAt: string
+  completedAt: string | null
+}
+
+export interface Contact extends Base {
+  name: string
+  emails: string[]
+  phone: string
+  company: string
+  role: string
+  notes: string
+}
+
+export type LinkKind = 'email' | 'file' | 'event' | 'url'
+export type LinkSource = 'gmail' | 'gdrive' | 'onedrive' | 'local' | 'calendar' | 'web'
+
+/** A reference to something outside the planner (never its contents). */
+export interface LinkedItem extends Base {
+  taskId: string | null
+  projectId: string | null
+  kind: LinkKind
+  source: LinkSource
+  externalId: string
+  title: string
+  url: string
+  /** Extra display info: snippet, date, mime type, size, folder id… */
+  meta: Record<string, unknown>
+  pinned: boolean
+}
+
+export type FileSourceKind = 'local' | 'onedrive' | 'gdrive'
+
+export interface FileSource extends Base {
+  projectId: string
+  kind: FileSourceKind
+  label: string
+  /** Folder path (desktop app), handle key (browser), or cloud folder id. */
+  ref: string
+}
+
+export interface RoutineSession extends Base {
+  /** null = a protected personal block (Family Time, Workout…). */
+  projectId: string | null
+  label: string
+  /** 0 = Sunday … 6 = Saturday */
+  weekdays: number[]
+  /** "HH:MM" */
+  startTime: string
+  minutes: number
+}
+
+export interface RoutineItem extends Base {
+  cadence: Cadence
+  section: 'planning' | 'core'
+  title: string
+  sortOrder: number
+}
+
+export interface RoutineCheck extends Base {
+  itemId: string
+  /** "2026-12-17" | "2026-W51" | "2026-12" */
+  period: string
+}
+
+export interface ScheduledBlock extends Base {
+  taskId: string
+  /** ISO datetimes */
+  start: string
+  end: string
+  pinned: boolean
+}
+
+export interface Activity extends Base {
+  projectId: string | null
+  taskId: string | null
+  text: string
+  at: string
+}
+
+export interface Collections {
+  projects: Project
+  workstreams: Workstream
+  tasks: Task
+  contacts: Contact
+  links: LinkedItem
+  fileSources: FileSource
+  routineSessions: RoutineSession
+  routineItems: RoutineItem
+  routineChecks: RoutineCheck
+  blocks: ScheduledBlock
+  activity: Activity
+}
+
+export type CollectionName = keyof Collections
+
+export const COLLECTIONS: CollectionName[] = [
+  'projects',
+  'workstreams',
+  'tasks',
+  'contacts',
+  'links',
+  'fileSources',
+  'routineSessions',
+  'routineItems',
+  'routineChecks',
+  'blocks',
+  'activity',
+]
+
+/** Supabase table for each collection. */
+export const TABLES: Record<CollectionName, string> = {
+  projects: 'projects',
+  workstreams: 'workstreams',
+  tasks: 'tasks',
+  contacts: 'contacts',
+  links: 'linked_items',
+  fileSources: 'project_file_sources',
+  routineSessions: 'routine_sessions',
+  routineItems: 'routine_items',
+  routineChecks: 'routine_checks',
+  blocks: 'scheduled_blocks',
+  activity: 'activity_log',
+}
+
+export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }
+
+export interface PlannerSettings {
+  /** Working hours used when a task has no project session left. */
+  workStart: string
+  workEnd: string
+  workDays: number[]
+  minChunkMinutes: number
+  /** Allow overflow into general working hours. */
+  useGeneralTime: boolean
+  theme: 'dark' | 'light'
+  onboardingDismissed: boolean
+}
+
+export const DEFAULT_SETTINGS: PlannerSettings = {
+  workStart: '09:00',
+  workEnd: '17:00',
+  workDays: [1, 2, 3, 4, 5],
+  minChunkMinutes: 30,
+  useGeneralTime: true,
+  theme: 'dark',
+  onboardingDismissed: false,
+}
+
+export const PROJECT_COLORS = [
+  '#6366f1',
+  '#22c55e',
+  '#f59e0b',
+  '#ef4444',
+  '#06b6d4',
+  '#a855f7',
+  '#ec4899',
+  '#84cc16',
+  '#f97316',
+  '#14b8a6',
+]

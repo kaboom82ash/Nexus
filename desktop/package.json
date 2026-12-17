@@ -15,7 +15,7 @@
   "build": {
     "appId": "com.nexus.dashboard",
     "productName": "Nexus",
-    "files": ["main.js", "tray.png", "icon.png", "package.json"],
+    "files": ["main.js", "preload.js", "tray.png", "icon.png", "package.json"],
     "mac": {
       "icon": "icon.png",
       "category": "public.app-category.productivity"
