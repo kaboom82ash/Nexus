@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { store, usePlanner } from './store'
 import type { Project } from './types'
 
@@ -135,15 +135,18 @@ export function Card({
   children,
   className = '',
   id,
+  sectionProps,
 }: {
   title?: ReactNode
   actions?: ReactNode
   children: ReactNode
   className?: string
   id?: string
+  /** Extra props for the card element, e.g. drop-target handlers. */
+  sectionProps?: HTMLAttributes<HTMLElement>
 }) {
   return (
-    <section className={`pl-card ${className}`} id={id}>
+    <section className={`pl-card ${className}`} id={id} {...sectionProps}>
       {(title || actions) && (
         <header className="pl-card__head">
           <h3 className="pl-card__title">{title}</h3>

@@ -11,6 +11,10 @@ import { TaskRow } from '../components/TaskRow'
 import { ProjectFiles } from '../components/ProjectFiles'
 import { Bookmarks } from '../components/Bookmarks'
 import { TileSummary } from '../components/TileSummary'
+import { ProjectMailSections, isTagged, projectMailCount, tagEmail } from '../components/ProjectEmails'
+import { useMailVersion } from '../components/WsMail'
+import { useTileDrag } from '../components/TileDrag'
+import { openRoutines } from '../components/OpenRoutines'
 import { linkThread } from '../components/TaskPanel'
 import { addFromLine } from '../components/QuickAdd'
 import { ProjectRoutines, RoutineHoursLine, SessionEditor } from './Routines'
@@ -24,6 +28,7 @@ import type { Project } from '../types'
 const TILES = ['routines', 'board', 'timeline', 'calendar', 'focus', 'subprojects', 'sessions', 'files', 'bookmarks', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
+  // emails: workstream mail plus mail tagged to the project
   board: 'Workstreams',
   timeline: 'Timeline',
   calendar: 'Calendar',
@@ -33,7 +38,7 @@ const TILE_NAMES: Record<TileKey, string> = {
   sessions: 'Work sessions & time slots',
   files: 'Files',
   bookmarks: 'Bookmarks & web',
-  emails: 'Recent emails',
+  emails: 'Emails',
   contacts: 'People',
   events: 'Upcoming events',
   keyinfo: 'Key info',
@@ -113,7 +118,7 @@ function useProjectEmailQuery(project: Project | undefined) {
   return people.length ? people.join(' OR ') : `"${project.name}"`
 }
 
-function EmailsTile({ project }: { project: Project }) {
+function EmailsTile({ project, projectIds }: { project: Project; projectIds: string[] }) {
   const nav = useNav()
   const q = useProjectEmailQuery(project)
   const [interactive, setInteractive] = useState(false)
@@ -130,6 +135,8 @@ function EmailsTile({ project }: { project: Project }) {
   }
   return (
     <>
+      <ProjectMailSections projectIds={projectIds} />
+      <div className="pmail__head">🔎 Search Gmail</div>
       <div className="small dim">
         Search:{' '}
         <InlineText
@@ -159,6 +166,14 @@ function EmailsTile({ project }: { project: Project }) {
           </a>
           <button className="btn btn--sm" onClick={() => makeTask(t)} title="Make a task from this email">
             + Task
+          </button>
+          <button
+            className="btn btn--sm"
+            disabled={isTagged(project.id, t.id)}
+            onClick={() => tagEmail(project.id, t)}
+            title={isTagged(project.id, t.id) ? 'Tagged to this project' : 'Tag to this project (keeps a link, not the email)'}
+          >
+            📌
           </button>
         </div>
       ))}
@@ -244,6 +259,12 @@ export function ProjectDashboard({ id }: { id: string }) {
   // On a phone the full header fills the screen, so it starts folded unless the user opened it.
   const headFolded = folds[id] ?? (storedFold === null ? window.matchMedia('(max-width: 760px)').matches : storedFold === '1')
   const emailQuery = useProjectEmailQuery(project)
+  useMailVersion()
+  const drag = useTileDrag(layout.order, (order) => {
+    const next = { ...layout, order }
+    setLayout(next)
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...next, v: 2 }))
+  })
   if (!project) return <Empty icon="🤷" title="Project not found" />
   const foldHead = (v: boolean) => {
     setFolds((f) => ({ ...f, [id]: v }))
@@ -291,6 +312,21 @@ export function ProjectDashboard({ id }: { id: string }) {
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 12)
 
+  // Badges on the quick buttons.
+  const mail = projectMailCount(fam)
+  const routinesDue = openRoutines().filter((r) => r.item.projectId && famSet.has(r.item.projectId)).length
+  const counts: Partial<Record<TileKey, { count: number; alert?: boolean; countLabel: string }>> = {
+    routines: { count: routinesDue, alert: true, countLabel: 'to do' },
+    board: { count: s.open, countLabel: 'open' },
+    focus: { count: focus.length, alert: s.overdue > 0, countLabel: 'this week or overdue' },
+    subprojects: { count: kids.length, countLabel: '' },
+    sessions: { count: upcomingSessions.length, countLabel: 'coming up' },
+    files: { count: p.list('links').filter((l) => l.kind === 'file' && l.projectId && famSet.has(l.projectId)).length + p.list('fileSources').filter((f) => famSet.has(f.projectId)).length, countLabel: 'linked' },
+    bookmarks: { count: p.list('bookmarks').filter((b) => famSet.has(b.projectId)).length, countLabel: 'saved' },
+    emails: mail.fresh ? { count: mail.fresh, alert: true, countLabel: 'new' } : { count: mail.tagged, countLabel: 'tagged' },
+    contacts: { count: new Set(p.list('tasks').filter((t) => famSet.has(t.projectId)).flatMap((t) => t.contactIds)).size, countLabel: 'on tasks' },
+    activity: { count: activity.length, countLabel: 'recent' },
+  }
   const widthOf = (k: TileKey): Width => layout.span[k] ?? DEFAULT_SPAN[k]
   /** Shared tile frame: width picker, collapse toggle and, when collapsed, a graphical summary. */
   const frame = (k: TileKey, body: ReactNode, extra?: ReactNode) => {
@@ -301,11 +337,17 @@ export function ProjectDashboard({ id }: { id: string }) {
       <Card
         key={k}
         id={`tile-${k}`}
-        className={`ptile ptile--w${w} ${closed ? 'is-collapsed' : ''} ${dim}`}
+        className={`ptile ptile--w${w} ${closed ? 'is-collapsed' : ''} ${dim} ${drag.cls(k)}`}
+        sectionProps={drag.target(k)}
         title={
+          <>
+          <span className="ptile__grip" title="Drag to move this tile" aria-label={`Move ${TILE_NAMES[k]}`} {...drag.grip(k)}>
+            ⠿
+          </span>
           <button className="ptile__toggle" onClick={() => collapse(k)} aria-expanded={!closed} title={closed ? 'Expand' : 'Collapse'}>
             <span className="ptile__chev">{closed ? '▸' : '▾'}</span> {TILE_ICONS[k]} {TILE_NAMES[k]}
           </button>
+          </>
         }
         actions={
           <>
@@ -501,7 +543,7 @@ export function ProjectDashboard({ id }: { id: string }) {
         return frame(
           k,
           <>
-            <EmailsTile project={project} />
+            <EmailsTile project={project} projectIds={fam} />
           </>,
         )
       case 'contacts':
@@ -662,7 +704,7 @@ export function ProjectDashboard({ id }: { id: string }) {
       <Quicklinks
         items={layout.order
           .filter((k) => !layout.hidden.includes(k) && (k !== 'subprojects' || kids.length > 0))
-          .map((k) => ({ key: k, icon: TILE_ICONS[k], label: TILE_NAMES[k] }))}
+          .map((k) => ({ key: k, icon: TILE_ICONS[k], label: TILE_NAMES[k], ...counts[k] }))}
         onGo={(k) => {
           if (layout.collapsed.includes(k as TileKey)) saveLayout({ ...layout, collapsed: layout.collapsed.filter((x) => x !== k) })
           requestAnimationFrame(() => document.getElementById(`tile-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))

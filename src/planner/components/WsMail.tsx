@@ -90,6 +90,29 @@ export function useWsMail(wsId: string) {
   return { query: q, threads, fresh, error: entry?.error ?? null }
 }
 
+/** Re-render when any workstream's mail arrives. */
+export function useMailVersion() {
+  const [v, bump] = useState(0)
+  useEffect(() => {
+    const l = () => bump((n) => n + 1)
+    listeners.add(l)
+    return () => {
+      listeners.delete(l)
+    }
+  }, [])
+  return v
+}
+
+/** New-mail count for a workstream from what's cached (starts a search when needed). Pair with useMailVersion. */
+export function wsFreshCount(wsId: string): number {
+  const q = wsMailQuery(wsId)
+  if (!q) return 0
+  fetchQuery(q)
+  const seen = seenMap()[wsId]
+  const since = seen ? Date.parse(seen) : Date.now() - DEFAULT_WINDOW
+  return (cache.get(q)?.data ?? []).filter((t) => Date.parse(t.date) > since).length
+}
+
 /** ✉ with a count when a workstream has new email; click to read the list. Renders nothing otherwise. */
 export function WsMailIcon({ wsId, always = false }: { wsId: string; /** Show a quiet icon even with nothing new. */ always?: boolean }) {
   const { fresh, threads, query } = useWsMail(wsId)
@@ -119,21 +142,7 @@ export function WsMailIcon({ wsId, always = false }: { wsId: string; /** Show a 
 }
 
 function WsMailDialog({ wsId, onClose }: { wsId: string; onClose: () => void }) {
-  const nav = useNav()
   const ws = store.get('workstreams', wsId)
-  const { threads, fresh } = useWsMail(wsId)
-  const freshIds = new Set(fresh.map((t) => t.id))
-  const makeTask = (t: ThreadSummary) => {
-    if (!ws) return
-    const id = store.transact(`Task from “${t.subject}”`, () => {
-      const contact = ensureContact(t.from || t.fromEmail, t.fromEmail)
-      const task = createTask({ title: t.subject, projectId: ws.projectId, workstreamId: ws.id, contactIds: [contact.id], notes: t.snippet })
-      linkThread(task, t)
-      return task.id
-    })
-    onClose()
-    nav.openTask(id)
-  }
   return (
     <Modal onClose={onClose}>
       <div className="wsmaild" onClick={(e) => e.stopPropagation()}>
@@ -143,42 +152,71 @@ function WsMailDialog({ wsId, onClose }: { wsId: string; onClose: () => void }) 
             ✕
           </button>
         </div>
-        <p className="small dim">From the people on this workstream’s tasks, last 14 days. Opens in Gmail; nothing is copied into the planner.</p>
-        {threads.length === 0 ? (
-          <div className="dim">No recent email.</div>
-        ) : (
-          <ul className="wsmaild__list">
-            {threads.map((t) => (
-              <li key={t.id} className={freshIds.has(t.id) ? 'is-new' : ''}>
-                <div className="grow">
-                  <a href={t.url} target="_blank" rel="noopener noreferrer" className="wsmaild__subj">
-                    {freshIds.has(t.id) && <span className="wsmaild__dot" />}
-                    {t.subject || '(no subject)'}
-                  </a>
-                  <div className="small dim">
-                    {t.from} · {agoText(t.date)}
-                  </div>
-                  <div className="small wsmaild__snip">{t.snippet}</div>
+        <WsMailList wsId={wsId} onDone={onClose} />
+      </div>
+    </Modal>
+  )
+}
+
+/** The workstream's recent email, with + Task and Mark as seen. */
+export function WsMailList({ wsId, onDone, compact = false }: { wsId: string; onDone?: () => void; compact?: boolean }) {
+  const nav = useNav()
+  const ws = store.get('workstreams', wsId)
+  const { threads, fresh, query, error } = useWsMail(wsId)
+  const freshIds = new Set(fresh.map((t) => t.id))
+  const makeTask = (t: ThreadSummary) => {
+    if (!ws) return
+    const id = store.transact(`Task from “${t.subject}”`, () => {
+      const contact = ensureContact(t.from || t.fromEmail, t.fromEmail)
+      const task = createTask({ title: t.subject, projectId: ws.projectId, workstreamId: ws.id, contactIds: [contact.id], notes: t.snippet })
+      linkThread(task, t)
+      return task.id
+    })
+    onDone?.()
+    nav.openTask(id)
+  }
+  if (!query) return <p className="small dim">Add people with email addresses to this workstream’s tasks, or link an email to one of its tasks, and their recent mail shows here.</p>
+  return (
+    <>
+      {!compact && <p className="small dim">From the people on this workstream’s tasks, last 14 days. Opens in Gmail; nothing is copied into the planner.</p>}
+      {error && !threads.length ? (
+        <div className="dim small">Gmail is not connected (Settings → Google).</div>
+      ) : threads.length === 0 ? (
+        <div className="dim">No recent email.</div>
+      ) : (
+        <ul className="wsmaild__list">
+          {threads.map((t) => (
+            <li key={t.id} className={freshIds.has(t.id) ? 'is-new' : ''}>
+              <div className="grow">
+                <a href={t.url} target="_blank" rel="noopener noreferrer" className="wsmaild__subj">
+                  {freshIds.has(t.id) && <span className="wsmaild__dot" />}
+                  {t.subject || '(no subject)'}
+                </a>
+                <div className="small dim">
+                  {t.from} · {agoText(t.date)}
                 </div>
-                <button className="btn btn--sm" onClick={() => makeTask(t)} title="Make a task in this workstream, linked to the email">
-                  + Task
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+                {!compact && <div className="small wsmaild__snip">{t.snippet}</div>}
+              </div>
+              <button className="btn btn--sm" onClick={() => makeTask(t)} title="Make a task in this workstream, linked to the email">
+                + Task
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {fresh.length > 0 && (
         <div className="row wsmaild__foot">
           <button
             className="btn btn--primary btn--sm"
             onClick={() => {
               markSeen(wsId)
-              onClose()
+              onDone?.()
             }}
           >
-            ✓ Mark as seen
+            ✓ Mark {fresh.length} as seen
           </button>
         </div>
-      </div>
-    </Modal>
+      )}
+    </>
   )
 }

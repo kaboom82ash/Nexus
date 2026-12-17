@@ -271,15 +271,31 @@ export function HeaderSummary({ ids, emailQuery }: { ids: string[]; emailQuery: 
 
 /* ---------- Quicklinks ---------- */
 
-export function Quicklinks({ items, onGo }: { items: { key: string; icon: string; label: string }[]; onGo: (key: string) => void }) {
+export interface QuickItem {
+  key: string
+  icon: string
+  label: string
+  /** A count shown as a badge; hidden when 0 or missing. */
+  count?: number
+  /** Count in the warning colour (things to do, new mail). */
+  alert?: boolean
+  /** What the count means, for the tooltip. */
+  countLabel?: string
+}
+
+export function Quicklinks({ items, onGo }: { items: QuickItem[]; onGo: (key: string) => void }) {
   return (
     <nav className="qlinks" aria-label="Jump to a section">
-      {items.map((it) => (
-        <button key={it.key} className="qlinks__btn" onClick={() => onGo(it.key)} title={it.label} aria-label={it.label}>
-          <span className="qlinks__icon">{it.icon}</span>
-          <span className="qlinks__txt">{it.label}</span>
-        </button>
-      ))}
+      {items.map((it) => {
+        const tip = it.count ? `${it.label}: ${it.count} ${it.countLabel ?? ''}`.trim() : it.label
+        return (
+          <button key={it.key} className="qlinks__btn" onClick={() => onGo(it.key)} title={tip} aria-label={tip}>
+            <span className="qlinks__icon">{it.icon}</span>
+            <span className="qlinks__txt">{it.label}</span>
+            {!!it.count && <span className={`qlinks__count ${it.alert ? 'is-alert' : ''}`}>{it.count > 99 ? '99+' : it.count}</span>}
+          </button>
+        )
+      })}
     </nav>
   )
 }

@@ -218,6 +218,12 @@ export interface Activity extends Base {
   taskId: string | null
   text: string
   at: string
+  /** Set on work logged against a workstream. */
+  workstreamId?: string | null
+  /** Hours spent, for logged work. */
+  hours?: number | null
+  /** 'work' = a work effort logged by hand; empty = an automatic note. */
+  kind?: 'work' | null
 }
 
 /** A saved web page for a project or one of its workstreams, with an optional Claude prompt to run over it. */

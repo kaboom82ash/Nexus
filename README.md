@@ -387,6 +387,25 @@ this device straight away; the setup steps below are optional.
   people on its tasks have emailed in the last 14 days since you last looked.
   Click it to read the list, open a thread in Gmail, make a task from it, or
   mark it as seen. Nothing from the email is stored.
+- **Workstream pages.** A workstream shows three tiles: its **Tasks**
+  (checklist or timeline), a **Work log** and its **Email**. Click **⚙ Tiles**
+  to bring back time slots, linked workstreams or bookmarks; the choice applies
+  to every workstream page. In the **Work log**, type what you did, the hours
+  and the day (and the task, if any) and click **+ Log work**. The tile totals
+  this week, the last 30 days and all time, and lists entries by day; tick
+  *Also show task changes and past planned blocks* to mix in the automatic
+  history. Logged work is saved in the activity log (and Supabase).
+- **Project emails.** The project dashboard's **Emails** tile shows mail
+  tagged to the project (📌 on a Gmail search result tags it), then a section
+  per workstream with the recent mail from the people on its tasks. Make a
+  task from any thread with **+ Task**, or ✕ to untag. A tag stores only a link
+  to the thread, never the email itself. On a parent project this covers the
+  whole family.
+- **Move tiles.** Drag a tile by its ⠿ grip to put it somewhere else on the
+  project dashboard or a workstream page. The order is remembered.
+- **Counts on the quick buttons.** The icon bar under the header shows how
+  many items each section holds (open tasks, routines to do, new emails and so
+  on). Orange counts need attention. The counts stay when the header is folded.
 - **Parent projects.** In a project's *Style & setup* panel, tick *Parent
   project* to roll its sub-projects into its dashboard: routines, board,
   timeline, calendar, bookmarks, focus list, activity and the header totals
@@ -443,7 +462,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0011) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0012) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

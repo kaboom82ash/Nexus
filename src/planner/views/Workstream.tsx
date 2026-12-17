@@ -9,7 +9,45 @@ import { Gantt } from './Timeline'
 import { Card, Empty, InlineText, ProgressBar, ProjectDot, Segmented, useNav } from '../ui'
 import { Bookmarks } from '../components/Bookmarks'
 import { BlockedBadge, WsLinks } from '../components/WsLinks'
-import { WsMailIcon } from '../components/WsMail'
+import { WsMailIcon, WsMailList, useMailVersion, wsFreshCount } from '../components/WsMail'
+import { WorkLog, workLogEntries } from '../components/WorkLog'
+import { useTileDrag } from '../components/TileDrag'
+import { Quicklinks } from '../components/ProjectHeader'
+import { blockingPrereqs, wsRelations } from '../actions'
+
+const WS_TILES = ['tasks', 'worklog', 'emails', 'slots', 'links', 'bookmarks'] as const
+type WsTile = (typeof WS_TILES)[number]
+const WS_NAMES: Record<WsTile, string> = {
+  tasks: 'Tasks',
+  worklog: 'Work log',
+  emails: 'Email',
+  slots: 'Time slots',
+  links: 'Linked workstreams',
+  bookmarks: 'Bookmarks & web',
+}
+const WS_ICONS: Record<WsTile, string> = { tasks: '☑', worklog: '✎', emails: '✉️', slots: '⏱', links: '⛓', bookmarks: '🔗' }
+const WS_SPAN: Record<WsTile, 2 | 4> = { tasks: 2, worklog: 2, emails: 4, slots: 2, links: 2, bookmarks: 2 }
+const WS_LAYOUT_KEY = 'nexus.planner.wsLayout.v1'
+interface WsLayout {
+  order: WsTile[]
+  hidden: WsTile[]
+  collapsed: WsTile[]
+  span: Partial<Record<WsTile, 2 | 4>>
+}
+/** Same layout on every workstream page. By default only tasks, work log and email show. */
+function loadWsLayout(): WsLayout {
+  try {
+    const raw = JSON.parse(localStorage.getItem(WS_LAYOUT_KEY) ?? 'null')
+    if (raw) {
+      const order = (raw.order as WsTile[]).filter((k) => WS_TILES.includes(k))
+      for (const k of WS_TILES) if (!order.includes(k)) order.push(k)
+      return { order, hidden: raw.hidden ?? [], collapsed: raw.collapsed ?? [], span: raw.span ?? {} }
+    }
+  } catch {
+    /* fall through */
+  }
+  return { order: [...WS_TILES], hidden: ['slots', 'links', 'bookmarks'], collapsed: [], span: {} }
+}
 
 /**
  * One workstream: its tasks as a checklist, its recurring time slots, and a
@@ -22,6 +60,14 @@ export function WorkstreamView({ id }: { id: string }) {
     () => (localStorage.getItem('nexus.planner.wsTab') as 'checklist' | 'timeline') || 'checklist',
   )
   const [showDone, setShowDone] = useState(false)
+  const [layout, setLayout] = useState(loadWsLayout)
+  const [pickTiles, setPickTiles] = useState(false)
+  useMailVersion()
+  const drag = useTileDrag(layout.order, (order) => {
+    const next = { ...layout, order }
+    setLayout(next)
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify(next))
+  })
   const ws = p.get('workstreams', id)
   const pr = ws && p.get('projects', ws.projectId)
   if (!ws || !pr) return <Empty title="This workstream no longer exists" />
@@ -43,6 +89,101 @@ export function WorkstreamView({ id }: { id: string }) {
     .list('blocks')
     .filter((b) => taskIds.has(b.taskId) && new Date(b.start) >= weekStart && new Date(b.start) < weekEnd)
     .reduce((s, b) => s + (+new Date(b.end) - +new Date(b.start)) / 3_600_000, 0)
+
+  const saveLayout = (l: WsLayout) => {
+    setLayout(l)
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify(l))
+  }
+  const linkedMail = p.list('links').filter((l) => l.kind === 'email' && l.taskId && taskIds.has(l.taskId))
+  const fresh = wsFreshCount(id)
+  const rel = wsRelations(id)
+  const counts: Partial<Record<WsTile, { count: number; alert?: boolean; countLabel: string }>> = {
+    tasks: { count: open.length, countLabel: 'open' },
+    worklog: { count: workLogEntries(id).filter((e) => e.logged).length, countLabel: 'logged' },
+    emails: fresh ? { count: fresh, alert: true, countLabel: 'new' } : { count: linkedMail.length, countLabel: 'linked' },
+    slots: { count: p.list('routineSessions').filter((x) => x.workstreamId === id).length, countLabel: 'set' },
+    links: { count: rel.prereqs.length + rel.posts.length + rel.related.length, alert: blockingPrereqs(id).length > 0, countLabel: 'linked' },
+    bookmarks: { count: p.list('bookmarks').filter((b) => b.workstreamId === id).length, countLabel: 'saved' },
+  }
+  const extras = (k: WsTile) =>
+    k === 'tasks' ? (
+      <>
+        <Segmented
+          value={tab}
+          onChange={setTabKeep}
+          options={[
+            { value: 'checklist', label: '☑ List' },
+            { value: 'timeline', label: '▤ Timeline' },
+          ]}
+        />
+        {tab === 'checklist' && (
+          <label className="small row">
+            <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> {done.length} done
+          </label>
+        )}
+      </>
+    ) : null
+  const body = (k: WsTile) => {
+    switch (k) {
+      case 'tasks':
+        return tab === 'checklist' ? (
+          <div className="checklist">
+            {open.map((t) => (
+              <TaskRow key={t.id} task={t} onDropBefore={(dragged) => moveTask(dragged, id, t.id)} />
+            ))}
+            <AddTaskRow workstream={ws} />
+            {showDone && done.map((t) => <TaskRow key={t.id} task={t} />)}
+          </div>
+        ) : (
+          <Gantt workstreamId={id} weeks={4} />
+        )
+      case 'worklog':
+        return <WorkLog wsId={id} />
+      case 'emails':
+        return (
+          <>
+            {linkedMail.length > 0 && (
+              <div className="pmail__sec">
+                <div className="pmail__head">🔗 Linked to tasks</div>
+                {linkedMail.map((l) => {
+                  const t = p.get('tasks', l.taskId)
+                  const meta = (l.meta ?? {}) as { from?: string; date?: string }
+                  return (
+                    <div key={l.id} className="mailrow mailrow--compact">
+                      <a className="mailrow__main" href={l.url} target="_blank" rel="noreferrer">
+                        <div className="mailrow__subject">{l.title || '(no subject)'}</div>
+                        <div className="mailrow__meta">
+                          {meta.from ?? ''}
+                          {meta.date ? ` · ${new Date(meta.date).toLocaleDateString()}` : ''}
+                        </div>
+                      </a>
+                      {t && (
+                        <button className="linkbtn small" onClick={() => nav.openTask(t.id)} title="Open the task">
+                          {t.title}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            <div className="pmail__head">✉ Recent</div>
+            <WsMailList wsId={id} compact />
+          </>
+        )
+      case 'slots':
+        return (
+          <>
+            <p className="settings__hint">Recurring time for this workstream. “Plan my week” fills it with these tasks, most urgent first.</p>
+            <SessionEditor projectId={pr.id} workstreamId={id} compact />
+          </>
+        )
+      case 'links':
+        return <WsLinks wsId={id} />
+      case 'bookmarks':
+        return <Bookmarks projectId={pr.id} workstreamId={id} />
+    }
+  }
 
   const setTabKeep = (t: 'checklist' | 'timeline') => {
     setTab(t)
@@ -76,14 +217,6 @@ export function WorkstreamView({ id }: { id: string }) {
         </div>
         <ProgressBar value={tasks.length ? done.length / tasks.length : 0} color={pr.color} />
         <div className="row wshead__actions">
-          <Segmented
-            value={tab}
-            onChange={setTabKeep}
-            options={[
-              { value: 'checklist', label: '☑ Checklist' },
-              { value: 'timeline', label: '▤ Timeline' },
-            ]}
-          />
           <button
             className="btn btn--sm"
             onClick={() => {
@@ -96,6 +229,9 @@ export function WorkstreamView({ id }: { id: string }) {
           </button>
           <button className="btn btn--sm" onClick={() => nav.quickAdd({ projectId: pr.id, workstreamId: id })}>
             + Quick add
+          </button>
+          <button className={`btn btn--sm ${pickTiles ? 'btn--primary' : ''}`} onClick={() => setPickTiles(!pickTiles)} title="Choose which tiles show; drag a tile by ⠿ to move it">
+            ⚙ Tiles
           </button>
           <span className="grow" />
           <button
@@ -111,46 +247,80 @@ export function WorkstreamView({ id }: { id: string }) {
         </div>
       </div>
 
-      <div className="wsgrid">
-        <div>
-          {tab === 'checklist' ? (
-            <Card
-              title={`Checklist · ${open.length} open`}
-              actions={
-                <label className="small row">
-                  <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show {done.length} done
-                </label>
-              }
-            >
-              <div className="checklist">
-                {open.map((t) => (
-                  <TaskRow key={t.id} task={t} onDropBefore={(dragged) => moveTask(dragged, id, t.id)} />
-                ))}
-                <AddTaskRow workstream={ws} />
-                {showDone && done.map((t) => <TaskRow key={t.id} task={t} />)}
-              </div>
-            </Card>
-          ) : (
-            <Card title="Timeline">
-              <Gantt workstreamId={id} weeks={4} />
-            </Card>
-          )}
+      <Quicklinks
+        items={layout.order
+          .filter((k) => !layout.hidden.includes(k))
+          .map((k) => ({ key: k, icon: WS_ICONS[k], label: WS_NAMES[k], ...counts[k] }))}
+        onGo={(k) => {
+          if (layout.collapsed.includes(k as WsTile)) saveLayout({ ...layout, collapsed: layout.collapsed.filter((x) => x !== k) })
+          requestAnimationFrame(() => document.getElementById(`wstile-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+        }}
+      />
+      {pickTiles && (
+        <div className="wstiles__pick">
+          <span className="small dim">Tiles on workstream pages:</span>
+          {WS_TILES.map((k) => (
+            <label key={k} className={`chip ${layout.hidden.includes(k) ? '' : 'chip--accent'}`}>
+              <input
+                type="checkbox"
+                checked={!layout.hidden.includes(k)}
+                onChange={() => saveLayout({ ...layout, hidden: layout.hidden.includes(k) ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k] })}
+              />{' '}
+              {WS_ICONS[k]} {WS_NAMES[k]}
+            </label>
+          ))}
         </div>
-        <div>
-          <Card title="Time slots">
-            <p className="settings__hint">
-              Recurring time for this workstream. “Plan my week” fills it with these tasks, most urgent first. You can also drag on
-              the calendar to add one.
-            </p>
-            <SessionEditor projectId={pr.id} workstreamId={id} compact />
-          </Card>
-          <Card title="⛓ Linked workstreams">
-            <WsLinks wsId={id} />
-          </Card>
-          <Card title="🔗 Bookmarks & web">
-            <Bookmarks projectId={pr.id} workstreamId={id} />
-          </Card>
-        </div>
+      )}
+      <div className="tiles tiles--4">
+        {layout.order
+          .filter((k) => !layout.hidden.includes(k))
+          .map((k) => {
+            const closed = layout.collapsed.includes(k)
+            const w = layout.span[k] ?? WS_SPAN[k]
+            return (
+              <Card
+                key={k}
+                id={`wstile-${k}`}
+                className={`ptile ptile--w${w} ${closed ? 'is-collapsed' : ''} ${drag.cls(k)}`}
+                sectionProps={drag.target(k)}
+                title={
+                  <>
+                    <span className="ptile__grip" title="Drag to move this tile" aria-label={`Move ${WS_NAMES[k]}`} {...drag.grip(k)}>
+                      ⠿
+                    </span>
+                    <button
+                      className="ptile__toggle"
+                      onClick={() => saveLayout({ ...layout, collapsed: closed ? layout.collapsed.filter((x) => x !== k) : [...layout.collapsed, k] })}
+                      aria-expanded={!closed}
+                    >
+                      <span className="ptile__chev">{closed ? '▸' : '▾'}</span> {WS_ICONS[k]} {WS_NAMES[k]}
+                      {counts[k]?.count ? <span className="dim small"> · {counts[k]!.count}</span> : null}
+                    </button>
+                  </>
+                }
+                actions={
+                  <>
+                    {!closed && extras(k)}
+                    <span className="ptile__width" role="group" aria-label="Tile width">
+                      {([2, 4] as const).map((n) => (
+                        <button
+                          key={n}
+                          className={n === w ? 'is-on' : ''}
+                          onClick={() => saveLayout({ ...layout, span: { ...layout.span, [k]: n } })}
+                          title={n === 2 ? 'Half width' : 'Full width'}
+                          aria-label={n === 2 ? 'Half width' : 'Full width'}
+                        >
+                          <i style={{ width: `${n * 25}%` }} />
+                        </button>
+                      ))}
+                    </span>
+                  </>
+                }
+              >
+                {closed ? null : body(k)}
+              </Card>
+            )
+          })}
       </div>
     </div>
   )
