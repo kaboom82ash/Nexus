@@ -11,7 +11,7 @@ import type { Cadence } from './types'
  *      header row        → MONTHLY / WEEKLY / DAILY / … column names
  *      the PLANNING row  → routine items (Monthly / Weekly / Daily, with a
  *                          "CORE" label switching to the Core section)
- *      a row whose first cell has a heading (MAGNUM, Family, Health…) starts
+ *      a row whose first cell has a heading (e.g. "Work", "Home"…) starts
  *      a project; following rows with an empty heading belong to it.
  *      Inside a cell, a short line followed by checklist items is a
  *      workstream name; checklist lines are tasks.
