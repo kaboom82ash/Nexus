@@ -17,7 +17,7 @@ Write an importer that reads the Evernote HTML export (en-todolist, en-todo chec
 
 2. DATA MODEL
 
-Project: name, colour, icon, goal, status (active / paused / done), weekly hour budget, routine sessions (see section 5).
+Project: name, colour, icon, goal, status (active / paused / done), weekly hour budget, routine sessions (see section 5), key info (free-form notes, links, account numbers I choose to keep, key dates), and file sources: a local desktop folder, a OneDrive folder and/or a Google Drive folder (see section 4b).
 Workstream: belongs to one project; name, order, optional default contacts.
 Task: title, project, workstream, estimated hours (default 0.5), priority (high / med / low), status (todo / in progress / waiting / done), due date, follow-up date, "this week" flag, starred flag, notes, subtasks (checklist), recurrence (none / daily / weekly / monthly / custom), and linked items (contacts, email threads, files, calendar events, URLs).
 Contact: name, emails, phone, company, role, notes, linked projects and tasks, last-contacted date (from Gmail).
@@ -53,6 +53,19 @@ A project page rolls all of this up: every contact, file, thread and event acros
 Google integration: use OAuth in the browser. Start with read-only scopes (gmail.readonly, calendar.readonly, drive.readonly, contacts.readonly). Ask for write scopes (calendar.events to create work blocks, gmail.compose for drafts) only when I first use a feature that needs them, and confirm before writing anything to my calendar or mailbox. Cache what was fetched so the app is usable offline, and work in sample-data mode when no Google client ID is set.
 
 
+4b. PROJECT FILES (desktop folder, OneDrive, Google Drive)
+
+Every project already has its own files folder on my desktop with the information I need. The planner must give me one-click access to it.
+- Project settings has a "Files" section where I connect up to three sources: a local folder, a OneDrive folder and a Google Drive folder.
+- Local folder: in the browser, use the File System Access API (Chrome / Edge "choose folder") and remember the folder handle in IndexedDB so I only grant it once per folder. In the desktop (Electron) version, store the folder path, list it with Node, and add "Open folder" (opens it in Explorer / Finder) and "Open file" (opens in its default app).
+- OneDrive: sign in with Microsoft (MSAL, Microsoft Graph, Files.Read scope, read-only), pick a folder, list its contents and open files in OneDrive on the web.
+- Google Drive: reuse the Google sign-in (drive.readonly), pick a folder, list and open files.
+- The project dashboard shows one merged file list from all connected sources with a source badge, name, type icon, size and last modified, plus search, sort by recent, and a "Pinned" row for the files I use most.
+- Any file can be linked to a task with one click (drag a file onto a task, or "link to task").
+- Show a small preview where possible (images, PDFs, text) and open everything else in its normal app.
+- File contents are never copied into the database. Only the file reference is saved (source, path or id, name, last modified).
+
+
 5. ROUTINE PLANNER
 
 - Rebuild the template's grid: columns Daily / Weekly / Monthly, rows Planning / Core, each cell a list of routine items I can tick off for the current period. Ticks reset each day / week / month and keep a streak count.
@@ -81,7 +94,7 @@ Google integration: use OAuth in the browser. Start with read-only scopes (gmail
 7. VIEWS
 
 - Master List: the template-style page with all projects, workstream columns and checklists, and a collapsible sidebar of projects. Filters: this week, overdue, waiting, by contact, by priority.
-- Project page: workstreams as columns (board), project goal, hour budget, routine sessions, and rolled-up contacts / files / emails.
+- Project Dashboard (one per project, the main working screen): see section 7b.
 - Today: today's calendar blocks, due and overdue tasks, today's routine checklist and Call Back list.
 - This Week: everything flagged for the week grouped by project, with total estimated hours against available session hours.
 - Calendar: section 6.
@@ -89,13 +102,49 @@ Google integration: use OAuth in the browser. Start with read-only scopes (gmail
 - Contacts: everyone linked to any task, with open tasks per person and the last time we emailed.
 
 
+7b. PROJECT DASHBOARD
+
+Opening a project shows a single dashboard page with tiles I can rearrange and hide:
+- Header: project name, colour, status, goal, and a progress bar (tasks done / total, hours done / estimated).
+- Quick add box already scoped to this project.
+- Workstreams board: one column per workstream with its tasks; drag to reorder or move.
+- This Week and Overdue for this project.
+- Next work sessions: the upcoming routine sessions and the tasks scheduled into them, with hours booked against hours available.
+- Files: the merged desktop / OneDrive / Google Drive list from section 4b, with pinned files on top and an "Open folder" button.
+- Recent emails: latest Gmail threads matching the project's contacts, labels or keywords (a saved Gmail search per project), with one-click "make task".
+- Contacts: people linked to the project, with last contact date and open tasks each.
+- Upcoming events from Google Calendar that relate to the project.
+- Key info: a notes panel for reference details (account numbers I choose to keep, addresses, links, decisions).
+- Activity: recent changes across the project.
+A Home dashboard lists all projects as cards (progress, hours this week, next session, overdue count) so I can jump into any project in one click.
+
+
+7c. EASE OF USE (top priority)
+
+- Everything important is reachable in one or two clicks; no setup is required before I can start adding tasks.
+- Big, clear buttons and plain labels; no jargon. Empty states tell me what to do next ("Add your first workstream").
+- Inline editing everywhere: click a title, estimate or date to change it in place. No separate edit forms unless needed.
+- Drag and drop for tasks, workstreams, files and calendar blocks.
+- Undo for every change (toast with "Undo" for 10 seconds).
+- A first-run wizard: import my Evernote list, connect Google, pick each project's desktop folder, set routine sessions. Every step can be skipped.
+- Works well on desktop and phone; on the phone it shows Today, quick add and checklists first.
+
+
 8. TECHNICAL REQUIREMENTS
 
-- Front end only, works as a single page in the browser; store data in localStorage (or IndexedDB if it grows), with export and import of the whole planner as JSON and export of a week to .ics.
+- Persist everything in Supabase (Postgres):
+  - Tables: projects, workstreams, tasks, subtasks, contacts, task_contacts, linked_items (email / file / event / URL references), project_file_sources, routine_sessions, routine_items, routine_checks, scheduled_blocks, activity_log. Every row has id (uuid), user_id, created_at, updated_at.
+  - Supabase Auth with Google sign-in; Row Level Security on every table so each user only sees rows where user_id = auth.uid().
+  - Supply the SQL migration file (tables, indexes, foreign keys, RLS policies) and a seed from the Evernote import.
+  - The front end uses only the Supabase URL and anon (publishable) key from settings or environment variables. Never put the service-role key in the app.
+  - Realtime subscriptions so changes on my phone show on my desktop without refresh.
+  - Offline first: keep a local cache in IndexedDB, queue changes while offline, and sync when back online (last write wins per field, with updated_at).
+  - Google, Microsoft and local folder access tokens stay in the browser and are never stored in Supabase.
+- Export and import of the whole planner as JSON, and export of a week to .ics.
 - If built inside my Nexus dashboard repo: React plus TypeScript plus Vite, reuse the existing Gmail OAuth client and global settings, add the planner as its own tab, and add small widgets for the dashboard grid (Today's Tasks, This Week hours, Next Work Session, Call Back list) registered in src/widgets/registry.ts.
 - Fast with 1,000+ tasks; keyboard-first (j/k to move, x to complete, e to edit, s to schedule, / to search).
 - Light and dark mode; readable on a phone for checking off tasks.
-- No data leaves the browser except calls to Google's APIs that I authorised.
+- No data leaves the browser except to my own Supabase project and to the Google and Microsoft APIs I authorised.
 
 
 9. DONE MEANS
@@ -105,6 +154,7 @@ Google integration: use OAuth in the browser. Start with read-only scopes (gmail
 - A task shows its linked emails, contacts, files and events, and suggests related ones from Gmail, Drive and Calendar.
 - "Plan my week" fills each project's routine sessions with tasks by estimated hours, avoids my real meetings, and lists what doesn't fit.
 - The Daily / Weekly / Monthly routine grid works and resets each period.
-- Everything persists across reloads and can be exported and imported.
+- Everything is saved in Supabase, syncs between devices, survives going offline, and can be exported and imported.
+- Each project has a dashboard showing its tasks, sessions, emails, contacts, events and a merged file list from its desktop folder, OneDrive and Google Drive, with one-click open.
 
-Start by showing me the data model and the quick-add syntax, then build the Master List and importer, then quick add, then the calendar and scheduler, then the Google links.
+Start by showing me the Supabase schema and the quick-add syntax, then build the Master List and importer, then quick add, then the project dashboards and file sources, then the calendar and scheduler, then the Gmail / Calendar / Drive / OneDrive links.
