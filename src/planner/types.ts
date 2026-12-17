@@ -142,13 +142,42 @@ export interface RoutineItem extends Base {
   outputKind?: RoutineOutputKind | null
   /** Describes the expected output, e.g. "Status report for the client". */
   outputNote?: string | null
+  /** The form filled in each period, when outputKind is 'worksheet'. */
+  worksheet?: Worksheet | null
   /** YYYY-MM-DD the routine started; missed periods before it are not counted. */
   startDate?: string | null
   title: string
   sortOrder: number
 }
 
-export type RoutineOutputKind = 'none' | 'document' | 'task'
+export type RoutineOutputKind = 'none' | 'document' | 'task' | 'worksheet'
+
+/** text, number and money columns hold values; check is a tick box. */
+export type WorksheetColType = 'text' | 'number' | 'money' | 'check' | 'date'
+export interface WorksheetColumn {
+  id: string
+  name: string
+  type: WorksheetColType
+  /** template: the same every period (budget, provider). entry: filled in each time (actual, paid). */
+  role: 'template' | 'entry'
+}
+export type WorksheetValue = string | number | boolean | null
+export interface WorksheetRow {
+  id: string
+  kind: 'section' | 'item'
+  label: string
+  /** Template column values, by column id. */
+  values: Record<string, WorksheetValue>
+}
+/** A form a routine fills in each period: rows in sections, some columns fixed, some filled in. */
+export interface Worksheet {
+  columns: WorksheetColumn[]
+  rows: WorksheetRow[]
+  /** File it was imported from (name only). */
+  source?: string | null
+}
+/** One period's entries: row id → column id → value. */
+export type WorksheetEntries = Record<string, Record<string, WorksheetValue>>
 export type RoutineStatus = 'doing' | 'done' | 'skipped'
 
 export interface RoutineCheck extends Base {
@@ -166,6 +195,8 @@ export interface RoutineCheck extends Base {
   outputName?: string | null
   /** A follow-up task created from this occurrence. */
   outputTaskId?: string | null
+  /** This period's worksheet entries. */
+  entries?: WorksheetEntries | null
 }
 
 export interface ScheduledBlock extends Base {

@@ -85,6 +85,7 @@ function RoutineCell({
             {i.estimateHours ? <span className="ritem__hrs">{formatHours(i.estimateHours)}</span> : null}
             {i.outputKind === 'document' && <span title="Produces a document">📄</span>}
             {i.outputKind === 'task' && <span title="Produces a task">☑</span>}
+            {i.outputKind === 'worksheet' && <span title="Has a worksheet to fill in">🧾</span>}
             {st > 1 && <span className="streak" title={`${st} in a row`}>🔥{st}</span>}
             <button
               className={`ritem__ai ${i.prompt ? 'has-prompt' : ''}`}

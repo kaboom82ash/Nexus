@@ -5474,3 +5474,225 @@ a.hsum__line:hover {
 .wsmaild__foot {
   justify-content: flex-end;
 }
+
+/* ---------- worksheet routines ---------- */
+.modal__panel:has(.wsheet) {
+  width: min(1100px, 100%);
+  border-radius: 18px;
+}
+.wsheet {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.wsheet__lines {
+  width: 100%;
+  font: inherit;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+}
+.wsheet__file {
+  justify-self: start;
+  cursor: pointer;
+}
+.wsheet__opts {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.wsheet__scroll {
+  overflow: auto;
+  max-height: 60vh;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.wsheet__table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+}
+.wsheet__table th,
+.wsheet__table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.wsheet__table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-elev-2);
+  font-size: 12px;
+  vertical-align: top;
+}
+.wsheet__table tbody th {
+  font-weight: 500;
+  position: sticky;
+  left: 0;
+  background: var(--bg-elev);
+  z-index: 1;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wsheet__table tr.in-section th {
+  padding-left: 18px;
+}
+.wsheet__table tr.is-section th,
+.wsheet__table tr.is-section td {
+  background: var(--bg-elev-2);
+  font-weight: 750;
+  text-transform: none;
+  border-top: 2px solid var(--border-strong);
+}
+.wsheet__table tr.is-full th::before {
+  content: '✓ ';
+  color: var(--ok);
+}
+.wsheet__table td.is-money,
+.wsheet__table td.is-number,
+.wsheet__table th.is-money,
+.wsheet__table th.is-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.wsheet__table td.is-entry {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.wsheet__table tfoot th,
+.wsheet__table tfoot td {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-elev-2);
+  font-weight: 800;
+  border-top: 2px solid var(--border-strong);
+}
+.wsheet__pen {
+  color: var(--accent);
+}
+.wsheet__in {
+  width: 100%;
+  min-width: 90px;
+  font: inherit;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+}
+.wsheet__in--money,
+.wsheet__in--number {
+  text-align: right;
+  width: 110px;
+}
+.wsheet__in--label {
+  min-width: 180px;
+}
+.wsheet__check {
+  width: 18px;
+  height: 18px;
+}
+.wsheet__tools {
+  white-space: nowrap;
+}
+.wsheet__progress,
+.wsheet__bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-elev-2);
+  overflow: hidden;
+}
+.wsheet__progress > span,
+.wsheet__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+.wsheet__bar {
+  width: 120px;
+}
+.wsheet__sum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.wsheet__foot {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.wsheet__table--preview th select,
+.wsheet__colname {
+  display: block;
+  width: 100%;
+  min-width: 120px;
+  margin-top: 3px;
+  font: inherit;
+  font-size: 12px;
+}
+.wsheet__colname {
+  font-weight: 700;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.wsheet__colname:hover,
+.wsheet__colname:focus {
+  border-color: var(--border-strong);
+}
+.wsheet__table--preview th.is-skip,
+.wsheet__table--preview td.is-skip {
+  opacity: 0.4;
+}
+.wsheet__table--preview th.is-label {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.wsheet__table--preview tr.is-skip td {
+  opacity: 0.4;
+}
+.wsheet__table--preview tr.is-section td {
+  font-weight: 750;
+  background: var(--bg-elev-2);
+}
+.wsheet__blank {
+  color: var(--accent);
+  font-style: italic;
+  font-size: 11.5px;
+}
+.wsheet__tag {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  color: var(--text-dim);
+  border-radius: 999px;
+  font-size: 11px;
+  padding: 1px 8px;
+  cursor: pointer;
+  min-width: 62px;
+}
+.wsheet__tag--section {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.wsheet__tag--skip {
+  text-decoration: line-through;
+}
+@media (max-width: 760px) {
+  .modal__panel:has(.wsheet) {
+    border-radius: 0;
+  }
+  .wsheet__scroll {
+    max-height: 65vh;
+  }
+  .wsheet__table tbody th {
+    max-width: 150px;
+  }
+}

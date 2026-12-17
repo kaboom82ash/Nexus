@@ -136,6 +136,8 @@ export interface ReadSheet {
   name: string
   /** rows[r][c]; empty cells are null. Row 0 is the first row of the sheet. */
   rows: (string | number | boolean | null)[][]
+  /** bold[r][c] is true where the cell's font is bold (headings, section rows). */
+  bold?: boolean[][]
 }
 
 const MAX_UNZIPPED = 40 * 1024 * 1024
@@ -155,7 +157,7 @@ export function readXlsx(data: Uint8Array): ReadSheet[] {
     files = unzipSync(data, {
       // Only the parts we read, and refuse zip bombs.
       filter: (f) => {
-        const want = /^(xl\/workbook\.xml|xl\/_rels\/workbook\.xml\.rels|xl\/sharedStrings\.xml|xl\/worksheets\/[^/]+\.xml)$/.test(f.name)
+        const want = /^(xl\/workbook\.xml|xl\/_rels\/workbook\.xml\.rels|xl\/sharedStrings\.xml|xl\/styles\.xml|xl\/worksheets\/[^/]+\.xml)$/.test(f.name)
         if (want) {
           total += f.originalSize
           if (total > MAX_UNZIPPED) throw new Error('This workbook is too large to import.')
@@ -170,6 +172,15 @@ export function readXlsx(data: Uint8Array): ReadSheet[] {
   const wb = files['xl/workbook.xml']
   if (!wb) throw new Error('This file is not an .xlsx workbook.')
   const shared = files['xl/sharedStrings.xml'] ? byTag(xml(strFromU8(files['xl/sharedStrings.xml'])), 'si').map(textOf) : []
+  // Which cell styles use a bold font.
+  let boldXf: boolean[] = []
+  if (files['xl/styles.xml']) {
+    const st = xml(strFromU8(files['xl/styles.xml']))
+    const fontsEl = byTag(st, 'fonts')[0]
+    const fonts = fontsEl ? byTag(fontsEl, 'font').map((f) => byTag(f, 'b').some((b) => b.getAttribute('val') !== '0' && b.getAttribute('val') !== 'false')) : []
+    const xfsEl = byTag(st, 'cellXfs')[0]
+    boldXf = xfsEl ? byTag(xfsEl, 'xf').map((x) => !!fonts[Number(x.getAttribute('fontId') ?? 0)]) : []
+  }
   const rels = new Map<string, string>()
   if (files['xl/_rels/workbook.xml.rels']) {
     for (const r of byTag(xml(strFromU8(files['xl/_rels/workbook.xml.rels'])), 'Relationship')) {
@@ -184,6 +195,7 @@ export function readXlsx(data: Uint8Array): ReadSheet[] {
     const bytes = files[path]
     if (!bytes) return
     const rows: ReadSheet['rows'] = []
+    const bold: boolean[][] = []
     for (const row of byTag(xml(strFromU8(bytes)), 'row')) {
       const rn = Number(row.getAttribute('r')) - 1
       if (!(rn >= 0) || rn > 100000) continue
@@ -205,11 +217,12 @@ export function readXlsx(data: Uint8Array): ReadSheet[] {
         else if (v !== null && v !== '') val = Number(v)
         while (cells.length < ci) cells.push(null)
         cells[ci] = val
+        if (boldXf[Number(c.getAttribute('s') ?? 0)]) (bold[rn] ??= [])[ci] = true
       }
       while (rows.length < rn) rows.push([])
       rows[rn] = cells
     }
-    out.push({ name: s.getAttribute('name') ?? `Sheet${i + 1}`, rows })
+    out.push({ name: s.getAttribute('name') ?? `Sheet${i + 1}`, rows, bold })
   })
   return out
 }

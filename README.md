@@ -362,6 +362,17 @@ this device straight away; the setup steps below are optional.
   drag a chip to the bar that appears at the bottom to make it top level
   again. A project page shows the path to its parents, an *Inside* picker and
   its sub-projects. Deleting a project moves its sub-projects up one level.
+- **Worksheet routines.** In a routine's settings, set *Each time it
+  produces* to **🧾 A worksheet**. Import an Excel (.xlsx) or CSV file, or type
+  a checklist (one item per line, a line ending in ":" starts a section). On
+  import the planner finds the heading row, the item column and the section
+  rows (bold labels, or subtotal lines), and guesses which columns stay the
+  same each time (budget, provider) and which you fill in (actual, paid on);
+  change any of it in the preview. Each period you fill in the form, with
+  section subtotals and a total; copy last period's entries, export the
+  period to Excel, edit rows, and mark the period done. Entries are saved
+  with that period's check, so past months stay as they were. The rows and
+  kept columns are stored with the routine (and in Supabase when sync is on).
 - **Home.** Projects without sub-projects come first; each project with
   sub-projects gets its own section with a full tile for it and every
   sub-project. Each tile lists its open routines (tick them right there) and
@@ -432,7 +443,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0010) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0011) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the
