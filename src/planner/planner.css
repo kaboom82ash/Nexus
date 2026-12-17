@@ -4243,3 +4243,176 @@ body {
   background: var(--bg-elev);
   backdrop-filter: none;
 }
+
+/* ---------- last-worked traffic lights (30-day scale) ---------- */
+.light {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  vertical-align: middle;
+}
+.light--green {
+  background: #22c55e;
+  box-shadow: 0 0 6px rgba(34, 197, 94, 0.7);
+}
+.light--yellow {
+  background: #facc15;
+  box-shadow: 0 0 6px rgba(250, 204, 21, 0.7);
+}
+.light--red {
+  background: #ef4444;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.7);
+}
+.light--none {
+  background: transparent;
+  border: 1.5px solid var(--border-strong);
+  box-sizing: border-box;
+}
+.pcard__last {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  margin: 8px 0 4px;
+  color: var(--text-dim);
+  min-width: 0;
+}
+.pcard__last > .light {
+  width: 13px;
+  height: 13px;
+}
+.pcard__lasttask {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pcard__lasttask:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.pcard__lasttask b {
+  color: var(--text);
+  font-weight: 600;
+}
+.pcard__lights {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.pcard__lights span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.pcard__lights .light {
+  width: 8px;
+  height: 8px;
+}
+.pcard__stream .light {
+  width: 8px;
+  height: 8px;
+}
+
+/* ---------- calendar list + copy to Google ---------- */
+.calcards .pl-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.calcards__group {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-faint);
+  margin: 6px 0 2px;
+}
+.calcards__group:first-child {
+  margin-top: 0;
+}
+.calrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  min-width: 0;
+}
+.calrow:hover {
+  background: var(--bg-elev-2);
+}
+.calrow__sw {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+.calrow__sw--slot {
+  background: repeating-linear-gradient(45deg, rgba(124, 92, 255, 0.45) 0 3px, transparent 3px 6px);
+  border: 1px solid var(--accent);
+  box-sizing: border-box;
+}
+.calrow__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calcards__hint {
+  margin-top: 6px;
+}
+.cal-event {
+  border-left: 3px solid var(--border-strong);
+}
+.allday {
+  border-left: 3px solid transparent;
+}
+.gcopy__list {
+  max-height: 340px;
+}
+.gcopy__when {
+  font-size: 12px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  min-width: 128px;
+  font-variant-numeric: tabular-nums;
+}
+.gcopy__st {
+  font-size: 11px;
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+  border: 1px solid currentColor;
+}
+.gcopy__st--new {
+  color: var(--accent-soft);
+}
+.gcopy__st--moved {
+  color: var(--warn);
+}
+.gcopy__st--copied {
+  color: var(--ok);
+}
+.gcopy select {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  max-width: 360px;
+}
+.modal__panel:has(.gcopy) {
+  width: min(720px, 100%);
+}

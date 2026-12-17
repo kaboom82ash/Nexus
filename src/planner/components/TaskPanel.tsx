@@ -3,7 +3,7 @@ import { store, newId, usePlanner } from '../store'
 import {
   deleteTask,
   ensureContact,
-  logActivity,
+  logActivity, touchTask,
   moveTask,
   sortedProjects,
   toggleDone,
@@ -53,6 +53,7 @@ export function linkThread(task: Task, t: ThreadSummary) {
       pinned: false,
     })
     logActivity(task.projectId, task.id, `Linked email “${t.subject}”`)
+    touchTask(task.id)
   })
 }
 
@@ -270,6 +271,7 @@ function FilesTab({ task }: { task: Task }) {
         pinned: false,
       })
       logActivity(task.projectId, task.id, `Linked file “${l.title}”`)
+      touchTask(task.id)
     })
 
   return (

@@ -58,6 +58,8 @@ export interface Task extends Base {
   sortOrder: number
   createdAt: string
   completedAt: string | null
+  /** Last time real work happened: status, checklist or notes changed, or something was linked. */
+  lastWorkedAt?: string | null
 }
 
 export interface Contact extends Base {
@@ -157,6 +159,12 @@ export interface ScheduledBlock extends Base {
   start: string
   end: string
   pinned: boolean
+  /** Set once the block is copied to Google Calendar. */
+  gcalEventId?: string | null
+  gcalCalendarId?: string | null
+  /** Start/end as last copied, to tell when the block moved since. */
+  gcalStart?: string | null
+  gcalEnd?: string | null
 }
 
 export interface Activity extends Base {

@@ -8,6 +8,9 @@ import {
   type PlannerSettings,
 } from './types'
 
+/** Task fields whose change counts as working on the task. */
+const WORK_FIELDS = ['status', 'subtasks', 'notes'] as const
+
 /**
  * The planner's single source of truth on this device.
  *
@@ -158,7 +161,16 @@ class PlannerStore {
 
   put<K extends CollectionName>(c: K, row: Collections[K], label = 'Saved'): Collections[K] {
     return this.transact(label, () => {
-      const next = { ...row, updatedAt: new Date().toISOString() } as Collections[K]
+      const at = new Date().toISOString()
+      const next = { ...row, updatedAt: at } as Collections[K]
+      if (c === 'tasks') {
+        // Real work on an existing task (not a move, re-plan or import) marks it worked on.
+        const prev = this.data.tasks[row.id] as Collections['tasks'] | undefined
+        const t = next as Collections['tasks']
+        if (prev && WORK_FIELDS.some((f) => JSON.stringify(prev[f]) !== JSON.stringify(t[f])) && t.lastWorkedAt === prev.lastWorkedAt) {
+          t.lastWorkedAt = at
+        }
+      }
       this.record(c, row.id)
       ;(this.data[c] as Record<string, Collections[K]>)[row.id] = next
       this.enqueue(c, row.id, 'upsert')

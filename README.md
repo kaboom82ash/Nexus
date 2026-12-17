@@ -274,6 +274,14 @@ this device straight away; the setup steps below are optional.
   recent periods are done, a ✓ when this one is done, and an orange +N when
   earlier ones are still open. Click a ring to open that routine. Task hours
   and routine hours are shown separately.
+- **Last worked and freshness lights.** Each Home card shows the task you
+  last worked on in that project and how long ago, with a light for the
+  project and one per workstream on a 30-day scale: green within 2 weeks,
+  yellow at 15–30 days, red after 30 days or never (grey when a workstream has
+  no open tasks). Every workstream should get some work once a month.
+  "Worked on" means you changed a task's status, checklist or notes, or linked
+  an email or file to it; imports, moves and re-planning don't count, so
+  everything starts red until you work on it.
 - **Left panel.** Each project expands (▸) to show its workstreams as a
   checklist with done/total counts. A workstream opens its own page: a
   checklist tab, a timeline tab, progress, and its time slots.
@@ -298,6 +306,16 @@ this device straight away; the setup steps below are optional.
   keeping each workstream's work together. It skips your Google Calendar events
   and lists what will not fit. Drag tasks onto the calendar, drag blocks to move them, drag the
   bottom edge to resize. Export the week as `.ics`.
+- **Calendars panel.** Every calendar in your Google account (your own,
+  shared and subscribed) is listed with a tick box and its colour. Ticked
+  calendars are shown, and *Plan my week* works around their events. The
+  planner's own **work blocks** and **time slots** are layers you can turn on
+  or off to overlay them. Choices are kept on this device.
+- **Copy to Google.** Copies the work blocks in view to a Google calendar you
+  can write to, after you review the list and confirm. Each block becomes one
+  event; copied blocks are pinned (✅) so *Plan my week* keeps them, and a
+  block moved later shows 🔄 and is updated in place on the next copy.
+  Deleting a block does not delete its Google event.
 - **Timeline.** A Gantt chart of every project and workstream over 2, 4 or 8
   weeks or a quarter: bars from first planned work to last deadline, progress,
   daily booked hours, slot shading and due markers. Each project dashboard and
@@ -354,7 +372,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0005) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0006) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

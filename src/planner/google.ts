@@ -20,6 +20,12 @@ export class GoogleAuthNeeded extends Error {
   }
 }
 
+export class GoogleApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message)
+  }
+}
+
 async function gfetch<T>(scope: string, url: string, interactive: boolean, init?: RequestInit): Promise<T> {
   let token: string
   try {
@@ -43,8 +49,9 @@ async function gfetch<T>(scope: string, url: string, interactive: boolean, init?
     } catch {
       /* ignore */
     }
-    throw new Error(msg)
+    throw new GoogleApiError(res.status, msg)
   }
+  if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
@@ -192,6 +199,55 @@ export interface CalEvent {
   attendees: string[]
   url: string
   location: string
+  /** Which calendar it came from, and that calendar's colour. */
+  calendarId?: string
+  color?: string
+}
+
+export interface CalendarInfo {
+  id: string
+  name: string
+  color: string
+  primary: boolean
+  /** You can add events to it. */
+  writable: boolean
+  /** Ticked in Google Calendar itself (used as the first default here). */
+  googleSelected: boolean
+}
+
+const MOCK_CALENDARS: CalendarInfo[] = [
+  { id: 'primary', name: 'My calendar', color: '#4285f4', primary: true, writable: true, googleSelected: true },
+  { id: 'mock-family', name: 'Family', color: '#33b679', primary: false, writable: true, googleSelected: true },
+  { id: 'mock-holidays', name: 'Holidays', color: '#e67c73', primary: false, writable: false, googleSelected: false },
+]
+
+/** Every calendar in the Google account's list (yours, shared and subscribed). */
+export async function listCalendars(interactive = false): Promise<CalendarInfo[]> {
+  if (googleMock()) return MOCK_CALENDARS
+  const out: CalendarInfo[] = []
+  let pageToken: string | undefined
+  do {
+    const url = new URL('https://www.googleapis.com/calendar/v3/users/me/calendarList')
+    url.searchParams.set('maxResults', '250')
+    if (pageToken) url.searchParams.set('pageToken', pageToken)
+    const data = await gfetch<{
+      items?: { id: string; summary?: string; summaryOverride?: string; backgroundColor?: string; primary?: boolean; accessRole?: string; selected?: boolean; deleted?: boolean }[]
+      nextPageToken?: string
+    }>(SCOPES.calendarRead, url.toString(), interactive)
+    for (const c of data.items ?? []) {
+      if (c.deleted) continue
+      out.push({
+        id: c.id,
+        name: c.summaryOverride || c.summary || c.id,
+        color: c.backgroundColor ?? '#4285f4',
+        primary: !!c.primary,
+        writable: c.accessRole === 'owner' || c.accessRole === 'writer',
+        googleSelected: !!c.selected,
+      })
+    }
+    pageToken = data.nextPageToken
+  } while (pageToken)
+  return out.sort((a, b) => Number(b.primary) - Number(a.primary) || a.name.localeCompare(b.name))
 }
 
 function mockEvents(from: Date): CalEvent[] {
@@ -220,13 +276,21 @@ function mockEvents(from: Date): CalEvent[] {
   ]
 }
 
-export async function listEvents(from: Date, to: Date, interactive = false, q?: string): Promise<CalEvent[]> {
+export async function listEvents(from: Date, to: Date, interactive = false, q?: string, calendarId = 'primary'): Promise<CalEvent[]> {
   if (googleMock()) {
-    const all = mockEvents(from).filter((e) => new Date(e.start) < to)
-    if (!q) return all
-    return all.filter((e) => e.title.toLowerCase().includes(q.toLowerCase()))
+    const all =
+      calendarId === 'primary'
+        ? mockEvents(from)
+        : calendarId === 'mock-family'
+          ? mockEvents(from)
+              .slice(0, 2)
+              .map((e, i) => ({ ...e, id: `fam-${i}`, title: i ? 'School pickup' : 'Family dinner', start: new Date(+new Date(e.start) + 7 * 3_600_000).toISOString(), end: new Date(+new Date(e.end) + 7 * 3_600_000).toISOString() }))
+          : [{ ...mockEvents(from)[2], id: 'hol-1', title: 'Public holiday', allDay: true }]
+    const inRange = all.filter((e) => new Date(e.start) < to).map((e) => ({ ...e, calendarId }))
+    if (!q) return inRange
+    return inRange.filter((e) => e.title.toLowerCase().includes(q.toLowerCase()))
   }
-  const url = new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
+  const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`)
   url.searchParams.set('timeMin', from.toISOString())
   url.searchParams.set('timeMax', to.toISOString())
   url.searchParams.set('singleEvents', 'true')
@@ -257,6 +321,7 @@ export async function listEvents(from: Date, to: Date, interactive = false, q?: 
       attendees: (e.attendees ?? []).map((a) => a.email),
       url: e.htmlLink,
       location: e.location ?? '',
+      calendarId,
     }))
 }
 
@@ -293,6 +358,39 @@ export async function createCalendarEvent(title: string, start: Date, end: Date,
     },
   )
   return data.htmlLink
+}
+
+/**
+ * Create an event, or update the one copied earlier (by id). If the earlier
+ * event was deleted in Google, a new one is made. Only called after the user
+ * confirms the copy.
+ */
+export async function upsertEvent(
+  calendarId: string,
+  eventId: string | null | undefined,
+  ev: { title: string; start: Date; end: Date; description: string },
+): Promise<{ id: string; url: string }> {
+  if (googleMock()) return { id: eventId || `mock-ev-${Math.random().toString(36).slice(2)}`, url: 'https://calendar.google.com/' }
+  const base = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`
+  const body = JSON.stringify({
+    summary: ev.title,
+    description: ev.description,
+    start: { dateTime: ev.start.toISOString() },
+    end: { dateTime: ev.end.toISOString() },
+    transparency: 'opaque',
+    status: 'confirmed',
+  })
+  const init = (method: string): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body })
+  if (eventId) {
+    try {
+      const r = await gfetch<{ id: string; htmlLink: string; status?: string }>(SCOPES.calendarWrite, `${base}/${encodeURIComponent(eventId)}`, true, init('PATCH'))
+      return { id: r.id, url: r.htmlLink }
+    } catch (e) {
+      if (!(e instanceof GoogleApiError && (e.status === 404 || e.status === 410))) throw e
+    }
+  }
+  const r = await gfetch<{ id: string; htmlLink: string }>(SCOPES.calendarWrite, base, true, init('POST'))
+  return { id: r.id, url: r.htmlLink }
 }
 
 /** A weekly repeating event (routine work session) on the primary calendar. */

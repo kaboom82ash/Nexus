@@ -15,6 +15,8 @@ import {
 } from '../dates'
 import { GoogleAuthNeeded, googleMock, type CalEvent } from '../google'
 import { replanWeek, weekEvents } from '../scheduleOps'
+import { getCalendars, isShown, setLayer, setShown, shownCalendarIds, useCalendarState } from '../calendars'
+import { CopyToGoogle } from '../components/CopyToGoogle'
 import { sessionIntervals, subtract, type Interval, type Shortfall } from '../scheduler'
 import { TASK_MIME } from '../components/TaskRow'
 import { EXCHANGE_PRESET_KEY } from './Exchange'
@@ -113,6 +115,8 @@ export function CalendarView() {
     sessionStorage.setItem('nexus.planner.calFocus', f)
   }
   const scrollRef = useRef<HTMLDivElement>(null)
+  const { state: calState, calendars } = useCalendarState()
+  const [copyOpen, setCopyOpen] = useState(false)
 
   const weekStart = startOfWeek(anchor)
   const days = mode === 'day' ? [anchor] : Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
@@ -128,9 +132,10 @@ export function CalendarView() {
       setEvents([])
     }
   }
+  const shownKey = calendars ? shownCalendarIds(calendars).join(',') : ''
   useEffect(() => {
     void loadEvents(false)
-  }, [weekStart.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [weekStart.getTime(), shownKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Start the view around 8am.
     if (scrollRef.current) scrollRef.current.scrollTop = ((8 * 60 - DAY_START) / 60) * HOUR_PX
@@ -142,6 +147,11 @@ export function CalendarView() {
     .list('blocks')
     .filter((b) => new Date(b.start) < rangeEnd && new Date(b.end) > rangeStart)
 
+  const showBlocks = calState.layers.blocks
+  const showSlots = calState.layers.slots
+  // A block copied to Google shows once: as the block while that layer is on.
+  const copiedIds = new Set(p.list('blocks').map((b) => b.gcalEventId).filter(Boolean) as string[])
+  const visibleEvents = showBlocks ? events.filter((e) => !copiedIds.has(e.id)) : events
   const busy: Interval[] = events.filter((e) => !e.allDay).map((e) => ({ start: +new Date(e.start), end: +new Date(e.end) }))
 
   // Capacity per day: (work hours ∪ project sessions) − meetings, vs booked blocks.
@@ -370,6 +380,9 @@ export function CalendarView() {
         >
           ⬇ Excel / PDF
         </button>
+        <button className="btn btn--sm" onClick={() => setCopyOpen(true)} title="Copy planned work blocks to one of your Google calendars, after you confirm">
+          📤 Copy to Google
+        </button>
         <button className="btn btn--sm" onClick={() => exportIcs(p.list('blocks').filter((b) => new Date(b.start) >= weekStart && new Date(b.start) < addDays(weekStart, 7)), weekStart)}>
           Export .ics
         </button>
@@ -417,10 +430,10 @@ export function CalendarView() {
                       <div className="cap__text">
                         {formatHours(cap.booked)}/{formatHours(cap.available)}
                       </div>
-                      {events
+                      {visibleEvents
                         .filter((e) => e.allDay && ymd(new Date(e.start)) <= ymd(d) && ymd(new Date(+new Date(e.end) - 1)) >= ymd(d))
                         .map((e) => (
-                          <div key={e.id} className="allday" title={e.title}>
+                          <div key={e.id} className="allday" title={e.title} style={e.color ? { borderLeftColor: e.color } : undefined}>
                             {e.title}
                           </div>
                         ))}
@@ -442,12 +455,12 @@ export function CalendarView() {
                     const dayEnd = +addDays(d, 1)
                     const top = (ms: number) => ((minutesOfDay(new Date(ms)) - DAY_START) / 60) * HOUR_PX
                     const height = (s: number, e: number) => Math.max(14, ((e - s) / 3_600_000) * HOUR_PX)
-                    const daySessions = sessionList.filter((x) => x.start >= dayStart && x.start < dayEnd)
+                    const daySessions = showSlots ? sessionList.filter((x) => x.start >= dayStart && x.start < dayEnd) : []
                     const items = lanes([
-                      ...events
+                      ...visibleEvents
                         .filter((e) => !e.allDay && +new Date(e.start) < dayEnd && +new Date(e.end) > dayStart)
                         .map((e) => ({ kind: 'event' as const, id: e.id, start: Math.max(+new Date(e.start), dayStart), end: Math.min(+new Date(e.end), dayEnd), ev: e })),
-                      ...blocks
+                      ...(showBlocks ? blocks : [])
                         .filter((b) => +new Date(b.start) >= dayStart && +new Date(b.start) < dayEnd)
                         .map((b) => ({ kind: 'block' as const, id: b.id, start: +new Date(b.start), end: drag?.id === b.id ? drag.end : +new Date(b.end), b })),
                     ])
@@ -501,7 +514,7 @@ export function CalendarView() {
                           }
                           if (it.kind === 'event') {
                             return (
-                              <a key={it.id} className="cal-event" style={style} href={it.ev.url} target="_blank" rel="noreferrer" title={it.ev.title}>
+                              <a key={it.id} className="cal-event" style={it.ev.color ? { ...style, borderLeftColor: it.ev.color, background: `${it.ev.color}2e` } : style} href={it.ev.url} target="_blank" rel="noreferrer" title={it.ev.title}>
                                 <b>{formatTime(new Date(it.ev.start))}</b> {it.ev.title}
                               </a>
                             )
@@ -524,7 +537,7 @@ export function CalendarView() {
                               title={`${t?.title ?? ''}${t ? ` · ${p.get('workstreams', t.workstreamId)?.name ?? ''}` : ''}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
                             >
                               <div className="cal-block__title">
-                                {it.b.pinned && '📌 '}
+                                {it.b.gcalEventId ? (it.b.gcalStart === it.b.start && it.b.gcalEnd === it.b.end ? '✅ ' : '🔄 ') : it.b.pinned && '📌 '}
                                 {t?.title ?? '(deleted task)'}
                               </div>
                               <div className="cal-block__time">
@@ -557,6 +570,7 @@ export function CalendarView() {
         </div>
 
         <aside className="cal-side">
+          <CalendarsCard onConnect={() => loadEvents(true)} />
           {overbooked && overbooked.length > 0 && (
             <Card title={`Overbooked · ${overbooked.length}`} className="overbooked">
               {overbooked.map((o) => {
@@ -619,11 +633,13 @@ export function CalendarView() {
             <div><span className="legend__sw legend__sw--block" /> work block (📌 = placed by you, kept by “Plan my week”)</div>
             <div><span className="legend__sw legend__sw--general" /> dashed = outside its workstream’s slots</div>
             <div><span className="legend__sw legend__sw--session" /> time slot (project or workstream)</div>
-            <div><span className="legend__sw legend__sw--event" /> Google Calendar event</div>
+            <div><span className="legend__sw legend__sw--event" /> Google Calendar event (in its calendar’s colour)</div>
+            <div>✅ copied to Google · 🔄 moved since copied</div>
           </div>
         </aside>
       </div>
       {slot && <SlotDialog draft={slot} onClose={() => setSlot(null)} />}
+      {copyOpen && <CopyToGoogle from={rangeStart} to={rangeEnd} onClose={() => setCopyOpen(false)} />}
     </div>
   )
 }
@@ -660,5 +676,67 @@ function MonthGrid({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: Date) =
         )
       })}
     </div>
+  )
+}
+
+/** Google calendars and planner layers, each with an on/off tick. */
+function CalendarsCard({ onConnect }: { onConnect: () => void }) {
+  const { state, calendars } = useCalendarState()
+  const [err, setErr] = useState<unknown>(null)
+  const refresh = (interactive: boolean) =>
+    getCalendars(interactive, true).then(
+      () => setErr(null),
+      (e) => setErr(e),
+    )
+  useEffect(() => {
+    getCalendars(false).catch((e) => setErr(e))
+  }, [])
+  return (
+    <Card
+      title="Calendars"
+      className="calcards"
+      actions={
+        <button className="icon-btn" title="Reload the calendar list" onClick={() => void refresh(false)}>
+          ↻
+        </button>
+      }
+    >
+      <div className="calcards__group">Planner</div>
+      <label className="calrow">
+        <input type="checkbox" checked={state.layers.blocks} onChange={(e) => setLayer('blocks', e.target.checked)} />
+        <span className="calrow__sw" style={{ background: 'var(--accent)' }} />
+        Planned work blocks
+      </label>
+      <label className="calrow">
+        <input type="checkbox" checked={state.layers.slots} onChange={(e) => setLayer('slots', e.target.checked)} />
+        <span className="calrow__sw calrow__sw--slot" />
+        Time slots &amp; sessions
+      </label>
+      <div className="calcards__group">Google</div>
+      {err instanceof GoogleAuthNeeded ? (
+        <button
+          className="btn btn--sm btn--primary"
+          onClick={() => {
+            void refresh(true).then(onConnect)
+          }}
+        >
+          Connect Calendar
+        </button>
+      ) : err ? (
+        <p className="widget__error small">{errorText(err)}</p>
+      ) : !calendars ? (
+        <p className="small dim">Loading…</p>
+      ) : (
+        calendars.map((c) => (
+          <label key={c.id} className="calrow" title={c.id}>
+            <input type="checkbox" checked={isShown(c)} onChange={(e) => setShown(c.id, e.target.checked)} />
+            <span className="calrow__sw" style={{ background: c.color }} />
+            <span className="calrow__name">{c.name}</span>
+            {!c.writable && <span className="small dim" title="Read-only">🔒</span>}
+          </label>
+        ))
+      )}
+      <p className="small dim calcards__hint">Ticked calendars are shown and “Plan my week” works around their events.</p>
+    </Card>
   )
 }

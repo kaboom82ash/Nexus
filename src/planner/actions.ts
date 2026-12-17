@@ -16,6 +16,11 @@ export function logActivity(projectId: string | null, taskId: string | null, tex
   store.put('activity', { id: newId(), updatedAt: now(), projectId, taskId, text, at: now() })
 }
 
+/** Mark a task as worked on now (for work that doesn't change its own fields, like linking a file). */
+export function touchTask(id: string) {
+  store.patch('tasks', id, { lastWorkedAt: now() }, 'Worked on task')
+}
+
 export function sortedProjects(): Project[] {
   return store.list('projects').sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
 }

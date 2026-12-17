@@ -1,4 +1,5 @@
 import { routineHours } from '../routines'
+import { LIGHT_LABEL, agoText, projectFreshness, workstreamFreshness } from '../freshness'
 import { RoutineRings } from '../components/RoutineRings'
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
@@ -181,22 +182,56 @@ export function Home() {
                     </span>
                   )}
                 </div>
+                {(() => {
+                  const fr = projectFreshness(pr.id)
+                  const lights = workstreamsOf(pr.id).map((w) => workstreamFreshness(w.id).light)
+                  const n = (l: string) => lights.filter((x) => x === l).length
+                  return (
+                    <div className="pcard__last" title={`${LIGHT_LABEL[fr.light]}. Every workstream should be worked on at least once a month.`}>
+                      <span className={`light light--${fr.light}`} aria-label={fr.light} />
+                      {fr.task ? (
+                        <span
+                          className="pcard__lasttask"
+                          role="link"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            nav.openTask(fr.task!.id)
+                          }}
+                        >
+                          Last worked: <b>{fr.task.title}</b> · {agoText(fr.lastAt)}
+                        </span>
+                      ) : (
+                        <span className="dim">Nothing worked on yet</span>
+                      )}
+                      {lights.length > 1 && (
+                        <span className="pcard__lights" title="Workstreams by last work: over 30 days · 15–30 days · within 2 weeks">
+                          {n('red') > 0 && <span><i className="light light--red" />{n('red')}</span>}
+                          {n('yellow') > 0 && <span><i className="light light--yellow" />{n('yellow')}</span>}
+                          {n('green') > 0 && <span><i className="light light--green" />{n('green')}</span>}
+                        </span>
+                      )}
+                    </div>
+                  )
+                })()}
                 <div className="pcard__streams">
                   {workstreamsOf(pr.id)
-                    .slice(0, 5)
+                    .slice(0, 6)
                     .map((w) => {
                       const all = p.list('tasks').filter((t) => t.workstreamId === w.id)
                       const done = all.filter((t) => t.status === 'done').length
+                      const fw = workstreamFreshness(w.id)
                       return (
                         <span
                           key={w.id}
                           className="pcard__stream"
                           role="link"
+                          title={`${w.name}: ${fw.light === 'none' ? 'no open tasks' : `last worked ${agoText(fw.lastAt)}${fw.task ? ` (${fw.task.title})` : ''}`}`}
                           onClick={(e) => {
                             e.stopPropagation()
                             nav.go({ name: 'workstream', id: w.id })
                           }}
                         >
+                          <i className={`light light--${fw.light}`} />
                           <span className="pcard__streambar">
                             <span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: pr.color }} />
                           </span>

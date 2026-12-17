@@ -1,18 +1,37 @@
 import { store, newId } from './store'
 import { addDays, atMinutes, startOfDay, startOfWeek, timeToMinutes } from './dates'
 import { listEvents, type CalEvent } from './google'
+import { getCalendars, shownCalendarIds } from './calendars'
 import { planWeek, sessionIntervals, subtract, type Interval, type PlanResult } from './scheduler'
 import { logActivity, sortedProjects, workstreamsOf } from './actions'
 
-/** Calendar events per week (Monday ISO date → events), shared by views. */
+/** Calendar events per week (Monday ISO date → events from the shown calendars), shared by views. */
 const eventCache = new Map<string, CalEvent[]>()
+let lastKey = new Map<string, string>()
 
 export async function weekEvents(weekStart: Date, interactive = false): Promise<CalEvent[]> {
+  const cals = await getCalendars(interactive)
+  const ids = shownCalendarIds(cals)
   const key = weekStart.toISOString()
+  const full = `${key}|${ids.join(',')}`
   const cached = eventCache.get(key)
-  if (cached && !interactive) return cached
-  const events = await listEvents(weekStart, addDays(weekStart, 7), interactive)
+  if (cached && !interactive && lastKey.get(key) === full) return cached
+  const colour = new Map(cals.map((c) => [c.id, c.color]))
+  const lists = await Promise.all(ids.map((id) => listEvents(weekStart, addDays(weekStart, 7), interactive, undefined, id)))
+  // The same meeting can sit on several calendars: keep one copy.
+  const seen = new Set<string>()
+  const events: CalEvent[] = []
+  for (const [i, list] of lists.entries()) {
+    for (const e of list) {
+      const k = `${e.title}|${e.start}|${e.end}`
+      if (seen.has(k)) continue
+      seen.add(k)
+      events.push({ ...e, calendarId: ids[i], color: colour.get(ids[i]) })
+    }
+  }
+  events.sort((a, b) => a.start.localeCompare(b.start))
   eventCache.set(key, events)
+  lastKey = new Map(lastKey).set(key, full)
   return events
 }
 
