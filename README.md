@@ -362,6 +362,27 @@ this device straight away; the setup steps below are optional.
   drag a chip to the bar that appears at the bottom to make it top level
   again. A project page shows the path to its parents, an *Inside* picker and
   its sub-projects. Deleting a project moves its sub-projects up one level.
+- **Parent projects.** In a project's *Style & setup* panel, tick *Parent
+  project* to roll its sub-projects into its dashboard: routines, board,
+  timeline, calendar, bookmarks, focus list, activity and the header totals
+  then cover the whole family, grouped by project. A *Sub-projects* tile shows
+  a card for each child.
+- **Linked workstreams.** On a workstream page, link another workstream as
+  *Needs first* (prerequisite), *Comes after* (follow-on) or *Depends on each
+  other*. Loops are refused. A workstream whose prerequisites still have open
+  tasks shows ⛓ on its board column, its page and the timeline.
+- **Project header.** Add a header picture (downscaled in the browser and
+  stored with the project), pick the colour and set parent status in the
+  collapsible *Style & setup* panel. **▴ Summary** folds the header into a
+  summary: routines done, time spent, total work, last work sessions, last
+  work product and what may need a reply (follow-up tasks plus recent unread
+  Gmail threads matching the project). The icon bar under it jumps to any
+  tile. Routines are the first tile.
+- **Calendars on dashboards.** The calendars on Home and the project
+  dashboard have a chip per Google calendar and per planner layer to show or
+  hide each one.
+- **Phones.** Every view fits a phone screen: tiles stack, the quick links
+  show icons only, the header starts folded and dialogs fill the screen.
 - **Bookmarks & web.** Save links on a project (a dashboard tile) or a
   workstream (on its page): name, notes, and which workstream they belong to.
   Each one opens in a new tab. **✨ Ask / Run** sends a prompt to Claude, which
@@ -397,7 +418,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0008) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0009) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

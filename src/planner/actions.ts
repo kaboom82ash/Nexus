@@ -6,6 +6,7 @@ import {
   type Project,
   type Task,
   type Workstream,
+  type WsLinkKind,
 } from './types'
 
 /** Domain operations. Each one is a single undoable step. */
@@ -279,6 +280,7 @@ export function deleteWorkstream(id: string) {
     for (const s of store.list('routineSessions')) if (s.workstreamId === id) store.remove('routineSessions', s.id)
     // Bookmarks stay with the project.
     for (const b of store.list('bookmarks')) if (b.workstreamId === id) store.put('bookmarks', { ...b, workstreamId: null })
+    for (const w of store.list('workstreams')) if (w.links?.some((l) => l.id === id)) store.put('workstreams', { ...w, links: w.links.filter((l) => l.id !== id) })
     store.remove('workstreams', id)
   })
 }
@@ -383,3 +385,104 @@ export function callBackTasks(): Task[] {
     .sort(compareUrgency)
 }
 
+
+/** All sub-projects under a project, at any depth. */
+export function descendants(id: string): Project[] {
+  const out: Project[] = []
+  const walk = (pid: string, guard: number) => {
+    if (guard > 50) return
+    for (const c of childProjects(pid)) {
+      out.push(c)
+      walk(c.id, guard + 1)
+    }
+  }
+  walk(id, 0)
+  return out
+}
+
+/** Projects a dashboard covers: just this one, or with its sub-projects when it is a parent. */
+export function projectFamily(id: string): string[] {
+  const pr = store.get('projects', id)
+  if (!pr?.isParent) return [id]
+  return [id, ...descendants(id).map((d) => d.id)]
+}
+
+export interface WsRelations {
+  /** Must be finished before this one. */
+  prereqs: Workstream[]
+  /** Come after this one. */
+  posts: Workstream[]
+  related: Workstream[]
+}
+
+/** Links of a workstream in both directions (a prereq of B is stored once, on either side). */
+export function wsRelations(id: string): WsRelations {
+  const me = store.get('workstreams', id)
+  const r: WsRelations = { prereqs: [], posts: [], related: [] }
+  const add = (list: Workstream[], w?: Workstream) => w && !list.some((x) => x.id === w.id) && list.push(w)
+  for (const l of me?.links ?? []) {
+    const w = store.get('workstreams', l.id)
+    add(l.kind === 'prereq' ? r.prereqs : l.kind === 'post' ? r.posts : r.related, w)
+  }
+  for (const w of store.list('workstreams')) {
+    for (const l of w.links ?? []) {
+      if (l.id !== id) continue
+      add(l.kind === 'prereq' ? r.posts : l.kind === 'post' ? r.prereqs : r.related, w)
+    }
+  }
+  return r
+}
+
+/** Open tasks left in a workstream. */
+export const openTaskCount = (wsId: string) => store.list('tasks').filter((t) => t.workstreamId === wsId && t.status !== 'done').length
+
+/** Prerequisites that still have open tasks. */
+export function blockingPrereqs(id: string): Workstream[] {
+  return wsRelations(id).prereqs.filter((w) => openTaskCount(w.id) > 0)
+}
+
+export function linkWorkstreams(id: string, otherId: string, kind: WsLinkKind): boolean {
+  if (id === otherId) return false
+  const me = store.get('workstreams', id)
+  const other = store.get('workstreams', otherId)
+  if (!me || !other) return false
+  // A prereq that is also a follow-on (directly or through a chain) would be a loop.
+  if (kind !== 'related') {
+    const before = kind === 'prereq' ? otherId : id
+    const after = kind === 'prereq' ? id : otherId
+    if (comesAfter(before, after)) return false
+  }
+  store.transact(`Linked “${me.name}” and “${other.name}”`, () => {
+    unlinkWorkstreams(id, otherId, true)
+    store.put('workstreams', { ...store.get('workstreams', id)!, links: [...(store.get('workstreams', id)!.links ?? []), { id: otherId, kind }] })
+  })
+  return true
+}
+
+/** True when `a` already has to come after `b` through prereq / follow-on links. */
+function comesAfter(a: string, b: string): boolean {
+  const seen = new Set<string>()
+  const stack = [a]
+  while (stack.length) {
+    const cur = stack.pop()!
+    if (cur === b) return true
+    if (seen.has(cur)) continue
+    seen.add(cur)
+    for (const w of wsRelations(cur).prereqs) stack.push(w.id)
+  }
+  return false
+}
+
+export function unlinkWorkstreams(id: string, otherId: string, quiet = false) {
+  const run = () => {
+    for (const [a, b] of [
+      [id, otherId],
+      [otherId, id],
+    ]) {
+      const w = store.get('workstreams', a)
+      if (w?.links?.some((l) => l.id === b)) store.put('workstreams', { ...w, links: w.links.filter((l) => l.id !== b) })
+    }
+  }
+  if (quiet) run()
+  else store.transact('Removed workstream link', run)
+}

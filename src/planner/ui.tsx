@@ -134,14 +134,16 @@ export function Card({
   actions,
   children,
   className = '',
+  id,
 }: {
   title?: ReactNode
   actions?: ReactNode
   children: ReactNode
   className?: string
+  id?: string
 }) {
   return (
-    <section className={`pl-card ${className}`}>
+    <section className={`pl-card ${className}`} id={id}>
       {(title || actions) && (
         <header className="pl-card__head">
           <h3 className="pl-card__title">{title}</h3>

@@ -198,6 +198,33 @@ export function TileSummary({ tile, project }: { tile: string; project: Project 
         </div>
       )
     }
+    case 'calendar': {
+      const start = startOfDay(new Date())
+      const vals = Array.from({ length: 7 }, () => 0)
+      const mine = new Set(p.list('tasks').filter((t) => t.projectId === id).map((t) => t.id))
+      for (const b of p.list('blocks')) {
+        if (!mine.has(b.taskId)) continue
+        const i = Math.floor((+startOfDay(new Date(b.start)) - +start) / DAY)
+        if (i >= 0 && i < 7) vals[i] += (+new Date(b.end) - +new Date(b.start)) / 3_600_000
+      }
+      return (
+        <div className="tsum tsum--row">
+          <Bars values={vals} color={color} labels={vals.map((v, i) => `${addDays(start, i).toDateString()}: ${formatHours(v)}`)} />
+          <Stat n={formatHours(vals.reduce((s, v) => s + v, 0))} label="planned, next 7 days" />
+        </div>
+      )
+    }
+    case 'subprojects': {
+      const kids = p.list('projects').filter((x) => x.parentId === id)
+      const openKids = p.list('tasks').filter((t) => kids.some((k) => k.id === t.projectId) && t.status !== 'done').length
+      return (
+        <div className="tsum tsum--row">
+          <span className="tsum__big">⧉</span>
+          <Stat n={kids.length} label={kids.length === 1 ? 'sub-project' : 'sub-projects'} />
+          <Stat n={openKids} label={openKids === 1 ? 'open task' : 'open tasks'} />
+        </div>
+      )
+    }
     case 'keyinfo': {
       const first = project.keyInfo.split('\n').find((l) => l.trim())
       return <div className="tsum tsum--text">{first ? first.slice(0, 140) : <span className="dim">Empty</span>}</div>

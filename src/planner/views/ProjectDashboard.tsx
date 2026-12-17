@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
-import { childProjects, compareUrgency, createTask, deleteProject, isWithin, projectTree, setProjectParent, ensureContact, ensureWorkstream, isOverdue, projectStats, tasksOf } from '../actions'
+import { childProjects, compareUrgency, projectFamily, createTask, deleteProject, isWithin, projectTree, setProjectParent, ensureContact, ensureWorkstream, isOverdue, projectStats, tasksOf } from '../actions'
 import { formatHours, formatTime, startOfWeek } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { relatedEvents, searchThreads, googleMock, GoogleAuthNeeded, type ThreadSummary } from '../google'
@@ -15,15 +15,19 @@ import { linkThread } from '../components/TaskPanel'
 import { addFromLine } from '../components/QuickAdd'
 import { ProjectRoutines, RoutineHoursLine, SessionEditor } from './Routines'
 import { Gantt } from './Timeline'
+import { CalendarView } from './CalendarView'
+import { HeaderSummary, Quicklinks, StylePanel } from '../components/ProjectHeader'
 import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
-import { PROJECT_COLORS, type Project } from '../types'
+import type { Project } from '../types'
 
-const TILES = ['board', 'timeline', 'focus', 'routines', 'sessions', 'files', 'bookmarks', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+const TILES = ['routines', 'board', 'timeline', 'calendar', 'focus', 'subprojects', 'sessions', 'files', 'bookmarks', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
   board: 'Workstreams',
   timeline: 'Timeline',
+  calendar: 'Calendar',
+  subprojects: 'Sub-projects',
   focus: 'This week & overdue',
   routines: 'Routines',
   sessions: 'Work sessions & time slots',
@@ -35,14 +39,32 @@ const TILE_NAMES: Record<TileKey, string> = {
   keyinfo: 'Key info',
   activity: 'Activity',
 }
+const TILE_ICONS: Record<TileKey, string> = {
+  routines: '🔁',
+  board: '🗂',
+  timeline: '▤',
+  calendar: '📆',
+  focus: '🎯',
+  subprojects: '⧉',
+  sessions: '⏱',
+  files: '📁',
+  bookmarks: '🔗',
+  emails: '✉️',
+  contacts: '👤',
+  events: '🗓',
+  keyinfo: '🔑',
+  activity: '📜',
+}
 const LAYOUT_KEY = 'nexus.planner.layout.v1'
 type Width = 1 | 2 | 3 | 4
 /** Default width of each tile on the 4-column grid. */
 const DEFAULT_SPAN: Record<TileKey, Width> = {
   board: 4,
   timeline: 4,
+  calendar: 4,
+  subprojects: 4,
   focus: 2,
-  routines: 2,
+  routines: 4,
   sessions: 2,
   files: 2,
   bookmarks: 2,
@@ -62,7 +84,15 @@ interface Layout {
 function loadLayout(): Layout {
   try {
     const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}')
-    const order = (raw.order ?? []).filter((k: TileKey) => TILES.includes(k))
+    let order: TileKey[] = (raw.order ?? []).filter((k: TileKey) => TILES.includes(k))
+    if (order.length && (raw.v ?? 1) < 2) {
+      // v2: routines go first; the new calendar and sub-project tiles sit next to their neighbours.
+      order = ['routines', ...order.filter((k) => k !== 'routines')]
+      const after = (k: TileKey, n: TileKey) => !order.includes(n) && order.splice(order.indexOf(k) + 1, 0, n)
+      after('timeline', 'calendar')
+      after('focus', 'subprojects')
+      if (raw.span?.routines && raw.span.routines < 4) delete raw.span.routines
+    }
     for (const k of TILES) if (!order.includes(k)) order.push(k)
     return { order, hidden: raw.hidden ?? [], collapsed: raw.collapsed ?? [], span: raw.span ?? {} }
   } catch {
@@ -70,8 +100,9 @@ function loadLayout(): Layout {
   }
 }
 
-function useProjectEmailQuery(project: Project) {
+function useProjectEmailQuery(project: Project | undefined) {
   const p = usePlanner()
+  if (!project) return ''
   if (project.gmailQuery.trim()) return project.gmailQuery
   const emails = new Set<string>()
   for (const t of p.list('tasks')) {
@@ -208,11 +239,20 @@ export function ProjectDashboard({ id }: { id: string }) {
   const [customize, setCustomize] = useState(false)
   const [layout, setLayout] = useState(loadLayout)
   const [qa, setQa] = useState('')
+  const [folds, setFolds] = useState<Record<string, boolean>>({})
+  const storedFold = localStorage.getItem(`nexus.planner.headFolded.${id}`)
+  // On a phone the full header fills the screen, so it starts folded unless the user opened it.
+  const headFolded = folds[id] ?? (storedFold === null ? window.matchMedia('(max-width: 760px)').matches : storedFold === '1')
+  const emailQuery = useProjectEmailQuery(project)
   if (!project) return <Empty icon="🤷" title="Project not found" />
+  const foldHead = (v: boolean) => {
+    setFolds((f) => ({ ...f, [id]: v }))
+    localStorage.setItem(`nexus.planner.headFolded.${id}`, v ? '1' : '0')
+  }
 
   const saveLayout = (l: typeof layout) => {
     setLayout(l)
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify(l))
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...l, v: 2 }))
   }
   const move = (k: TileKey, d: -1 | 1) => {
     const order = [...layout.order]
@@ -229,16 +269,25 @@ export function ProjectDashboard({ id }: { id: string }) {
   const allCollapsed = TILES.every((k) => layout.collapsed.includes(k))
 
   const set = (changes: Partial<Project>, label = 'Updated project') => store.patch('projects', id, changes, label)
-  const s = projectStats(id)
+  const fam = projectFamily(id)
+  const famSet = new Set(fam)
+  const roll = fam.length > 1
+  const kids = childProjects(id)
+  const famProjects = fam.map((x) => p.get('projects', x)).filter((x): x is Project => !!x)
+  const s = (() => {
+    const all = fam.map(projectStats)
+    const k = <K extends keyof ReturnType<typeof projectStats>>(key: K) => all.reduce((n, x) => n + x[key], 0)
+    return { total: k('total'), done: k('done'), open: k('open'), overdue: k('overdue'), hoursOpen: k('hoursOpen'), hoursDone: k('hoursDone'), thisWeek: k('thisWeek') }
+  })()
   const load = projectWeekLoad(id)
-  const focus = tasksOf((t) => t.projectId === id && t.status !== 'done' && (t.thisWeek || isOverdue(t))).sort(compareUrgency)
+  const focus = tasksOf((t) => famSet.has(t.projectId) && t.status !== 'done' && (t.thisWeek || isOverdue(t))).sort(compareUrgency)
   const sessions = p.list('routineSessions').filter((x) => x.projectId === id)
   const upcomingSessions = sessionIntervals(sessions, startOfWeek(new Date()), 14)
     .filter((x) => x.end > Date.now())
     .slice(0, 4)
   const activity = p
     .list('activity')
-    .filter((a) => a.projectId === id)
+    .filter((a) => !!a.projectId && famSet.has(a.projectId))
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 12)
 
@@ -251,10 +300,11 @@ export function ProjectDashboard({ id }: { id: string }) {
     return (
       <Card
         key={k}
+        id={`tile-${k}`}
         className={`ptile ptile--w${w} ${closed ? 'is-collapsed' : ''} ${dim}`}
         title={
           <button className="ptile__toggle" onClick={() => collapse(k)} aria-expanded={!closed} title={closed ? 'Expand' : 'Collapse'}>
-            <span className="ptile__chev">{closed ? '▸' : '▾'}</span> {TILE_NAMES[k]}
+            <span className="ptile__chev">{closed ? '▸' : '▾'}</span> {TILE_ICONS[k]} {TILE_NAMES[k]}
           </button>
         }
         actions={
@@ -303,13 +353,28 @@ export function ProjectDashboard({ id }: { id: string }) {
       </span>
     ) : null
 
+  /** In a parent, one block per project in the family, each under its own heading. */
+  const perProject = (render: (pid: string) => ReactNode) =>
+    roll
+      ? famProjects.map((x) => (
+          <section key={x.id} className="famsec">
+            <button className="famsec__head linkbtn" onClick={() => x.id !== id && nav.go({ name: 'project', id: x.id })}>
+              <span className="famsec__dot" style={{ background: x.color }} /> {x.icon} {x.name}
+              {x.id === id && <span className="dim small"> (this project)</span>}
+            </button>
+            {render(x.id)}
+          </section>
+        ))
+      : render(id)
+
   const tile = (k: TileKey) => {
     if (layout.hidden.includes(k) && !customize) return null
+    if (k === 'subprojects' && !kids.length) return null
     switch (k) {
       case 'board':
         return frame(
           k,
-          <Board projectId={id} showDone={showDone} />,
+          <>{perProject((pid) => <Board projectId={pid} showDone={showDone} />)}</>,
           <label className="small row">
             <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
           </label>,
@@ -318,7 +383,7 @@ export function ProjectDashboard({ id }: { id: string }) {
         return frame(
           k,
           <>
-            <Gantt projectId={id} weeks={4} />
+            {roll ? <Gantt projectIds={fam} weeks={4} /> : <Gantt projectId={id} weeks={4} />}
           </>,
         )
       case 'focus':
@@ -336,7 +401,7 @@ export function ProjectDashboard({ id }: { id: string }) {
         return frame(
           k,
           <>
-            <ProjectRoutines projectId={id} />
+            {perProject((pid) => <ProjectRoutines projectId={pid} />)}
           </>,
         )
       case 'sessions':
@@ -389,8 +454,48 @@ export function ProjectDashboard({ id }: { id: string }) {
         return frame(
           k,
           <>
-            <Bookmarks projectId={id} />
+            {perProject((pid) => <Bookmarks projectId={pid} />)}
           </>,
+        )
+      case 'calendar':
+        return frame(
+          k,
+          <>
+            <CalendarView embedded projectIds={fam} />
+          </>,
+        )
+      case 'subprojects':
+        return frame(
+          k,
+          <div className="subgrid">
+            {kids.map((c) => {
+              const st = projectStats(c.id)
+              const fr = projectFreshness(c.id)
+              const grand = childProjects(c.id).length
+              return (
+                <button key={c.id} className="subcard" style={{ borderTopColor: c.color }} onClick={() => nav.go({ name: 'project', id: c.id })}>
+                  <div className="subcard__head">
+                    <span className="subcard__icon" style={{ background: `${c.color}26` }}>{c.icon}</span>
+                    <b className="subcard__name">{c.name}</b>
+                    <i className={`light light--${fr.light}`} title={fr.lastAt ? `Last worked ${new Date(fr.lastAt).toLocaleDateString()}` : 'Not worked on yet'} />
+                  </div>
+                  <ProgressBar value={st.total ? st.done / st.total : 0} color={c.color} />
+                  <div className="subcard__stats small">
+                    <span><b>{st.open}</b> open</span>
+                    <span><b>{formatHours(st.hoursOpen)}</b> left</span>
+                    {st.overdue > 0 && <span className="danger-text"><b>{st.overdue}</b> overdue</span>}
+                    {grand > 0 && <span>⧉ {grand}</span>}
+                  </div>
+                  <RoutineRings projectId={c.id} color={c.color} size={36} max={6} readOnly />
+                </button>
+              )
+            })}
+          </div>,
+          !project.isParent ? (
+            <button className="btn btn--sm" onClick={() => set({ isParent: true }, 'Made a parent project')} title="Roll up these sub-projects into this dashboard">
+              ⧉ Roll up
+            </button>
+          ) : undefined,
         )
       case 'emails':
         return frame(
@@ -444,93 +549,125 @@ export function ProjectDashboard({ id }: { id: string }) {
 
   return (
     <div className="view">
-      <div className="phead" style={{ borderLeftColor: project.color }}>
+      <div
+        className={`phead ${headFolded ? 'is-folded' : ''} ${project.headerImage ? 'has-image' : ''}`}
+        style={{ borderLeftColor: project.color, ['--pc' as string]: project.color }}
+      >
+        {project.headerImage && <div className="phead__banner" style={{ backgroundImage: `url(${project.headerImage})` }} aria-hidden />}
         <ProjectCrumbs id={id} />
         <div className="phead__row">
           <InlineText className="phead__icon" value={project.icon} onSave={(v) => set({ icon: v || '📁' })} title="Click to change icon (any emoji)" />
           <InlineText className="phead__name" value={project.name} onSave={(v) => v && set({ name: v }, 'Renamed project')} />
-          <select value={project.status} onChange={(e) => set({ status: e.target.value as Project['status'] })}>
+          {roll && (
+            <span className="chip" title="Parent project: this dashboard includes all its sub-projects">
+              ⧉ {fam.length - 1} sub-project{fam.length > 2 ? 's' : ''}
+            </span>
+          )}
+          <select value={project.status} onChange={(e) => set({ status: e.target.value as Project['status'] })} aria-label="Status">
             <option value="active">Active</option>
             <option value="paused">Paused</option>
             <option value="done">Done</option>
           </select>
-          <div className="swatches">
-            {PROJECT_COLORS.map((c) => (
-              <button
-                key={c}
-                className={`swatch ${c === project.color ? 'is-on' : ''}`}
-                style={{ background: c }}
-                onClick={() => set({ color: c })}
-                aria-label={`Colour ${c}`}
-              />
-            ))}
-          </div>
           <div className="grow" />
-          <button
-            className="btn btn--sm"
-            onClick={() => saveLayout({ ...layout, collapsed: allCollapsed ? [] : [...TILES] })}
-            title="Collapse every tile to its summary, or expand them all"
-          >
-            {allCollapsed ? '▾ Expand all' : '▸ Collapse all'}
+          <button className="btn btn--sm" onClick={() => foldHead(!headFolded)} aria-expanded={!headFolded} title={headFolded ? 'Show the full header' : 'Fold the header into a summary'}>
+            {headFolded ? '▾ Details' : '▴ Summary'}
           </button>
-          <button className={`btn btn--sm ${customize ? 'btn--primary' : ''}`} onClick={() => setCustomize((c) => !c)}>
-            {customize ? 'Done arranging' : 'Arrange tiles'}
-          </button>
-          <button
-            className="btn btn--sm btn--danger"
-            onClick={() => {
-              if (confirm(`Delete “${project.name}” with all its workstreams and ${s.total} tasks? (You can undo right after.)`)) {
-                deleteProject(id)
-                nav.go({ name: 'home' })
-              }
-            }}
-          >
-            Delete
-          </button>
+          {!headFolded && (
+            <>
+              <button
+                className="btn btn--sm"
+                onClick={() => saveLayout({ ...layout, collapsed: allCollapsed ? [] : [...TILES] })}
+                title="Collapse every tile to its summary, or expand them all"
+              >
+                {allCollapsed ? '▾ Expand tiles' : '▸ Collapse tiles'}
+              </button>
+              <button className={`btn btn--sm ${customize ? 'btn--primary' : ''}`} onClick={() => setCustomize((c) => !c)}>
+                {customize ? 'Done arranging' : 'Arrange tiles'}
+              </button>
+              <button
+                className="btn btn--sm btn--danger"
+                onClick={() => {
+                  if (confirm(`Delete “${project.name}” with all its workstreams and ${projectStats(id).total} tasks? (You can undo right after.)`)) {
+                    deleteProject(id)
+                    nav.go({ name: 'home' })
+                  }
+                }}
+              >
+                Delete
+              </button>
+            </>
+          )}
         </div>
         <div className="phead__rings">
-          <RoutineRings projectId={id} color={project.color} max={12} />
+          {roll ? (
+            famProjects.map((x) => (
+              <div key={x.id} className="phead__ringset">
+                <span className="phead__ringlabel" style={{ color: x.color }}>
+                  {x.icon} {x.name}
+                </span>
+                <RoutineRings projectId={x.id} color={x.color} max={8} size={headFolded ? 34 : undefined} />
+              </div>
+            ))
+          ) : (
+            <RoutineRings projectId={id} color={project.color} max={12} size={headFolded ? 34 : undefined} />
+          )}
         </div>
-        <div className="phead__goal">
-          🎯 <InlineText value={project.goal} placeholder="Add a goal for this project" onSave={(v) => set({ goal: v }, 'Changed goal')} />
-        </div>
-        <div className="phead__stats">
-          <span>
-            <b>{s.done}</b>/{s.total} tasks done
-          </span>
-          <span>
-            Tasks <b>{formatHours(s.hoursDone)}</b> done · <b>{formatHours(s.hoursOpen)}</b> left
-          </span>
-          {s.overdue > 0 && <span className="danger-text">{s.overdue} overdue</span>}
-          <RoutineHoursLine projectId={id} />
-          <span>
-            Weekly budget{' '}
+        {headFolded ? (
+          <HeaderSummary ids={fam} emailQuery={emailQuery} />
+        ) : (
+          <>
+            <div className="phead__goal">
+              🎯 <InlineText value={project.goal} placeholder="Add a goal for this project" onSave={(v) => set({ goal: v }, 'Changed goal')} />
+            </div>
+            <div className="phead__stats">
+              <span>
+                <b>{s.done}</b>/{s.total} tasks done{roll ? ' (all sub-projects)' : ''}
+              </span>
+              <span>
+                Tasks <b>{formatHours(s.hoursDone)}</b> done · <b>{formatHours(s.hoursOpen)}</b> left
+              </span>
+              {s.overdue > 0 && <span className="danger-text">{s.overdue} overdue</span>}
+              <RoutineHoursLine projectId={id} />
+              <span>
+                Weekly budget{' '}
+                <input
+                  className="num-sm"
+                  type="number"
+                  min={0}
+                  step={0.5}
+                  value={project.weeklyHours}
+                  onChange={(e) => set({ weeklyHours: Math.max(0, Number(e.target.value) || 0) })}
+                />{' '}
+                h
+              </span>
+            </div>
+            <ProgressBar value={s.total ? s.done / s.total : 0} color={project.color} />
+            <StylePanel project={project} hasKids={kids.length > 0} />
             <input
-              className="num-sm"
-              type="number"
-              min={0}
-              step={0.5}
-              value={project.weeklyHours}
-              onChange={(e) => set({ weeklyHours: Math.max(0, Number(e.target.value) || 0) })}
-            />{' '}
-            h
-          </span>
-        </div>
-        <ProgressBar value={s.total ? s.done / s.total : 0} color={project.color} />
-        <input
-          className="phead__qa"
-          placeholder={`+ Quick add to ${project.name}…  (/workstream ~1h ^fri +person) — Enter`}
-          value={qa}
-          onChange={(e) => setQa(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && qa.trim()) {
-              addFromLine(qa, { projectId: id })
-              setQa('')
-            }
-            e.stopPropagation()
-          }}
-        />
+              className="phead__qa"
+              placeholder={`+ Quick add to ${project.name}…  (/workstream ~1h ^fri +person) — Enter`}
+              value={qa}
+              onChange={(e) => setQa(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && qa.trim()) {
+                  addFromLine(qa, { projectId: id })
+                  setQa('')
+                }
+                e.stopPropagation()
+              }}
+            />
+          </>
+        )}
       </div>
+      <Quicklinks
+        items={layout.order
+          .filter((k) => !layout.hidden.includes(k) && (k !== 'subprojects' || kids.length > 0))
+          .map((k) => ({ key: k, icon: TILE_ICONS[k], label: TILE_NAMES[k] }))}
+        onGo={(k) => {
+          if (layout.collapsed.includes(k as TileKey)) saveLayout({ ...layout, collapsed: layout.collapsed.filter((x) => x !== k) })
+          requestAnimationFrame(() => document.getElementById(`tile-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+        }}
+      />
       <div className="tiles tiles--4">{layout.order.map((k) => tile(k))}</div>
     </div>
   )

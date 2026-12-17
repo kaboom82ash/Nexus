@@ -27,12 +27,25 @@ export interface Project extends Base {
   sortOrder: number
   /** The project this one sits under (nested by drag and drop); null = top level. */
   parentId?: string | null
+  /** Parent project: its dashboard rolls up all its sub-projects. */
+  isParent?: boolean | null
+  /** Header picture as a small JPEG data URL (downscaled in the browser). */
+  headerImage?: string | null
+}
+
+export type WsLinkKind = 'prereq' | 'post' | 'related'
+/** prereq: the other workstream must be finished first · post: the other comes after this one · related: depends on each other. */
+export interface WsLink {
+  id: string
+  kind: WsLinkKind
 }
 
 export interface Workstream extends Base {
   projectId: string
   name: string
   sortOrder: number
+  /** Links to other workstreams (any project). The other side is worked out, not stored twice. */
+  links?: WsLink[] | null
 }
 
 export interface Subtask {

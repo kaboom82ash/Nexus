@@ -8,6 +8,7 @@ import { SessionEditor } from './Routines'
 import { Gantt } from './Timeline'
 import { Card, Empty, InlineText, ProgressBar, ProjectDot, Segmented, useNav } from '../ui'
 import { Bookmarks } from '../components/Bookmarks'
+import { BlockedBadge, WsLinks } from '../components/WsLinks'
 
 /**
  * One workstream: its tasks as a checklist, its recurring time slots, and a
@@ -59,6 +60,7 @@ export function WorkstreamView({ id }: { id: string }) {
         <h2>
           <InlineText value={ws.name} onSave={(v) => v && store.patch('workstreams', id, { name: v }, 'Renamed workstream')} />
         </h2>
+        <BlockedBadge wsId={id} />
         <div className="wshead__stats small">
           <b>{done.length}</b>/{tasks.length} done · <b>{formatHours(left)}</b> left
           {slotHours > 0 ? (
@@ -139,6 +141,9 @@ export function WorkstreamView({ id }: { id: string }) {
               the calendar to add one.
             </p>
             <SessionEditor projectId={pr.id} workstreamId={id} compact />
+          </Card>
+          <Card title="⛓ Linked workstreams">
+            <WsLinks wsId={id} />
           </Card>
           <Card title="🔗 Bookmarks & web">
             <Bookmarks projectId={pr.id} workstreamId={id} />

@@ -94,8 +94,12 @@ function exportIcs(blocks: ScheduledBlock[], weekStart: Date) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 
-/** The calendar page; `embedded` is the compact this-week version on Home (no side panel or page heading). */
-export function CalendarView({ embedded = false }: { embedded?: boolean } = {}) {
+/**
+ * The calendar page; `embedded` is the compact this-week version on Home and project dashboards
+ * (no side panel or page heading; calendars toggle from a chip row). `projectIds` highlights those
+ * projects' work and fades the rest.
+ */
+export function CalendarView({ embedded = false, projectIds }: { embedded?: boolean; projectIds?: string[] } = {}) {
   const p = usePlanner()
   const nav = useNav()
   const [mode, setMode] = useState<Mode>(() => (window.innerWidth < 700 ? 'day' : 'week'))
@@ -192,7 +196,7 @@ export function CalendarView({ embedded = false }: { embedded?: boolean } = {}) 
     return !sessionList.some((x) => fitsSession(x.session, t) && s >= x.start && s < x.end)
   }
   const focusMatch = (projectId: string | null | undefined, workstreamId: string | null | undefined) => {
-    if (!focus) return true
+    if (!focus) return !projectIds || (!!projectId && projectIds.includes(projectId))
     if (focus.startsWith('p:')) return projectId === focus.slice(2)
     return workstreamId === focus.slice(2)
   }
@@ -414,6 +418,7 @@ export function CalendarView({ embedded = false }: { embedded?: boolean } = {}) 
         </p>
       )}
 
+      {embedded && <CalendarChips onConnect={() => void loadEvents(false)} />}
       <div className={`cal-layout ${embedded ? 'cal-layout--embed' : ''}`}>
         <div className="cal-main">
           {mode === 'month' ? (
@@ -691,6 +696,35 @@ function MonthGrid({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: Date) =
 }
 
 /** Google calendars and planner layers, each with an on/off tick. */
+/** Compact calendar toggles for embedded calendars: planner layers and every Google calendar as chips. */
+function CalendarChips({ onConnect }: { onConnect: () => void }) {
+  const { state, calendars } = useCalendarState()
+  const [err, setErr] = useState<unknown>(null)
+  useEffect(() => {
+    getCalendars(false).catch((e) => setErr(e))
+  }, [])
+  const chip = (key: string, label: string, color: string, on: boolean, set: (v: boolean) => void, title?: string) => (
+    <label key={key} className={`calchip ${on ? 'is-on' : ''}`} title={title ?? (on ? `Hide ${label}` : `Show ${label}`)}>
+      <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />
+      <span className="calchip__sw" style={{ background: on ? color : 'transparent', borderColor: color }} />
+      {label}
+    </label>
+  )
+  return (
+    <div className="calchips" role="group" aria-label="Calendars to show">
+      {chip('blocks', 'Work blocks', 'var(--accent)', state.layers.blocks, (v) => setLayer('blocks', v))}
+      {chip('slots', 'Time slots', '#94a3b8', state.layers.slots, (v) => setLayer('slots', v))}
+      {err instanceof GoogleAuthNeeded ? (
+        <button className="btn btn--sm" onClick={() => void getCalendars(true, true).then(() => { setErr(null); onConnect() }, (e) => setErr(e))}>
+          Connect Google Calendar
+        </button>
+      ) : (
+        calendars?.map((c) => chip(c.id, c.name, c.color, isShown(c), (v) => setShown(c.id, v), `${c.name}${c.writable ? '' : ' (read-only)'}`))
+      )}
+    </div>
+  )
+}
+
 function CalendarsCard({ onConnect }: { onConnect: () => void }) {
   const { state, calendars } = useCalendarState()
   const [err, setErr] = useState<unknown>(null)

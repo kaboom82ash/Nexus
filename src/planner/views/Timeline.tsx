@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
-import { compareTasks, moveTask, sortedProjects, workstreamsOf } from '../actions'
+import { blockingPrereqs, compareTasks, moveTask, sortedProjects, workstreamsOf } from '../actions'
 import { DOW_SHORT, addDays, formatDate, formatHours, parseYmd, startOfDay, startOfWeek, ymd } from '../dates'
 import { ProjectDot, Segmented, useNav } from '../ui'
 import { PlotDialog } from '../components/PlotDialog'
@@ -54,6 +54,8 @@ interface RowData {
   dropWs?: string
   /** Task a label drag carries. */
   dragTask?: string
+  /** Names of unfinished prerequisite workstreams. */
+  blocked?: string[]
   span: Span | null
   progress?: number // 0..1, drawn inside the bar
   hours: Map<number, number> // day index → booked hours
@@ -71,11 +73,14 @@ interface RowData {
  */
 export function Gantt({
   projectId,
+  projectIds,
   workstreamId,
   weeks: initialWeeks = 4,
 }: {
   /** Only this project (all its workstreams). */
   projectId?: string
+  /** Only these projects, each with its own row (a parent project and its sub-projects). */
+  projectIds?: string[]
   /** Only this workstream, tasks always shown. */
   workstreamId?: string
   weeks?: number
@@ -159,6 +164,7 @@ export function Gantt({
       key,
       depth,
       label: w.name,
+      blocked: blockingPrereqs(w.id).map((x) => x.name),
       meta: `${done}/${all.length}${left ? ` · ${formatHours(left)} left` : ''}`,
       color: pr.color,
       projectId: pr.id,
@@ -199,7 +205,7 @@ export function Gantt({
     if (w && pr) wsRows(pr, w, 0, true)
   } else {
     for (const pr of sortedProjects()) {
-      if (projectId ? pr.id !== projectId : pr.status !== 'active') continue
+      if (projectIds ? !projectIds.includes(pr.id) : projectId ? pr.id !== projectId : pr.status !== 'active') continue
       const key = `p:${pr.id}`
       const open = !!projectId || !openKeys.has(`${key}:closed`)
       const streams = workstreamsOf(pr.id)
@@ -399,6 +405,11 @@ export function Gantt({
                   e.dataTransfer.effectAllowed = 'move'
                 }}
               >
+                {r.blocked && r.blocked.length > 0 && (
+                  <span className="gantt__blocked" title={`Waiting on: ${r.blocked.join(', ')}`}>
+                    ⛓{' '}
+                  </span>
+                )}
                 {r.label}
               </button>
               {r.meta && <span className="gantt__meta">{r.meta}</span>}

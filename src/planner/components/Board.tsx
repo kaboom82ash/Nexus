@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
+import { BlockedBadge } from './WsLinks'
 import {
   createTask,
   createWorkstream,
@@ -125,6 +126,7 @@ export function WorkstreamColumn({
         <button className="icon-btn" title="Open as checklist & timeline" onClick={() => nav.go({ name: 'workstream', id: workstream.id })}>
           ↗
         </button>
+        <BlockedBadge wsId={workstream.id} />
         <span className="wscol__count">
           {all.length - doneCount}
           {openHours > 0 && ` · ${formatHours(openHours)}`}
