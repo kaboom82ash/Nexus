@@ -3,6 +3,7 @@ import { usePlanner } from '../store'
 import { compareTasks, sortedProjects, workstreamsOf } from '../actions'
 import { DOW_SHORT, addDays, formatDate, formatHours, parseYmd, startOfDay, startOfWeek, ymd } from '../dates'
 import { ProjectDot, Segmented, useNav } from '../ui'
+import { PlotDialog } from '../components/PlotDialog'
 import type { Project, RoutineSession, ScheduledBlock, Task, Workstream } from '../types'
 
 const DAY = 86_400_000
@@ -28,6 +29,8 @@ interface RowData {
   label: ReactNode
   meta?: ReactNode
   color: string
+  /** Project the row belongs to (for click-to-plot). */
+  projectId: string
   span: Span | null
   progress?: number // 0..1, drawn inside the bar
   hours: Map<number, number> // day index → booked hours
@@ -66,6 +69,7 @@ export function Gantt({
     }
   })
   const [showDone, setShowDone] = useState(false)
+  const [plot, setPlot] = useState<{ projectId: string; day: Date; row?: string } | null>(null)
   const toggle = (k: string) => {
     const next = new Set(openKeys)
     if (next.has(k)) next.delete(k)
@@ -126,6 +130,7 @@ export function Gantt({
       label: w.name,
       meta: `${done}/${all.length}${left ? ` · ${formatHours(left)} left` : ''}`,
       color: pr.color,
+      projectId: pr.id,
       span: spanOf(facts.flatMap((f) => f.points)),
       progress: all.length ? done / all.length : 0,
       hours,
@@ -142,6 +147,7 @@ export function Gantt({
         label: f.t.title,
         meta: f.t.estimateHours ? formatHours(f.t.estimateHours) : undefined,
         color: pr.color,
+        projectId: pr.id,
         span: spanOf(f.points),
         hours: f.hours,
         slots: new Set(),
@@ -173,6 +179,7 @@ export function Gantt({
             </>
           ),
           color: pr.color,
+          projectId: pr.id,
           span: null,
           hours: new Map(),
           slots: slotDays((s) => s.projectId === pr.id && !s.workstreamId),
@@ -224,7 +231,7 @@ export function Gantt({
         </label>
         <span className="grow" />
         <span className="small dim gantt-legend">
-          <span className="gantt-legend__bar" /> planned span <span className="gantt-legend__slot" /> time slot ◆ due
+          📌 click a day to plot work · <span className="gantt-legend__bar" /> planned span <span className="gantt-legend__slot" /> time slot ◆ due
         </span>
       </div>
       <div className="gantt" style={{ ['--days' as string]: days }}>
@@ -259,7 +266,17 @@ export function Gantt({
               </button>
               {r.meta && <span className="gantt__meta">{r.meta}</span>}
             </div>
-            <div className="gantt__track">
+            <div
+              className="gantt__track gantt__track--plot"
+              title="Click a day to plot work"
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('.gantt__due')) return
+                const rect = e.currentTarget.getBoundingClientRect()
+                const idx = Math.floor(((e.clientX - rect.left) / rect.width) * days)
+                if (idx < 0 || idx >= days) return
+                setPlot({ projectId: r.projectId, day: addDays(rangeStart, idx), row: r.key })
+              }}
+            >
               {[...r.slots].map((i) => (
                 <div key={`s${i}`} className="gantt__slot" style={{ left: pct(i), width: pct(1), background: `${r.color}26` }} />
               ))}
@@ -297,6 +314,7 @@ export function Gantt({
           </div>
         ))}
       </div>
+      {plot && <PlotDialog projectId={plot.projectId} day={plot.day} preselect={plot.row} onClose={() => setPlot(null)} />}
     </div>
   )
 }

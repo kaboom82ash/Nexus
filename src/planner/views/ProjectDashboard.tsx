@@ -1,21 +1,13 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
-import {
-  compareUrgency,
-  createTask,
-  deleteProject,
-  ensureContact,
-  ensureWorkstream,
-  isOverdue,
-  projectStats,
-  tasksOf,
-} from '../actions'
+import { compareUrgency, createTask, deleteProject, ensureContact, ensureWorkstream, isOverdue, projectStats, tasksOf } from '../actions'
 import { formatHours, formatTime, startOfWeek } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { relatedEvents, searchThreads, googleMock, GoogleAuthNeeded, type ThreadSummary } from '../google'
 import { Board } from '../components/Board'
 import { TaskRow } from '../components/TaskRow'
 import { ProjectFiles } from '../components/ProjectFiles'
+import { TileSummary } from '../components/TileSummary'
 import { linkThread } from '../components/TaskPanel'
 import { addFromLine } from '../components/QuickAdd'
 import { ProjectRoutines, SessionEditor } from './Routines'
@@ -40,15 +32,36 @@ const TILE_NAMES: Record<TileKey, string> = {
   activity: 'Activity',
 }
 const LAYOUT_KEY = 'nexus.planner.layout.v1'
+type Width = 1 | 2 | 3 | 4
+/** Default width of each tile on the 4-column grid. */
+const DEFAULT_SPAN: Record<TileKey, Width> = {
+  board: 4,
+  timeline: 4,
+  focus: 2,
+  routines: 2,
+  sessions: 2,
+  files: 2,
+  emails: 2,
+  contacts: 1,
+  events: 1,
+  keyinfo: 2,
+  activity: 2,
+}
+interface Layout {
+  order: TileKey[]
+  hidden: TileKey[]
+  collapsed: TileKey[]
+  span: Partial<Record<TileKey, Width>>
+}
 
-function loadLayout(): { order: TileKey[]; hidden: TileKey[] } {
+function loadLayout(): Layout {
   try {
     const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}')
     const order = (raw.order ?? []).filter((k: TileKey) => TILES.includes(k))
     for (const k of TILES) if (!order.includes(k)) order.push(k)
-    return { order, hidden: raw.hidden ?? [] }
+    return { order, hidden: raw.hidden ?? [], collapsed: raw.collapsed ?? [], span: raw.span ?? {} }
   } catch {
-    return { order: [...TILES], hidden: [] }
+    return { order: [...TILES], hidden: [], collapsed: [], span: {} }
   }
 }
 
@@ -121,12 +134,10 @@ function EmailsTile({ project }: { project: Project }) {
 function EventsTile({ project }: { project: Project }) {
   const p = usePlanner()
   const emails = new Set<string>()
-  for (const t of p.list('tasks')) if (t.projectId === project.id) for (const c of t.contactIds) for (const e of p.get('contacts', c)?.emails ?? []) emails.add(e)
+  for (const t of p.list('tasks'))
+    if (t.projectId === project.id) for (const c of t.contactIds) for (const e of p.get('contacts', c)?.emails ?? []) emails.add(e)
   const [interactive, setInteractive] = useState(false)
-  const res = useAsync(
-    () => relatedEvents([project.name], [...emails], interactive),
-    [project.name, [...emails].join(), interactive],
-  )
+  const res = useAsync(() => relatedEvents([project.name], [...emails], interactive), [project.name, [...emails].join(), interactive])
   const upcoming = (res.data ?? []).filter((e) => new Date(e.end) > new Date()).slice(0, 6)
   return (
     <>
@@ -151,9 +162,7 @@ function EventsTile({ project }: { project: Project }) {
           </span>
         </a>
       ))}
-      {res.data && upcoming.length === 0 && (
-        <p className="settings__hint">No upcoming events mention “{project.name}” or this project’s people.</p>
-      )}
+      {res.data && upcoming.length === 0 && <p className="settings__hint">No upcoming events mention “{project.name}” or this project’s people.</p>}
     </>
   )
 }
@@ -208,8 +217,11 @@ export function ProjectDashboard({ id }: { id: string }) {
     ;[order[i], order[j]] = [order[j], order[i]]
     saveLayout({ ...layout, order })
   }
-  const toggle = (k: TileKey) =>
-    saveLayout({ ...layout, hidden: layout.hidden.includes(k) ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k] })
+  const toggle = (k: TileKey) => saveLayout({ ...layout, hidden: layout.hidden.includes(k) ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k] })
+  const collapse = (k: TileKey) =>
+    saveLayout({ ...layout, collapsed: layout.collapsed.includes(k) ? layout.collapsed.filter((x) => x !== k) : [...layout.collapsed, k] })
+  const setSpan = (k: TileKey, w: Width) => saveLayout({ ...layout, span: { ...layout.span, [k]: w } })
+  const allCollapsed = TILES.every((k) => layout.collapsed.includes(k))
 
   const set = (changes: Partial<Project>, label = 'Updated project') => store.patch('projects', id, changes, label)
   const s = projectStats(id)
@@ -224,6 +236,52 @@ export function ProjectDashboard({ id }: { id: string }) {
     .filter((a) => a.projectId === id)
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 12)
+
+  const widthOf = (k: TileKey): Width => layout.span[k] ?? DEFAULT_SPAN[k]
+  /** Shared tile frame: width picker, collapse toggle and, when collapsed, a graphical summary. */
+  const frame = (k: TileKey, body: ReactNode, extra?: ReactNode) => {
+    const dim = layout.hidden.includes(k) ? 'is-hidden' : ''
+    const closed = layout.collapsed.includes(k)
+    const w = widthOf(k)
+    return (
+      <Card
+        key={k}
+        className={`ptile ptile--w${w} ${closed ? 'is-collapsed' : ''} ${dim}`}
+        title={
+          <button className="ptile__toggle" onClick={() => collapse(k)} aria-expanded={!closed} title={closed ? 'Expand' : 'Collapse'}>
+            <span className="ptile__chev">{closed ? '▸' : '▾'}</span> {TILE_NAMES[k]}
+          </button>
+        }
+        actions={
+          <>
+            {!closed && extra}
+            <span className="ptile__width" role="group" aria-label="Tile width">
+              {([1, 2, 3, 4] as Width[]).map((n) => (
+                <button
+                  key={n}
+                  className={n === w ? 'is-on' : ''}
+                  onClick={() => setSpan(k, n)}
+                  title={`${n} column${n > 1 ? 's' : ''} wide`}
+                  aria-label={`${n} of 4 columns`}
+                >
+                  <i style={{ width: `${n * 25}%` }} />
+                </button>
+              ))}
+            </span>
+            {tileActions(k)}
+          </>
+        }
+      >
+        {closed ? (
+          <button className="ptile__summary" onClick={() => collapse(k)} title="Expand">
+            <TileSummary tile={k} project={project} />
+          </button>
+        ) : (
+          body
+        )}
+      </Card>
+    )
+  }
 
   const tileActions = (k: TileKey) =>
     customize ? (
@@ -242,54 +300,53 @@ export function ProjectDashboard({ id }: { id: string }) {
 
   const tile = (k: TileKey) => {
     if (layout.hidden.includes(k) && !customize) return null
-    const dim = layout.hidden.includes(k) ? 'is-hidden' : ''
     switch (k) {
       case 'board':
-        return (
-          <Card
-            key={k}
-            className={`span-all ${dim}`}
-            title={TILE_NAMES[k]}
-            actions={
-              <>
-                <label className="small row">
-                  <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
-                </label>
-                {tileActions(k)}
-              </>
-            }
-          >
-            <Board projectId={id} showDone={showDone} />
-          </Card>
+        return frame(
+          k,
+          <Board projectId={id} showDone={showDone} />,
+          <label className="small row">
+            <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
+          </label>,
         )
       case 'timeline':
-        return (
-          <Card key={k} className={`span-2 ${dim}`} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             <Gantt projectId={id} weeks={4} />
-          </Card>
+          </>,
         )
       case 'focus':
-        return (
-          <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
-            {focus.length ? focus.map((t) => <TaskRow key={t.id} task={t} />) : <p className="settings__hint">Nothing flagged for this week. Use *week in quick add or “+ This week” on a task.</p>}
-          </Card>
+        return frame(
+          k,
+          <>
+            {focus.length ? (
+              focus.map((t) => <TaskRow key={t.id} task={t} />)
+            ) : (
+              <p className="settings__hint">Nothing flagged for this week. Use *week in quick add or “+ This week” on a task.</p>
+            )}
+          </>,
         )
       case 'routines':
-        return (
-          <Card key={k} className={`span-2 ${dim}`} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             <ProjectRoutines projectId={id} />
-          </Card>
+          </>,
         )
       case 'sessions':
-        return (
-          <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             <div className="loadline">
               <b>{formatHours(load.booked)}</b> booked of <b>{formatHours(load.available)}</b> session time this week
               {project.weeklyHours > 0 && (
                 <>
                   {' '}
                   · budget {formatHours(project.weeklyHours)}
-                  {load.available < project.weeklyHours && <span className="warn-text"> (sessions short by {formatHours(project.weeklyHours - load.available)})</span>}
+                  {load.available < project.weeklyHours && (
+                    <span className="warn-text"> (sessions short by {formatHours(project.weeklyHours - load.available)})</span>
+                  )}
                 </>
               )}
             </div>
@@ -307,40 +364,47 @@ export function ProjectDashboard({ id }: { id: string }) {
                   </b>{' '}
                   · {formatHours(x.session.minutes / 60)}
                   {x.session.workstreamId && <> · {p.get('workstreams', x.session.workstreamId)?.name}</>}
-                  <div className="small dim">{tasksIn.length ? tasksIn.map((t) => t!.title).join(', ') : 'Nothing planned yet — use “Plan my week” on the calendar.'}</div>
+                  <div className="small dim">
+                    {tasksIn.length ? tasksIn.map((t) => t!.title).join(', ') : 'Nothing planned yet — use “Plan my week” on the calendar.'}
+                  </div>
                 </div>
               )
             })}
             <SessionEditor projectId={id} compact />
-          </Card>
+          </>,
         )
       case 'files':
-        return (
-          <Card key={k} className={`span-2 ${dim}`} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             <ProjectFiles projectId={id} />
-          </Card>
+          </>,
         )
       case 'emails':
-        return (
-          <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             <EmailsTile project={project} />
-          </Card>
+          </>,
         )
       case 'contacts':
-        return (
-          <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             <ContactsTile project={project} />
-          </Card>
+          </>,
         )
       case 'events':
-        return (
-          <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             <EventsTile project={project} />
-          </Card>
+          </>,
         )
       case 'keyinfo':
-        return (
-          <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             <InlineText
               multiline
               className="notes"
@@ -348,11 +412,12 @@ export function ProjectDashboard({ id }: { id: string }) {
               placeholder="Reference details: addresses, links, decisions, account numbers you choose to keep… (Ctrl+Enter saves)"
               onSave={(v) => set({ keyInfo: v }, 'Edited key info')}
             />
-          </Card>
+          </>,
         )
       case 'activity':
-        return (
-          <Card key={k} className={dim} title={TILE_NAMES[k]} actions={tileActions(k)}>
+        return frame(
+          k,
+          <>
             {activity.length === 0 && <p className="settings__hint">No activity yet.</p>}
             {activity.map((a) => (
               <div key={a.id} className="activity" onClick={() => a.taskId && p.get('tasks', a.taskId) && nav.openTask(a.taskId)}>
@@ -360,7 +425,7 @@ export function ProjectDashboard({ id }: { id: string }) {
                 {a.text}
               </div>
             ))}
-          </Card>
+          </>,
         )
     }
   }
@@ -378,10 +443,23 @@ export function ProjectDashboard({ id }: { id: string }) {
           </select>
           <div className="swatches">
             {PROJECT_COLORS.map((c) => (
-              <button key={c} className={`swatch ${c === project.color ? 'is-on' : ''}`} style={{ background: c }} onClick={() => set({ color: c })} aria-label={`Colour ${c}`} />
+              <button
+                key={c}
+                className={`swatch ${c === project.color ? 'is-on' : ''}`}
+                style={{ background: c }}
+                onClick={() => set({ color: c })}
+                aria-label={`Colour ${c}`}
+              />
             ))}
           </div>
           <div className="grow" />
+          <button
+            className="btn btn--sm"
+            onClick={() => saveLayout({ ...layout, collapsed: allCollapsed ? [] : [...TILES] })}
+            title="Collapse every tile to its summary, or expand them all"
+          >
+            {allCollapsed ? '▾ Expand all' : '▸ Collapse all'}
+          </button>
           <button className={`btn btn--sm ${customize ? 'btn--primary' : ''}`} onClick={() => setCustomize((c) => !c)}>
             {customize ? 'Done arranging' : 'Arrange tiles'}
           </button>
@@ -436,7 +514,7 @@ export function ProjectDashboard({ id }: { id: string }) {
           }}
         />
       </div>
-      <div className="tiles">{layout.order.map((k) => tile(k))}</div>
+      <div className="tiles tiles--4">{layout.order.map((k) => tile(k))}</div>
     </div>
   )
 }

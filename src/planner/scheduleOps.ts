@@ -1,7 +1,7 @@
 import { store, newId } from './store'
-import { addDays, startOfWeek, timeToMinutes } from './dates'
+import { addDays, atMinutes, startOfDay, startOfWeek, timeToMinutes } from './dates'
 import { listEvents, type CalEvent } from './google'
-import { planWeek, type Interval, type PlanResult } from './scheduler'
+import { planWeek, sessionIntervals, subtract, type Interval, type PlanResult } from './scheduler'
 import { logActivity, sortedProjects, workstreamsOf } from './actions'
 
 /** Calendar events per week (Monday ISO date → events), shared by views. */
@@ -157,4 +157,126 @@ function overlapHours(projectId: string): number {
         minutes += Math.max(0, Math.min(s1 + a.minutes, s2 + b.minutes) - Math.max(s1, s2))
       }
   return minutes / 60
+}
+
+// ---------------------------------------------------------------------------
+// Plot work on a chosen day (timeline click)
+
+const HOUR = 3_600_000
+
+/** Hours of this task already booked from now on. */
+export function futureBookedHours(taskId: string, now = Date.now()): number {
+  let h = 0
+  for (const b of store.list('blocks')) {
+    if (b.taskId !== taskId) continue
+    const s = Math.max(new Date(b.start).getTime(), now)
+    const e = new Date(b.end).getTime()
+    if (e > s) h += (e - s) / HOUR
+  }
+  return h
+}
+
+/** Hours of a task not yet on the calendar. */
+export function unscheduledHours(taskId: string): number {
+  const t = store.get('tasks', taskId)
+  if (!t || t.status === 'done') return 0
+  return Math.max(0, Math.round((t.estimateHours - futureBookedHours(taskId)) * 100) / 100)
+}
+
+export interface PlotResult {
+  placed: { taskId: string; start: number; end: number }[]
+  /** Task id → hours that did not fit. */
+  leftover: Map<string, number>
+  days: number
+}
+
+/** Free time on one day, best pool first for this task: its workstream's slot, its project's sessions, then open work hours. */
+function dayPools(day: Date, busy: Interval[], projectId: string, workstreamId: string): Interval[][] {
+  const settings = store.settings
+  const all = sessionIntervals(store.list('routineSessions'), startOfDay(day), 1)
+  const iv = (x: { start: number; end: number }) => ({ start: x.start, end: x.end })
+  const personal = all.filter((x) => !x.session.projectId).map(iv)
+  const blocked = [...busy, ...personal]
+  const ws = all.filter((x) => x.session.workstreamId === workstreamId).map(iv)
+  const otherWs = all.filter((x) => x.session.workstreamId && x.session.workstreamId !== workstreamId).map(iv)
+  const proj = all.filter((x) => x.session.projectId === projectId && !x.session.workstreamId).map(iv)
+  const anySession = all.filter((x) => x.session.projectId).map(iv)
+  const window = [{ start: atMinutes(day, timeToMinutes(settings.workStart)).getTime(), end: atMinutes(day, timeToMinutes(settings.workEnd)).getTime() }]
+  return [subtract(ws, blocked), subtract(proj, [...blocked, ...otherWs]), subtract(window, [...blocked, ...anySession])]
+}
+
+/**
+ * Place tasks' unscheduled hours on `day` (and, with `spill`, the following
+ * work days, up to `maxDays`), around calendar events and existing blocks.
+ * Blocks are pinned so "Plan my week" leaves them where you put them.
+ * With `move`, a task that is already fully booked has its future blocks
+ * taken off first, so it moves to this day.
+ */
+export function plotOnDay(taskIds: string[], day: Date, opts: { spill: boolean; move: boolean; maxDays?: number }): PlotResult {
+  const now = Date.now()
+  const floor = Math.ceil(now / (15 * 60_000)) * 15 * 60_000
+  const minChunk = Math.max(15, store.settings.minChunkMinutes) * 60_000
+  const tasks = taskIds.map((id) => store.get('tasks', id)).filter((t): t is NonNullable<typeof t> => !!t && t.status !== 'done')
+  const removeBlocks: string[] = []
+  const need = new Map<string, number>()
+  for (const t of tasks) {
+    let h = unscheduledHours(t.id)
+    if (h <= 0 && opts.move) {
+      for (const b of store.list('blocks')) if (b.taskId === t.id && new Date(b.end).getTime() > now) removeBlocks.push(b.id)
+      h = t.estimateHours
+    }
+    if (h > 0) need.set(t.id, h * HOUR)
+  }
+  const placed: PlotResult['placed'] = []
+  const maxDays = opts.spill ? (opts.maxDays ?? 14) : 1
+  let daysUsed = 0
+  for (let d = 0; d < maxDays && [...need.values()].some((v) => v > 0); d++) {
+    const date = addDays(startOfDay(day), d)
+    if (d > 0 && !store.settings.workDays.includes(date.getDay())) continue
+    const dayStart = date.getTime()
+    const dayEnd = addDays(date, 1).getTime()
+    const events = cachedWeekEvents(startOfWeek(date))
+      .filter((e) => !e.allDay)
+      .map((e) => ({ start: new Date(e.start).getTime(), end: new Date(e.end).getTime() }))
+    const blocks = store
+      .list('blocks')
+      .filter((b) => !removeBlocks.includes(b.id))
+      .map((b) => ({ start: new Date(b.start).getTime(), end: new Date(b.end).getTime() }))
+    const busy: Interval[] = [...events, ...blocks, ...placed, { start: dayStart, end: Math.max(dayStart, floor) }]
+    let usedToday = false
+    for (const t of tasks) {
+      let left = need.get(t.id) ?? 0
+      if (left <= 0) continue
+      for (let k = 0; k < 3; k++) {
+        // Recompute after each pool: a project session can contain the workstream's slot.
+        const pool = dayPools(date, busy, t.projectId, t.workstreamId)[k]
+        for (const iv of pool) {
+          if (left <= 0) break
+          const s = Math.max(iv.start, dayStart)
+          const e = Math.min(iv.end, dayEnd)
+          const len = Math.min(e - s, left)
+          if (len < Math.min(minChunk, left) || len <= 0) continue
+          const b = { taskId: t.id, start: s, end: s + len }
+          placed.push(b)
+          busy.push({ start: b.start, end: b.end })
+          left -= len
+          usedToday = true
+        }
+        if (left <= 0) break
+      }
+      need.set(t.id, left)
+    }
+    if (usedToday) daysUsed++
+  }
+  if (placed.length || removeBlocks.length) {
+    store.transact(`Plotted ${tasks.length === 1 ? `“${tasks[0].title}”` : `${tasks.length} tasks`} on ${day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`, () => {
+      for (const id of removeBlocks) store.remove('blocks', id)
+      for (const b of placed) {
+        store.put('blocks', { id: newId(), updatedAt: new Date().toISOString(), taskId: b.taskId, start: new Date(b.start).toISOString(), end: new Date(b.end).toISOString(), pinned: true })
+      }
+    })
+  }
+  const leftover = new Map<string, number>()
+  for (const [id, ms] of need) if (ms > 60_000) leftover.set(id, Math.round((ms / HOUR) * 100) / 100)
+  return { placed, leftover, days: daysUsed }
 }
