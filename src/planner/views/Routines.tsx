@@ -1,17 +1,19 @@
 import { Fragment, useState, type CSSProperties } from 'react'
 import { store, newId, usePlanner } from '../store'
 import { sortedProjects, workstreamsOf } from '../actions'
-import { DOW_SHORT, addDays, atMinutes, formatHours, periodKey, startOfDay, timeToMinutes } from '../dates'
+import { DOW_SHORT, addDays, atMinutes, formatHours, periodKey, startOfDay, timeToMinutes, todayStr } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { createWeeklyEvent } from '../google'
 import { RoutinePromptDialog } from '../components/RoutinePrompt'
-import { Card, InlineText, ProgressBar, errorText } from '../ui'
+import { RoutineDialog } from '../components/RoutineDialog'
+import { isDone, routineHours, routineProgress, toggleRoutineNow } from '../routines'
+import { Card, ProgressBar, errorText } from '../ui'
 import type { Cadence, RoutineItem, RoutineSession } from '../types'
 
 const CADENCES: { key: Cadence; label: string; resets: string }[] = [
-  { key: 'daily', label: 'Daily', resets: 'resets every day' },
-  { key: 'weekly', label: 'Weekly', resets: 'resets every Monday' },
-  { key: 'monthly', label: 'Monthly', resets: 'resets on the 1st' },
+  { key: 'daily', label: 'Daily', resets: 'one each work day' },
+  { key: 'weekly', label: 'Weekly', resets: 'one each week' },
+  { key: 'monthly', label: 'Monthly', resets: 'one each month' },
 ]
 const SECTIONS: { key: RoutineItem['section']; label: string }[] = [
   { key: 'planning', label: 'Planning' },
@@ -20,7 +22,7 @@ const SECTIONS: { key: RoutineItem['section']; label: string }[] = [
 
 /** How many periods in a row (ending now or last period) this item was ticked. */
 function streak(itemId: string, cadence: Cadence): number {
-  const checks = new Set(store.list('routineChecks').filter((c) => c.itemId === itemId).map((c) => c.period))
+  const checks = new Set(store.list('routineChecks').filter((c) => c.itemId === itemId && isDone(c)).map((c) => c.period))
   let n = 0
   let d = new Date()
   // If the current period isn't ticked yet, count from the previous one.
@@ -54,35 +56,33 @@ function RoutineCell({
   const p = usePlanner()
   const [text, setText] = useState('')
   const [promptFor, setPromptFor] = useState<string | null>(null)
-  const period = periodKey(cadence)
   const items = p
     .list('routineItems')
     .filter((i) => i.cadence === cadence && i.section === section && (i.projectId ?? null) === projectId)
     .sort((a, b) => a.sortOrder - b.sortOrder)
-  const checks = p.list('routineChecks')
-  const isChecked = (id: string) => checks.find((c) => c.itemId === id && c.period === period)
+  const [openFor, setOpenFor] = useState<string | null>(null)
   return (
     <div className="rcell">
       {items.map((i) => {
-        const ch = isChecked(i.id)
+        const prog = routineProgress(i)
+        const done = prog.current
         const st = streak(i.id, cadence)
         return (
-          <div key={i.id} className={`ritem ${ch ? 'is-done' : ''}`}>
-            <button
-              className={`tcheck ${ch ? 'is-on' : ''}`}
-              onClick={() =>
-                ch
-                  ? store.remove('routineChecks', ch.id, `Unticked ${i.title}`)
-                  : store.put('routineChecks', { id: newId(), updatedAt: new Date().toISOString(), itemId: i.id, period }, `Ticked ${i.title}`)
-              }
-            >
-              {ch ? '✓' : ''}
+          <div key={i.id} className={`ritem ${done ? 'is-done' : ''} ${prog.state === 'doing' ? 'is-doing' : ''}`}>
+            <button className={`tcheck ${done ? 'is-on' : ''}`} onClick={() => toggleRoutineNow(i)} aria-label={done ? `Reopen ${i.title}` : `Mark ${i.title} done`}>
+              {done ? '✓' : prog.state === 'doing' ? '◐' : ''}
             </button>
-            <InlineText
-              value={i.title}
-              onSave={(v) => (v ? store.patch('routineItems', i.id, { title: v }) : store.remove('routineItems', i.id, 'Removed routine item'))}
-              title="Click to edit (clear the text to delete)"
-            />
+            <button className="ritem__title" onClick={() => setOpenFor(i.id)} title="Open: hours, output, notes and history">
+              {i.title}
+            </button>
+            {prog.missed > 0 && (
+              <span className="ritem__missed" title={`${prog.missed} earlier one${prog.missed > 1 ? 's' : ''} still open`}>
+                +{prog.missed}
+              </span>
+            )}
+            {i.estimateHours ? <span className="ritem__hrs">{formatHours(i.estimateHours)}</span> : null}
+            {i.outputKind === 'document' && <span title="Produces a document">📄</span>}
+            {i.outputKind === 'task' && <span title="Produces a task">☑</span>}
             {st > 1 && <span className="streak" title={`${st} in a row`}>🔥{st}</span>}
             <button
               className={`ritem__ai ${i.prompt ? 'has-prompt' : ''}`}
@@ -110,6 +110,7 @@ function RoutineCell({
               section,
               title: text.trim(),
               sortOrder: items.length,
+              startDate: todayStr(),
             }, 'Added routine item')
             setText('')
           }
@@ -117,13 +118,35 @@ function RoutineCell({
         }}
       />
       {promptFor && <RoutinePromptDialog itemId={promptFor} onClose={() => setPromptFor(null)} />}
+      {openFor && <RoutineDialog itemId={openFor} onClose={() => setOpenFor(null)} />}
     </div>
+  )
+}
+
+/** Routine time, kept apart from task hours. */
+export function RoutineHoursLine({ projectId }: { projectId: string | null | undefined }) {
+  usePlanner()
+  const h = routineHours(projectId)
+  if (!h.count) return null
+  return (
+    <span className="rhours small">
+      ↻ Routines: <b>{formatHours(h.perWeek)}</b>/week · <b>{formatHours(h.doneThisWeek)}</b> done this week
+      {h.open > 0 && (
+        <>
+          {' '}
+          · <b>{formatHours(h.open)}</b> still to do
+        </>
+      )}
+      <span className="dim"> (not counted in task hours)</span>
+    </span>
   )
 }
 
 /** A project's own daily / weekly / monthly checklist (weekly report, check inbox…). */
 export function ProjectRoutines({ projectId }: { projectId: string }) {
   return (
+    <>
+    <RoutineHoursLine projectId={projectId} />
     <div className="prout">
       {CADENCES.map((c) => (
         <div key={c.key} className={`prout__col prout__col--${c.key}`}>
@@ -138,6 +161,7 @@ export function ProjectRoutines({ projectId }: { projectId: string }) {
         </div>
       ))}
     </div>
+    </>
   )
 }
 
@@ -303,6 +327,7 @@ export function Routines() {
     <div className="view">
       <div className="view__head">
         <h2>Routines</h2>
+        <RoutineHoursLine projectId={undefined} />
       </div>
       <Card title="My routine checklist">
         <div className="rgrid">

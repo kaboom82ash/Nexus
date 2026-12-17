@@ -3,7 +3,8 @@ import { Modal } from '../../components/Modal'
 import { store, newId, usePlanner } from '../store'
 import { ensureWritable, listTextFiles, pickLocalFolder, readTextFile, writeTextFile, canPickLocalFolder, FolderPermissionNeeded, type TextFile } from '../files'
 import { CLAUDE_MODEL, getClaudeKey, hasClaudeKey, runRoutinePrompt, setClaudeKey } from '../claude'
-import { markRoutineDone } from '../routines'
+import { checkFor, completeOccurrence, isDone, setOccurrence } from '../routines'
+import { periodKey } from '../dates'
 import { errorText } from '../ui'
 import type { FileSource, RoutineItem } from '../types'
 
@@ -36,7 +37,7 @@ function stamp(d = new Date()) {
 }
 const kb = (n: number) => `${Math.max(1, Math.round(n / 1000))} KB`
 
-export function RoutinePromptDialog({ itemId, onClose }: { itemId: string; onClose: () => void }) {
+export function RoutinePromptDialog({ itemId, period, onClose }: { itemId: string; /** Occurrence the run belongs to (default: this period). */ period?: string; onClose: () => void }) {
   const p = usePlanner()
   const item = p.get('routineItems', itemId) as RoutineItem | undefined
   const project = item?.projectId ? p.get('projects', item.projectId) : undefined
@@ -82,6 +83,7 @@ export function RoutinePromptDialog({ itemId, onClose }: { itemId: string; onClo
   const total = useMemo(() => (files ?? []).filter((f) => picked.has(f.ref)).reduce((s, f) => s + f.size, 0), [files, picked])
 
   if (!item) return null
+  const occPeriod = period ?? periodKey(item.cadence)
 
   const persist = () => {
     if ((item.prompt ?? '') !== prompt.trim() || (item.saveToFolder ?? true) !== saveTo) {
@@ -138,7 +140,8 @@ export function RoutinePromptDialog({ itemId, onClose }: { itemId: string; onClo
       }
       store.transact(`Ran “${item.title}”`, () => {
         store.patch('routineItems', item.id, { lastRunAt: new Date().toISOString() })
-        markRoutineDone(item)
+        const ch = checkFor(item.id, occPeriod)
+        if (!ch || !isDone(ch)) setOccurrence(item, occPeriod, { status: 'doing' })
       })
       if (saveTo && src) {
         if (await writable) await save(res.text)
@@ -158,6 +161,7 @@ export function RoutinePromptDialog({ itemId, onClose }: { itemId: string; onClo
       const head = `# ${item.title}\n\n_${new Date().toLocaleString()} · ${project ? `${project.name} · ` : ''}prompt: ${prompt.trim().replace(/\n+/g, ' ').slice(0, 300)}_\n\n`
       const name = await writeTextFile(src, `${slug(item.title)} ${stamp()}.md`, head + text + '\n')
       setSavedAs(name)
+      setOccurrence(item, occPeriod, { outputName: name }, `Saved output of ${item.title}`)
     } catch (e) {
       setRunErr(`Couldn't save to the folder: ${errorText(e)}`)
     }
@@ -308,7 +312,7 @@ export function RoutinePromptDialog({ itemId, onClose }: { itemId: string; onClo
               ▶ Run now
             </button>
           )}
-          <span className="small dim">Runs once when you click. Ticks the routine for this {item.cadence === 'daily' ? 'day' : item.cadence === 'weekly' ? 'week' : 'month'}.</span>
+          <span className="small dim">Runs once when you click. The response and saved file are recorded on this occurrence; mark it done when you’re happy with it.</span>
         </div>
 
         {runErr && <p className="warn-text">{runErr}</p>}
@@ -326,6 +330,16 @@ export function RoutinePromptDialog({ itemId, onClose }: { itemId: string; onClo
                       Save to folder
                     </button>
                   )}
+                  {(() => {
+                    const ch = checkFor(item.id, occPeriod)
+                    return ch && isDone(ch) ? (
+                      <span className="ok-text small">✓ Done</span>
+                    ) : (
+                      <button className="btn btn--sm btn--primary" onClick={() => completeOccurrence(item, occPeriod)}>
+                        ✓ Mark done
+                      </button>
+                    )
+                  })()}
                 </div>
               )}
             </div>

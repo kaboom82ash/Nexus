@@ -105,7 +105,7 @@ export function TileSummary({ tile, project }: { tile: string; project: Project 
         return <div className="tsum small dim">No routines yet</div>
       return (
         <div className="tsum">
-          <RoutineRings projectId={id} color={color} max={10} />
+          <RoutineRings projectId={id} color={color} max={10} readOnly />
         </div>
       )
     case 'sessions': {

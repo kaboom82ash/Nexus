@@ -14,7 +14,8 @@ import { scheduleSoon } from '../scheduleOps'
 import { TaskRow } from '../components/TaskRow'
 import { WorkstreamColumn } from '../components/Board'
 import { Card, Empty, ProjectDot, Segmented, useNav } from '../ui'
-import { periodKey } from '../dates'
+import { RoutineDialog } from '../components/RoutineDialog'
+import { routineProgress, toggleRoutineNow } from '../routines'
 import type { Task } from '../types'
 
 /**
@@ -92,14 +93,19 @@ export function Today() {
     .list('blocks')
     .filter((b) => new Date(b.start) >= dayStart && new Date(b.start) < dayEnd)
     .sort((a, b) => a.start.localeCompare(b.start))
+  const [routineOpen, setRoutineOpen] = useState<string | null>(null)
   const callBack = callBackTasks()
   const ids = [...overdue, ...dueToday, ...followUps].map((t) => t.id)
   const sel = useTaskKeys(ids)
+  const cadOrder = { daily: 0, weekly: 1, monthly: 2 }
   const routineToday = p
     .list('routineItems')
-    .filter((i) => i.cadence === 'daily' && (!i.projectId || p.get('projects', i.projectId)?.status === 'active'))
-    .sort((a, b) => (a.projectId ? 1 : 0) - (b.projectId ? 1 : 0))
-  const ticked = new Set(p.list('routineChecks').filter((c) => c.period === periodKey('daily')).map((c) => c.itemId))
+    .filter((i) => !i.projectId || p.get('projects', i.projectId)?.status === 'active')
+    .map((i) => ({ i, prog: routineProgress(i) }))
+    // Daily ones always show; weekly and monthly ones show while still open.
+    .filter(({ i, prog }) => i.cadence === 'daily' || !prog.current || prog.missed > 0)
+    .sort((a, b) => cadOrder[a.i.cadence] - cadOrder[b.i.cadence] || (a.i.projectId ? 1 : 0) - (b.i.projectId ? 1 : 0))
+  const routineLeft = routineToday.reduce((s, { i, prog }) => s + (i.estimateHours ?? 0) * ((prog.current ? 0 : 1) + prog.missed), 0)
 
   return (
     <div className="view">
@@ -132,24 +138,32 @@ export function Today() {
               )
             })}
           </Card>
-          <Card title="Daily routine" actions={<button className="btn btn--sm" onClick={() => nav.go({ name: 'routines' })}>Edit</button>}>
-            {routineToday.length === 0 && <p className="settings__hint">Add daily routine items on the Routines page.</p>}
-            {routineToday.map((i) => (
-              <label key={i.id} className={`ritem ${ticked.has(i.id) ? 'is-done' : ''}`}>
-                <input
-                  type="checkbox"
-                  checked={ticked.has(i.id)}
-                  onChange={() => {
-                    const ch = p.list('routineChecks').find((c) => c.itemId === i.id && c.period === periodKey('daily'))
-                    if (ch) store.remove('routineChecks', ch.id, `Unticked ${i.title}`)
-                    else store.put('routineChecks', { id: crypto.randomUUID(), updatedAt: new Date().toISOString(), itemId: i.id, period: periodKey('daily') }, `Ticked ${i.title}`)
-                  }}
-                />
+          <Card
+            title={
+              <>
+                Routines{' '}
+                {routineLeft > 0 && <span className="rhours small">↻ {formatHours(Math.round(routineLeft * 100) / 100)} to do</span>}
+              </>
+            }
+            actions={<button className="btn btn--sm" onClick={() => nav.go({ name: 'routines' })}>Edit</button>}
+          >
+            {routineToday.length === 0 && <p className="settings__hint">Add routines on the Routines page.</p>}
+            {routineToday.map(({ i, prog }) => (
+              <div key={i.id} className={`ritem ${prog.current ? 'is-done' : ''}`}>
+                <button className={`tcheck ${prog.current ? 'is-on' : ''}`} onClick={() => toggleRoutineNow(i)} aria-label={prog.current ? `Reopen ${i.title}` : `Mark ${i.title} done`}>
+                  {prog.current ? '✓' : prog.state === 'doing' ? '◐' : ''}
+                </button>
                 {i.projectId && <ProjectDot project={p.get('projects', i.projectId)} />}
-                {i.title}
-              </label>
+                <button className="ritem__title" onClick={() => setRoutineOpen(i.id)}>
+                  {i.title}
+                </button>
+                {i.cadence !== 'daily' && <span className="rring__cad">{i.cadence === 'weekly' ? 'W' : 'M'}</span>}
+                {prog.missed > 0 && <span className="ritem__missed" title="Earlier ones still open">+{prog.missed}</span>}
+                {i.estimateHours ? <span className="ritem__hrs">{formatHours(i.estimateHours)}</span> : null}
+              </div>
             ))}
           </Card>
+          {routineOpen && <RoutineDialog itemId={routineOpen} onClose={() => setRoutineOpen(null)} />}
           <Card title={`Call back · ${callBack.length}`}>
             {callBack.length === 0 && <p className="settings__hint">Tasks in a “Call Back” list, or waiting with a follow-up date, show here.</p>}
             {callBack.map((t) => (

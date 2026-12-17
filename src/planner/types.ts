@@ -119,14 +119,36 @@ export interface RoutineItem extends Base {
   /** Save the response as a Markdown file in the folder. */
   saveToFolder?: boolean | null
   lastRunAt?: string | null
+  /** Hours one occurrence takes. Counted apart from task hours. */
+  estimateHours?: number | null
+  /** What each occurrence should produce. */
+  outputKind?: RoutineOutputKind | null
+  /** Describes the expected output, e.g. "Status report for the client". */
+  outputNote?: string | null
+  /** YYYY-MM-DD the routine started; missed periods before it are not counted. */
+  startDate?: string | null
   title: string
   sortOrder: number
 }
+
+export type RoutineOutputKind = 'none' | 'document' | 'task'
+export type RoutineStatus = 'doing' | 'done' | 'skipped'
 
 export interface RoutineCheck extends Base {
   itemId: string
   /** "2026-12-17" | "2026-W51" | "2026-12" */
   period: string
+  /** Missing = done (older records were plain ticks). */
+  status?: RoutineStatus | null
+  /** Hours actually spent. */
+  hours?: number | null
+  completedAt?: string | null
+  notes?: string | null
+  /** The output document: a link or a file name in the project folder. */
+  outputUrl?: string | null
+  outputName?: string | null
+  /** A follow-up task created from this occurrence. */
+  outputTaskId?: string | null
 }
 
 export interface ScheduledBlock extends Base {

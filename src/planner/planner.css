@@ -4025,3 +4025,221 @@ body {
     display: none;
   }
 }
+
+/* ---------- routines tracked like tasks ---------- */
+.ritem__title {
+  all: unset;
+  cursor: pointer;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ritem__title:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.ritem__title:focus-visible {
+  outline: 2px solid var(--accent);
+  border-radius: 4px;
+}
+.ritem.is-done .ritem__title {
+  text-decoration: line-through;
+}
+.ritem.is-doing .tcheck {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.ritem__missed,
+.rring__missed {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--warn);
+  border-radius: 999px;
+  padding: 0 6px;
+  line-height: 16px;
+}
+.rring {
+  position: relative;
+}
+.rring__missed {
+  position: absolute;
+  top: 0;
+  right: 2px;
+}
+.rring.is-doing .rring__txt {
+  fill: var(--warn);
+}
+.ritem__hrs {
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+.rhours {
+  color: var(--accent-soft);
+  font-weight: 500;
+}
+.pcard__stats .rhours b,
+.rhours b {
+  color: inherit;
+}
+.modal__panel:has(.rdlg) {
+  width: min(780px, 100%);
+}
+.rdlg {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rdlg__settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  align-items: flex-end;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elev-2);
+}
+.rdlg__hours {
+  flex-basis: 100%;
+}
+.occ__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.occ__field input {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text);
+  width: 110px;
+}
+.occ__field--wide {
+  flex: 1;
+  min-width: 220px;
+}
+.occ__field--wide input {
+  width: 100%;
+  box-sizing: border-box;
+}
+.occ {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.occ.is-missed {
+  border-left-color: var(--warn);
+}
+.occ.is-current {
+  border-left-color: var(--accent);
+}
+.occ--done {
+  border-left-color: var(--ok) !important;
+}
+.occ__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.occ__state {
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.occ__state--doing {
+  color: var(--warn);
+}
+.occ__state--done {
+  color: var(--ok);
+}
+.occ__state--skipped {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+.occ__grid {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.occ__notes {
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  resize: vertical;
+}
+.occ__out {
+  font-size: 13px;
+  color: var(--accent-soft);
+}
+.occ__task {
+  all: unset;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--accent-soft);
+}
+.occ__task:hover {
+  text-decoration: underline;
+}
+.occ__run {
+  align-self: flex-start;
+}
+.rdlg__hist {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rhist summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 10px;
+  font-size: 13px;
+  list-style: none;
+}
+.rhist summary::-webkit-details-marker {
+  display: none;
+}
+.rhist summary:hover {
+  background: var(--bg-elev-2);
+}
+.rhist[open] summary {
+  background: var(--bg-elev-2);
+}
+.rhist .occ {
+  margin: 6px 0 8px 12px;
+}
+.rdlg__foot {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.modal__panel:has(.rdlg),
+.modal__panel:has(.rprompt),
+.modal__panel:has(.plot) {
+  background: var(--bg-elev);
+  backdrop-filter: none;
+}

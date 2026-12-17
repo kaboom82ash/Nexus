@@ -1,3 +1,4 @@
+import { routineHours } from '../routines'
 import { RoutineRings } from '../components/RoutineRings'
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
@@ -163,9 +164,17 @@ export function Home() {
                       <b>{s.overdue}</b> overdue
                     </span>
                   )}
-                  <span>
-                    <b>{formatHours(s.hoursOpen)}</b> left
+                  <span title="Task hours still open">
+                    <b>{formatHours(s.hoursOpen)}</b> tasks left
                   </span>
+                  {(() => {
+                    const rh = routineHours(pr.id)
+                    return rh.perWeek > 0 ? (
+                      <span className="rhours" title="Routine time, counted apart from tasks">
+                        ↻ <b>{formatHours(rh.perWeek)}</b>/wk routines
+                      </span>
+                    ) : null
+                  })()}
                   {load.available > 0 && (
                     <span>
                       <b>{formatHours(load.booked)}</b>/{formatHours(load.available)} this wk

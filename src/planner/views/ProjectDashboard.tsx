@@ -10,7 +10,7 @@ import { ProjectFiles } from '../components/ProjectFiles'
 import { TileSummary } from '../components/TileSummary'
 import { linkThread } from '../components/TaskPanel'
 import { addFromLine } from '../components/QuickAdd'
-import { ProjectRoutines, SessionEditor } from './Routines'
+import { ProjectRoutines, RoutineHoursLine, SessionEditor } from './Routines'
 import { Gantt } from './Timeline'
 import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
@@ -483,9 +483,10 @@ export function ProjectDashboard({ id }: { id: string }) {
             <b>{s.done}</b>/{s.total} tasks done
           </span>
           <span>
-            <b>{formatHours(s.hoursDone)}</b> done · <b>{formatHours(s.hoursOpen)}</b> left
+            Tasks <b>{formatHours(s.hoursDone)}</b> done · <b>{formatHours(s.hoursOpen)}</b> left
           </span>
           {s.overdue > 0 && <span className="danger-text">{s.overdue} overdue</span>}
+          <RoutineHoursLine projectId={id} />
           <span>
             Weekly budget{' '}
             <input

@@ -265,6 +265,15 @@ this device straight away; the setup steps below are optional.
 - **Projects → workstreams → tasks.** Each project has a dashboard: a board of
   workstreams, focus list, work sessions, files, emails, contacts, calendar,
   key info and activity tiles (rearrange or hide them with *Arrange tiles*).
+  Tiles sit on a 4-column grid: hover a tile's header to set its width (1–4
+  columns), click its name to collapse it to a small chart (workstream
+  progress bars, booked hours, rings, counts, avatars, 14-day activity).
+  *Collapse all* folds the whole page into a summary. The layout is kept on
+  this device.
+- **Home project cards** show one ring per project routine: how many of its
+  recent periods are done, a ✓ when this one is done, and an orange +N when
+  earlier ones are still open. Click a ring to open that routine. Task hours
+  and routine hours are shown separately.
 - **Left panel.** Each project expands (▸) to show its workstreams as a
   checklist with done/total counts. A workstream opens its own page: a
   checklist tab, a timeline tab, progress, and its time slots.
@@ -292,12 +301,33 @@ this device straight away; the setup steps below are optional.
 - **Timeline.** A Gantt chart of every project and workstream over 2, 4 or 8
   weeks or a quarter: bars from first planned work to last deadline, progress,
   daily booked hours, slot shading and due markers. Each project dashboard and
-  workstream page has its own.
+  workstream page has its own. **Click a day** on a row to plot work from
+  what's still open: fill the day with a workstream's unplanned tasks, carry
+  on over the next work days, or tick single tasks (already planned ones are
+  moved). Blocks go into that workstream's slots first, then the project's
+  sessions, then free work hours, around your calendar events.
 - **Routines.** Daily / weekly / monthly planning and core checklists with
   streaks, plus recurring work sessions per project with a weekly budget.
   Each project can also have its own daily / weekly / monthly routines (on the
-  Routines page and as a tile on the project dashboard); daily ones show on
-  Today.
+  Routines page and as a tile on the project dashboard).
+  Routines are tracked like tasks. Click one to open it:
+  - **Hours each time**, counted as routine time and never mixed into task
+    hours (shown per project, on Home cards, Today and the Routines page).
+  - **What it produces:** nothing, a document (paste its link or file name),
+    or a task (one click makes a follow-up task linked to that occurrence).
+  - **Each occurrence** (each day, week or month) has a status (to do, in
+    progress, done, skipped), hours spent, notes and its output, plus a
+    history.
+  - **Nothing resets silently.** A missed day, week or month stays open,
+    marked +N, until you do it or skip it. Today lists daily routines plus any
+    weekly or monthly ones still open.
+  - **Prompts.** Add a Claude prompt to any routine and run it over a folder
+    (the project's folder, or one you choose on this computer). Pick which
+    text files to include; the response streams in, can be saved to the folder
+    as a Markdown file, and the file is recorded as that occurrence's output.
+    Running doesn't tick it: mark it done when you're happy. The Anthropic API
+    key is entered in Settings → Claude, stays in this browser, is never
+    synced, and file contents go to Anthropic only when you click Run.
   *Add sessions to Google Calendar* (asks first) creates them as recurring
   events.
 - **Export & import.** Export one day or the full planner (all projects or the
@@ -323,8 +353,8 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 
 ### Save to Supabase (sync between devices)
 
-1. Create a free project at supabase.com and run
-   `supabase/migrations/0001_planner.sql` in its SQL Editor. Every table has
+1. Create a free project at supabase.com and run the files in
+   `supabase/migrations/` in order (0001 to 0005) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the
@@ -350,6 +380,13 @@ On a project dashboard, *Files → Connect* a folder:
   `drive.readonly`.
 
 Drag a file onto a task to link it.
+
+Routine prompts read text files from a local folder and can write their
+response back into it. In Chrome or Edge the browser asks for read and write
+access the first time you click *Run now*. In the desktop app this goes through
+two narrow calls (`nexus:read-text`, `nexus:write-text`) that only reach folders
+you connected, only read text files up to 200 KB, and never overwrite a file;
+rebuild the desktop app to get them.
 
 ### Google scopes used
 

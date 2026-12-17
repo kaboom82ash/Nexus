@@ -1,3 +1,4 @@
+import { isDone } from './routines'
 /**
  * Export the planner (or one day of it) as Excel or a printable PDF page, and
  * read an edited workbook back as a list of proposed changes that the user
@@ -119,7 +120,7 @@ function dueOn(date: Date, projectIds: Set<string>) {
 
 function dailyRoutines(date: Date, projectIds: Set<string>) {
   const period = periodKey('daily', date)
-  const ticked = new Set(store.list('routineChecks').filter((c) => c.period === period).map((c) => c.itemId))
+  const ticked = new Set(store.list('routineChecks').filter((c) => c.period === period && isDone(c)).map((c) => c.itemId))
   return store
     .list('routineItems')
     .filter((i) => i.cadence === 'daily' && (!i.projectId || projectIds.has(i.projectId)))
@@ -206,7 +207,7 @@ export function exportPlannerXlsx(projectIds: string[], opts: { includeDone: boo
     .filter((i) => !i.projectId || ids.has(i.projectId))
     .sort((a, b) => projectName(a.projectId).localeCompare(projectName(b.projectId)) || a.cadence.localeCompare(b.cadence) || a.sortOrder - b.sortOrder)
     .map((i) => {
-      const done = store.list('routineChecks').some((c) => c.itemId === i.id && c.period === periodKey(i.cadence))
+      const done = store.list('routineChecks').some((c) => c.itemId === i.id && c.period === periodKey(i.cadence) && isDone(c))
       return [i.projectId ? projectName(i.projectId) : 'Personal', i.cadence[0].toUpperCase() + i.cadence.slice(1), i.title, done ? 'Yes' : '']
     })
 
