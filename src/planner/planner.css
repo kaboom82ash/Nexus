@@ -137,8 +137,8 @@ code {
 .qa input,
 .qa select,
 .qa textarea,
-.settings input:not([type='checkbox']),
-.settings select {
+.planner .settings input:not([type='checkbox']),
+.planner .settings select {
   background: var(--bg);
   border: 1px solid var(--border-strong);
   color: var(--text);
@@ -594,7 +594,7 @@ textarea.notes {
   color: var(--text-faint);
   padding: 6px;
 }
-.menu {
+.pmenu {
   position: absolute;
   right: 0;
   top: 26px;
@@ -608,12 +608,12 @@ textarea.notes {
   max-height: 320px;
   overflow-y: auto;
 }
-.menu__label {
+.pmenu__label {
   font-size: 11px;
   color: var(--text-faint);
   padding: 4px 8px;
 }
-.menu__item {
+.pmenu__item {
   display: block;
   width: 100%;
   text-align: left;
@@ -624,13 +624,13 @@ textarea.notes {
   border-radius: 6px;
   font-size: 13px;
 }
-.menu__item:hover {
+.pmenu__item:hover {
   background: var(--bg-elev-2);
 }
-.menu__item--danger {
+.pmenu__item--danger {
   color: var(--danger);
 }
-.menu__sep {
+.pmenu__sep {
   height: 1px;
   background: var(--border);
   margin: 4px 0;

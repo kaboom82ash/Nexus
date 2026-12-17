@@ -129,14 +129,14 @@ export function WorkstreamColumn({
           ⋯
         </button>
         {menu && (
-          <div className="menu" onMouseLeave={() => setMenu(false)}>
-            <div className="menu__label">Move to project</div>
+          <div className="pmenu" onMouseLeave={() => setMenu(false)}>
+            <div className="pmenu__label">Move to project</div>
             {sortedProjects()
               .filter((x) => x.id !== workstream.projectId)
               .map((x) => (
                 <button
                   key={x.id}
-                  className="menu__item"
+                  className="pmenu__item"
                   onClick={() => {
                     moveWorkstream(workstream.id, x.id)
                     setMenu(false)
@@ -145,9 +145,9 @@ export function WorkstreamColumn({
                   {x.icon} {x.name}
                 </button>
               ))}
-            <div className="menu__sep" />
+            <div className="pmenu__sep" />
             <button
-              className="menu__item menu__item--danger"
+              className="pmenu__item pmenu__item--danger"
               onClick={() => {
                 if (all.length === 0 || confirm(`Delete “${workstream.name}” and its ${all.length} tasks?`)) {
                   deleteWorkstream(workstream.id)

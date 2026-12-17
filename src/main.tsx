@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { PasscodeGate } from './components/PasscodeGate'
 import './index.css'
 import './planner/planner.css'
 
@@ -9,7 +10,9 @@ if (!rootEl) throw new Error('Root element #root not found')
 
 createRoot(rootEl).render(
   <StrictMode>
-    <App />
+    <PasscodeGate>
+      <App />
+    </PasscodeGate>
   </StrictMode>,
 )
 
