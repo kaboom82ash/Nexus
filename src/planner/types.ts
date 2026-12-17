@@ -114,6 +114,11 @@ export interface RoutineItem extends Base {
   projectId?: string | null
   cadence: Cadence
   section: 'planning' | 'core'
+  /** Optional Claude prompt run over the project's folder when the routine comes up. */
+  prompt?: string | null
+  /** Save the response as a Markdown file in the folder. */
+  saveToFolder?: boolean | null
+  lastRunAt?: string | null
   title: string
   sortOrder: number
 }

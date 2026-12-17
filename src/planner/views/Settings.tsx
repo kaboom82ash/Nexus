@@ -19,6 +19,7 @@ import {
 } from '../sync'
 import { getMicrosoftClientId, oneDriveAccount, oneDriveSignOut, setMicrosoftClientId } from '../files'
 import { DOW_SHORT } from '../dates'
+import { CLAUDE_MODEL, hasClaudeKey, setClaudeKey } from '../claude'
 import { Card, errorText, useAsync, useNav } from '../ui'
 import { isMockMode } from '../../lib/gmail'
 import { COLLECTIONS, type PlannerData } from '../types'
@@ -340,6 +341,50 @@ function ConnectionsCard() {
   )
 }
 
+function ClaudeCard() {
+  const [has, setHas] = useState(hasClaudeKey())
+  const [draft, setDraft] = useState('')
+  return (
+    <Card title="Claude (routine prompts)">
+      <p className="settings__hint">
+        Routines can carry a prompt that Claude runs over a project folder (✨ next to a routine). Paste an Anthropic API key from
+        console.anthropic.com → API keys. The key stays in this browser only: it is not synced to Supabase or your other devices, and it is
+        sent only to Anthropic. Anyone who can use this browser profile can use it, so remove it on shared computers. Runs use {CLAUDE_MODEL} and
+        are billed to that key.
+      </p>
+      {has ? (
+        <div className="row">
+          <span className="chip">Key saved on this device</span>
+          <button
+            className="btn btn--sm btn--danger"
+            onClick={() => {
+              setClaudeKey('')
+              setHas(false)
+            }}
+          >
+            Remove key
+          </button>
+        </div>
+      ) : (
+        <div className="row">
+          <input type="password" placeholder="sk-ant-…" value={draft} autoComplete="off" onChange={(e) => setDraft(e.target.value)} />
+          <button
+            className="btn btn--primary"
+            disabled={!draft.trim().startsWith('sk-ant-')}
+            onClick={() => {
+              setClaudeKey(draft)
+              setDraft('')
+              setHas(true)
+            }}
+          >
+            Save key
+          </button>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 function SchedulingCard() {
   const p = usePlanner()
   const s = p.settings
@@ -407,6 +452,7 @@ export function Settings() {
       <ImportCard />
       <SupabaseCard />
       <ConnectionsCard />
+      <ClaudeCard />
       <SchedulingCard />
     </div>
   )

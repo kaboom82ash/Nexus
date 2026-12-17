@@ -114,6 +114,29 @@ ipcMain.handle('nexus:list-folder', async (_e, p) => {
   return out
 })
 
+ipcMain.handle('nexus:read-text', async (_e, p, maxBytes) => {
+  if (!isAllowed(p)) throw new Error('Not allowed — choose the folder again in the project settings.')
+  const full = fs.realpathSync(path.resolve(p))
+  const st = await fs.promises.stat(full)
+  if (!st.isFile()) throw new Error('Not a file.')
+  const cap = Math.min(Number(maxBytes) || 200000, 1000000)
+  if (st.size > cap) throw new Error(`${path.basename(full)} is too large to read.`)
+  return fs.promises.readFile(full, 'utf8')
+})
+
+// Writes a new file directly inside an allowed folder; never overwrites.
+ipcMain.handle('nexus:write-text', async (_e, dir, name, text) => {
+  if (!isAllowed(dir)) throw new Error('Not allowed — choose the folder again in the project settings.')
+  const root = fs.realpathSync(path.resolve(dir))
+  const base = path.basename(String(name)).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/^\.+/, '') || 'note.md'
+  const ext = path.extname(base)
+  const stem = base.slice(0, base.length - ext.length)
+  let target = path.join(root, base)
+  for (let i = 2; fs.existsSync(target) && i < 100; i++) target = path.join(root, `${stem} (${i})${ext}`)
+  await fs.promises.writeFile(target, String(text), { encoding: 'utf8', flag: 'wx' })
+  return path.basename(target)
+})
+
 ipcMain.handle('nexus:open-path', async (_e, p) => {
   if (!isAllowed(p)) return 'Not allowed — choose the folder again in the project settings.'
   return shell.openPath(path.resolve(p)) // '' on success, else an error message

@@ -8,4 +8,6 @@ contextBridge.exposeInMainWorld('nexusDesktop', {
   listFolder: (p) => ipcRenderer.invoke('nexus:list-folder', String(p)),
   openPath: (p) => ipcRenderer.invoke('nexus:open-path', String(p)),
   showInFolder: (p) => ipcRenderer.invoke('nexus:show-in-folder', String(p)),
+  readText: (p, maxBytes) => ipcRenderer.invoke('nexus:read-text', String(p), Number(maxBytes)),
+  writeText: (dir, name, text) => ipcRenderer.invoke('nexus:write-text', String(dir), String(name), String(text)),
 })

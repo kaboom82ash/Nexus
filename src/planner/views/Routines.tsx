@@ -4,6 +4,7 @@ import { sortedProjects, workstreamsOf } from '../actions'
 import { DOW_SHORT, addDays, atMinutes, formatHours, periodKey, startOfDay, timeToMinutes } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
 import { createWeeklyEvent } from '../google'
+import { RoutinePromptDialog } from '../components/RoutinePrompt'
 import { Card, InlineText, ProgressBar, errorText } from '../ui'
 import type { Cadence, RoutineItem, RoutineSession } from '../types'
 
@@ -52,6 +53,7 @@ function RoutineCell({
 }) {
   const p = usePlanner()
   const [text, setText] = useState('')
+  const [promptFor, setPromptFor] = useState<string | null>(null)
   const period = periodKey(cadence)
   const items = p
     .list('routineItems')
@@ -82,6 +84,14 @@ function RoutineCell({
               title="Click to edit (clear the text to delete)"
             />
             {st > 1 && <span className="streak" title={`${st} in a row`}>🔥{st}</span>}
+            <button
+              className={`ritem__ai ${i.prompt ? 'has-prompt' : ''}`}
+              title={i.prompt ? `Run its prompt: ${i.prompt.slice(0, 120)}` : 'Add a Claude prompt that runs over a folder'}
+              aria-label={i.prompt ? `Run prompt for ${i.title}` : `Add prompt to ${i.title}`}
+              onClick={() => setPromptFor(i.id)}
+            >
+              {i.prompt ? '▶' : '✨'}
+            </button>
           </div>
         )
       })}
@@ -106,6 +116,7 @@ function RoutineCell({
           e.stopPropagation()
         }}
       />
+      {promptFor && <RoutinePromptDialog itemId={promptFor} onClose={() => setPromptFor(null)} />}
     </div>
   )
 }

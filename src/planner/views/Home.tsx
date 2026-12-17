@@ -1,3 +1,4 @@
+import { RoutineRings } from '../components/RoutineRings'
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
 import { createProject, projectStats, sortedProjects, workstreamsOf } from '../actions'
@@ -195,6 +196,7 @@ export function Home() {
                       )
                     })}
                 </div>
+                <RoutineRings projectId={pr.id} color={pr.color} />
                 <div className="pcard__next">
                   {next
                     ? `Next session ${next.toLocaleDateString(undefined, { weekday: 'short' })} ${formatTime(next)}`

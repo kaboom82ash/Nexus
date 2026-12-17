@@ -39,11 +39,14 @@ interface DesktopBridge {
   listFolder: (p: string) => Promise<DesktopEntry[]>
   openPath: (p: string) => Promise<string>
   showInFolder: (p: string) => Promise<void>
+  /** Newer desktop builds only. */
+  readText?: (p: string, maxBytes: number) => Promise<string>
+  writeText?: (dir: string, name: string, text: string) => Promise<string>
 }
 declare global {
   interface Window {
     nexusDesktop?: DesktopBridge
-    showDirectoryPicker?: (opts?: { id?: string; mode?: 'read' }) => Promise<FileSystemDirectoryHandle>
+    showDirectoryPicker?: (opts?: { id?: string; mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
   }
 }
 
@@ -83,7 +86,7 @@ async function idbGet<T>(key: string): Promise<T | undefined> {
 }
 
 /** Ask the user for a folder. Returns { ref, label } to save on the source. */
-export async function pickLocalFolder(): Promise<{ ref: string; label: string } | null> {
+export async function pickLocalFolder(mode: 'read' | 'readwrite' = 'read'): Promise<{ ref: string; label: string } | null> {
   const d = desktop()
   if (d) {
     const p = await d.pickFolder()
@@ -93,15 +96,15 @@ export async function pickLocalFolder(): Promise<{ ref: string; label: string } 
   if (!window.showDirectoryPicker) {
     throw new Error('This browser cannot open local folders. Use Chrome or Edge, or the Nexus desktop app.')
   }
-  const handle = await window.showDirectoryPicker({ mode: 'read' })
+  const handle = await window.showDirectoryPicker({ mode })
   const key = `h:${crypto.randomUUID()}`
   await idbPut(key, handle)
   return { ref: key, label: handle.name }
 }
 
 type PermHandle = FileSystemDirectoryHandle & {
-  queryPermission?: (o: { mode: 'read' }) => Promise<PermissionState>
-  requestPermission?: (o: { mode: 'read' }) => Promise<PermissionState>
+  queryPermission?: (o: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
+  requestPermission?: (o: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
   values?: () => AsyncIterable<FileSystemHandle>
 }
 
@@ -116,12 +119,12 @@ export class FolderOnOtherDevice extends Error {
   }
 }
 
-async function getHandle(ref: string, interactive: boolean): Promise<PermHandle> {
+async function getHandle(ref: string, interactive: boolean, mode: 'read' | 'readwrite' = 'read'): Promise<PermHandle> {
   const h = (await idbGet<PermHandle>(ref)) ?? null
   if (!h) throw new FolderOnOtherDevice()
   if (h.queryPermission) {
-    let state = await h.queryPermission({ mode: 'read' })
-    if (state !== 'granted' && interactive && h.requestPermission) state = await h.requestPermission({ mode: 'read' })
+    let state = await h.queryPermission({ mode })
+    if (state !== 'granted' && interactive && h.requestPermission) state = await h.requestPermission({ mode })
     if (state !== 'granted') throw new FolderPermissionNeeded()
   }
   return h
@@ -214,6 +217,91 @@ export async function localPreviewUrl(src: FileSource, entry: FileEntry): Promis
   for (const p of parts) dir = (await dir.getDirectoryHandle(p)) as PermHandle
   const file = await (await dir.getFileHandle(fileName)).getFile()
   return URL.createObjectURL(file)
+}
+
+// ---- Text files in a local folder (routine prompts) ------------------------------
+const TEXT_EXT = /\.(md|markdown|txt|csv|tsv|json|ya?ml|xml|html?|log|ini|toml|rtf|tex|org)$/i
+export const MAX_FILE_BYTES = 200_000
+
+export interface TextFile {
+  ref: string
+  name: string
+  size: number
+  modified: string | null
+}
+
+/** Text-like files in the folder and its direct subfolders, newest first. */
+export async function listTextFiles(src: FileSource, interactive: boolean): Promise<TextFile[]> {
+  const top = await listLocal(src, interactive)
+  const root = src.ref.startsWith('path:') ? src.ref.slice(5) : ''
+  const out: TextFile[] = []
+  const take = (e: FileEntry) => {
+    if (e.isFolder || !TEXT_EXT.test(e.name)) return
+    const name = root && e.ref.startsWith(root) ? e.ref.slice(root.length).replace(/^[\\/]+/, '') : e.ref
+    out.push({ ref: e.ref, name, size: e.size ?? 0, modified: e.modified })
+  }
+  top.forEach(take)
+  for (const d of top.filter((e) => e.isFolder).slice(0, 20)) {
+    try {
+      const sub = src.ref.startsWith('path:') ? await listDesktopDir(d.ref) : await listLocal(src, false, d.ref)
+      sub.forEach(take)
+    } catch {
+      /* unreadable subfolder: skip */
+    }
+  }
+  return out.sort((a, b) => (b.modified ?? '').localeCompare(a.modified ?? ''))
+}
+
+async function listDesktopDir(full: string): Promise<FileEntry[]> {
+  const entries = await desktop()!.listFolder(full)
+  return entries.map((e) => ({ key: e.path, source: 'local', sourceId: '', name: e.name, ref: e.path, mimeType: '', size: e.isDir ? null : e.size, modified: new Date(e.mtime).toISOString(), url: null, isFolder: e.isDir }))
+}
+
+export async function readTextFile(src: FileSource, ref: string): Promise<string> {
+  if (src.ref.startsWith('path:')) {
+    const d = desktop()
+    if (!d?.readText) throw new Error('Update the Nexus desktop app to read files for routine prompts.')
+    return d.readText(ref, MAX_FILE_BYTES)
+  }
+  let dir: PermHandle = await getHandle(src.ref, true)
+  const parts = ref.split('/').filter(Boolean)
+  const name = parts.pop()!
+  for (const p of parts) dir = (await dir.getDirectoryHandle(p)) as PermHandle
+  const file = await (await dir.getFileHandle(name)).getFile()
+  if (file.size > MAX_FILE_BYTES) throw new Error(`${name} is larger than ${Math.round(MAX_FILE_BYTES / 1000)} KB`)
+  return file.text()
+}
+
+/** Ask for write access now, while the click that started a run still counts as a user gesture. */
+export async function ensureWritable(src: FileSource): Promise<void> {
+  if (src.ref.startsWith('path:')) return
+  await getHandle(src.ref, true, 'readwrite')
+}
+
+/** Write a new text file at the top of the folder; never overwrites. Returns the file name used. */
+export async function writeTextFile(src: FileSource, fileName: string, text: string): Promise<string> {
+  const safe = fileName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/^\.+/, '').slice(0, 120) || 'note.md'
+  if (src.ref.startsWith('path:')) {
+    const d = desktop()
+    if (!d?.writeText) throw new Error('Update the Nexus desktop app to save responses to the folder.')
+    return d.writeText(src.ref.slice(5), safe, text)
+  }
+  const dir = await getHandle(src.ref, true, 'readwrite')
+  let name = safe
+  const dot = safe.lastIndexOf('.')
+  for (let i = 2; i < 100; i++) {
+    try {
+      await dir.getFileHandle(name)
+      name = dot > 0 ? `${safe.slice(0, dot)} (${i})${safe.slice(dot)}` : `${safe} (${i})`
+    } catch {
+      break
+    }
+  }
+  const fh = await dir.getFileHandle(name, { create: true })
+  const w = await (fh as FileSystemFileHandle & { createWritable: () => Promise<FileSystemWritableFileStream> }).createWritable()
+  await w.write(text)
+  await w.close()
+  return name
 }
 
 // ---- OneDrive (Microsoft Graph) ------------------------------------------------
