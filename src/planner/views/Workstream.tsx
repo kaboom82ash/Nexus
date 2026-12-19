@@ -14,13 +14,14 @@ import { WsMailIcon, WsMailList, useMailVersion, wsFreshCount } from '../compone
 import { WorkLog, workLogEntries } from '../components/WorkLog'
 import { useTileDrag } from '../components/TileDrag'
 import { Quicklinks } from '../components/ProjectHeader'
+import { References, referenceCount } from '../components/References'
 import { WsColorPicker, wsColor } from '../components/WsStyle'
 import { WsRoutineRings } from '../components/RoutineRings'
 import { WsFiles } from '../components/WsFiles'
 import { WsTimeline, wsDeliverables } from '../components/WsTimeline'
 import { blockingPrereqs, wsRelations } from '../actions'
 
-const WS_TILES = ['slots', 'timeline', 'tasks', 'worklog', 'emails', 'files', 'links', 'bookmarks'] as const
+const WS_TILES = ['slots', 'timeline', 'tasks', 'worklog', 'emails', 'references', 'links', 'files', 'bookmarks'] as const
 type WsTile = (typeof WS_TILES)[number]
 const WS_NAMES: Record<WsTile, string> = {
   tasks: 'Tasks',
@@ -31,11 +32,12 @@ const WS_NAMES: Record<WsTile, string> = {
   slots: 'Work time: where its tasks go',
   links: 'Linked workstreams',
   bookmarks: 'Bookmarks & web',
+  references: 'References: files, web, notes',
 }
-const WS_ICONS: Record<WsTile, string> = { timeline: '🕘', tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖' }
+const WS_ICONS: Record<WsTile, string> = { timeline: '🕘', tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖', references: '📚' }
 /** Each tile's icon colour (the icon sits on a tinted round badge). */
-const WS_ICON_COLORS: Record<WsTile, string> = { timeline: '#ec4899', tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4' }
-const WS_SPAN: Record<WsTile, 2 | 4> = { timeline: 4, tasks: 2, worklog: 2, emails: 4, files: 2, slots: 4, links: 2, bookmarks: 2 }
+const WS_ICON_COLORS: Record<WsTile, string> = { timeline: '#ec4899', tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4', references: '#f97316' }
+const WS_SPAN: Record<WsTile, 2 | 4> = { timeline: 4, tasks: 2, worklog: 2, emails: 4, files: 2, slots: 4, links: 2, bookmarks: 2, references: 4 }
 const WS_LAYOUT_KEY = 'nexus.planner.wsLayout.v1'
 interface WsLayout {
   order: WsTile[]
@@ -65,13 +67,20 @@ function loadWsLayout(): WsLayout {
         hidden = hidden.filter((k) => k !== 'timeline')
         collapsed = collapsed.filter((k) => k !== 'timeline')
       }
+      if ((raw.v ?? 1) < 4) {
+        // v4: one References tile takes the place of Files and Bookmarks.
+        order = order.filter((k) => k !== 'references')
+        const at = order.indexOf('files')
+        order.splice(at >= 0 ? at : order.length, 0, 'references')
+        hidden = [...new Set([...hidden.filter((k) => k !== 'references'), 'files', 'bookmarks'] as WsTile[])]
+      }
       for (const k of WS_TILES) if (!order.includes(k)) order.push(k)
       return { order, hidden, collapsed, span: raw.span ?? {} }
     }
   } catch {
     /* fall through */
   }
-  return { order: [...WS_TILES], hidden: ['links', 'bookmarks'], collapsed: [], span: {} }
+  return { order: [...WS_TILES], hidden: ['links', 'files', 'bookmarks'], collapsed: [], span: {} }
 }
 
 /**
@@ -92,7 +101,7 @@ export function WorkstreamView({ id }: { id: string }) {
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
     setLayout(next)
-    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...next, v: 3 }))
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...next, v: 4 }))
   })
   const ws = p.get('workstreams', id)
   const pr = ws && p.get('projects', ws.projectId)
@@ -119,7 +128,7 @@ export function WorkstreamView({ id }: { id: string }) {
 
   const saveLayout = (l: WsLayout) => {
     setLayout(l)
-    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...l, v: 3 }))
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...l, v: 4 }))
   }
   const linkedMail = p.list('links').filter((l) => l.kind === 'email' && l.taskId && taskIds.has(l.taskId))
   const fresh = wsFreshCount(id)
@@ -132,6 +141,7 @@ export function WorkstreamView({ id }: { id: string }) {
     slots: { count: p.list('routineSessions').filter((x) => x.workstreamId === id).length, countLabel: 'set' },
     links: { count: rel.prereqs.length + rel.posts.length + rel.related.length, alert: blockingPrereqs(id).length > 0, countLabel: 'linked' },
     bookmarks: { count: p.list('bookmarks').filter((b) => b.workstreamId === id).length, countLabel: 'saved' },
+    references: { count: referenceCount({ projectIds: [ws.projectId], workstreamId: id }), countLabel: 'saved' },
     files: {
       count:
         p.list('links').filter((l) => !l.taskId && l.meta.workstreamId === id && (l.kind === 'file' || l.kind === 'url')).length +
@@ -221,6 +231,8 @@ export function WorkstreamView({ id }: { id: string }) {
         return <Bookmarks projectId={pr.id} workstreamId={id} />
       case 'files':
         return <WsFiles ws={ws} />
+      case 'references':
+        return <References scope={{ projectIds: [ws.projectId], workstreamId: id }} />
     }
   }
 

@@ -1,4 +1,6 @@
 import { ProjectMailSearch } from '../components/ProjectMailSearch'
+import { References, referenceCount } from '../components/References'
+import { suggestForToday, todaysFocus } from '../components/DayFlow'
 import { useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
 import { childProjects, compareUrgency, projectFamily, deleteProject, isWithin, projectTree, setProjectParent, isOverdue, projectStats, tasksOf } from '../actions'
@@ -27,9 +29,14 @@ import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
 import type { Project } from '../types'
 
-const TILES = ['sessions', 'routines', 'board', 'timeline', 'calendar', 'focus', 'subprojects', 'files', 'bookmarks', 'feed', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+const TILES = ['sessions', 'now', 'board', 'routines', 'inbox', 'references', 'subprojects', 'timeline', 'calendar', 'focus', 'files', 'bookmarks', 'feed', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+/** Shown by default: what you need every day. The rest are a click away (＋ Add a tile). */
+const CORE: TileKey[] = ['sessions', 'now', 'board', 'routines', 'inbox', 'references', 'subprojects']
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
+  now: 'Now: in progress & up next',
+  inbox: 'Inbox: email & feed',
+  references: 'References: files, web, notes',
   // emails: workstream mail plus mail tagged to the project
   board: 'Workstreams',
   timeline: 'Timeline',
@@ -48,6 +55,9 @@ const TILE_NAMES: Record<TileKey, string> = {
   activity: 'Activity',
 }
 const TILE_ICONS: Record<TileKey, string> = {
+  now: '▶',
+  inbox: '📥',
+  references: '📚',
   routines: '🔁',
   board: '🗂',
   timeline: '▤',
@@ -68,6 +78,9 @@ const LAYOUT_KEY = 'nexus.planner.layout.v1'
 type Width = 1 | 2 | 3 | 4
 /** Default width of each tile on the 4-column grid. */
 const DEFAULT_SPAN: Record<TileKey, Width> = {
+  now: 2,
+  inbox: 2,
+  references: 4,
   board: 4,
   timeline: 4,
   calendar: 4,
@@ -91,9 +104,12 @@ interface Layout {
   span: Partial<Record<TileKey, Width>>
 }
 
+const DEFAULT_LAYOUT = (): Layout => ({ order: [...TILES], hidden: TILES.filter((k) => !CORE.includes(k)), collapsed: [], span: {} })
+
 function loadLayout(): Layout {
   try {
     const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}')
+    if (!raw.order?.length) return DEFAULT_LAYOUT()
     let order: TileKey[] = (raw.order ?? []).filter((k: TileKey) => TILES.includes(k))
     if (order.length && (raw.v ?? 1) < 2) {
       // v2: routines go first; the new calendar and sub-project tiles sit next to their neighbours.
@@ -112,10 +128,18 @@ function loadLayout(): Layout {
       collapsed = collapsed.filter((k) => k !== 'sessions')
       if (raw.span) delete raw.span.sessions
     }
+    if (order.length && (raw.v ?? 1) < 4) {
+      // v4: a slimmer dashboard. Now, Inbox and References lead; the tiles they
+      // replace (focus, files, bookmarks, feed, emails) and the occasional ones
+      // are hidden, a click away under ＋ Add a tile.
+      order = [...CORE, ...order.filter((k) => !CORE.includes(k))]
+      hidden = [...new Set([...hidden.filter((k) => !CORE.includes(k)), ...TILES.filter((k) => !CORE.includes(k))])]
+      collapsed = collapsed.filter((k) => !CORE.includes(k))
+    }
     for (const k of TILES) if (!order.includes(k)) order.push(k)
     return { order, hidden, collapsed, span: raw.span ?? {} }
   } catch {
-    return { order: [...TILES], hidden: [], collapsed: [], span: {} }
+    return DEFAULT_LAYOUT()
   }
 }
 
@@ -141,6 +165,52 @@ function EditSessions({ projectId }: { projectId: string }) {
         {open ? '▾' : '▸'} ✎ Edit sessions and workstream slots
       </button>
       {open && <SessionEditor projectId={projectId} compact />}
+    </div>
+  )
+}
+
+/** What is being worked on now (with its timer) and what to pick up next. */
+function NowTile({ ids }: { ids: string[] }) {
+  const p = usePlanner()
+  const set = new Set(ids)
+  const doing = p.list('tasks').filter((t) => set.has(t.projectId) && t.status === 'doing')
+  const focus = new Set(todaysFocus())
+  const next = suggestForToday()
+    .filter((t) => set.has(t.projectId) && t.status !== 'doing')
+    .sort((a, b) => Number(focus.has(b.id)) - Number(focus.has(a.id)))
+    .slice(0, 5)
+  return (
+    <div className="nowtile">
+      <div className="panel-sub">▶ In progress {doing.length > 0 && <span className="dim">{doing.length}</span>}</div>
+      {doing.length ? doing.map((t) => <TaskRow key={t.id} task={t} startable showProject={ids.length > 1} />) : <p className="settings__hint">Nothing in progress. Press ▶ on a task to start it and its timer.</p>}
+      <div className="panel-sub">⏭ Up next</div>
+      {next.length ? next.map((t) => <TaskRow key={t.id} task={t} startable showProject={ids.length > 1} />) : <p className="settings__hint">Nothing waiting. Add a task above.</p>}
+    </div>
+  )
+}
+
+/** Email (saved scan, tagged and workstream mail) and the feed from digested sites, in one place. */
+function InboxTile({ project, projectIds }: { project: Project; projectIds: string[] }) {
+  const p = usePlanner()
+  const [tab, setTabState] = useState<'email' | 'feed'>(() => (localStorage.getItem('nexus.planner.inboxTab') === 'feed' ? 'feed' : 'email'))
+  const setTab = (t: 'email' | 'feed') => {
+    setTabState(t)
+    localStorage.setItem('nexus.planner.inboxTab', t)
+  }
+  const set = new Set(projectIds)
+  const unread = p.list('feed').filter((x) => set.has(x.projectId) && !x.readAt).length
+  const mail = projectMailCount(projectIds)
+  return (
+    <div className="inboxtile">
+      <div className="pl-seg" role="tablist">
+        <button role="tab" aria-selected={tab === 'email'} className={`pl-seg__btn ${tab === 'email' ? 'is-on' : ''}`} onClick={() => setTab('email')}>
+          ✉️ Email {mail.fresh ? <span className="badge badge--alert">{mail.fresh}</span> : null}
+        </button>
+        <button role="tab" aria-selected={tab === 'feed'} className={`pl-seg__btn ${tab === 'feed' ? 'is-on' : ''}`} onClick={() => setTab('feed')}>
+          📰 Feed {unread ? <span className="badge badge--alert">{unread}</span> : null}
+        </button>
+      </div>
+      {tab === 'email' ? <EmailsTile project={project} projectIds={projectIds} /> : <ProjectFeed projectId={project.id} projectIds={projectIds} />}
     </div>
   )
 }
@@ -236,7 +306,7 @@ export function ProjectDashboard({ id }: { id: string }) {
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
     setLayout(next)
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...next, v: 3 }))
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...next, v: 4 }))
   })
   if (!project) return <Empty icon="🤷" title="Project not found" />
   const foldHead = (v: boolean) => {
@@ -246,7 +316,7 @@ export function ProjectDashboard({ id }: { id: string }) {
 
   const saveLayout = (l: typeof layout) => {
     setLayout(l)
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...l, v: 3 }))
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...l, v: 4 }))
   }
   const move = (k: TileKey, d: -1 | 1) => {
     const order = [...layout.order]
@@ -304,6 +374,12 @@ export function ProjectDashboard({ id }: { id: string }) {
     emails: mail.fresh ? { count: mail.fresh, alert: true, countLabel: 'new' } : { count: mail.tagged, countLabel: 'tagged' },
     contacts: { count: new Set(p.list('tasks').filter((t) => famSet.has(t.projectId)).flatMap((t) => t.contactIds)).size, countLabel: 'on tasks' },
     activity: { count: activity.length, countLabel: 'recent' },
+    now: { count: p.list('tasks').filter((t) => famSet.has(t.projectId) && t.status === 'doing').length, countLabel: 'in progress' },
+    inbox: (() => {
+      const un = p.list('feed').filter((x) => famSet.has(x.projectId) && !x.readAt).length + mail.fresh
+      return un ? { count: un, alert: true, countLabel: 'new' } : { count: mail.tagged, countLabel: 'tagged' }
+    })(),
+    references: { count: referenceCount({ projectIds: fam }), countLabel: 'saved' },
   }
   const widthOf = (k: TileKey): Width => layout.span[k] ?? DEFAULT_SPAN[k]
   /** Shared tile frame: width picker, collapse toggle and, when collapsed, a graphical summary. */
@@ -359,7 +435,11 @@ export function ProjectDashboard({ id }: { id: string }) {
   }
 
   const tileActions = (k: TileKey) =>
-    customize ? (
+    !customize ? (
+      <button className="icon-btn ptile__hide" onClick={() => toggle(k)} title="Hide this tile (＋ Add a tile brings it back)" aria-label={`Hide ${TILE_NAMES[k]}`}>
+        ✕
+      </button>
+    ) : customize ? (
       <span className="row">
         <button className="icon-btn" onClick={() => move(k, -1)} title="Move up">
           ↑
@@ -464,6 +544,12 @@ export function ProjectDashboard({ id }: { id: string }) {
             <EditSessions projectId={id} />
           </>,
         )
+      case 'now':
+        return frame(k, <NowTile ids={fam} />)
+      case 'inbox':
+        return frame(k, <InboxTile project={project} projectIds={fam} />)
+      case 'references':
+        return frame(k, <References scope={{ projectIds: fam }} />)
       case 'files':
         return frame(
           k,
@@ -604,6 +690,28 @@ export function ProjectDashboard({ id }: { id: string }) {
               >
                 {allCollapsed ? '▾ Expand tiles' : '▸ Collapse tiles'}
               </button>
+              {layout.hidden.length > 0 && (
+                <select
+                  className="btn btn--sm ptile__addsel"
+                  value=""
+                  aria-label="Add a tile"
+                  onChange={(e) => {
+                    const k = e.target.value as TileKey
+                    if (!k) return
+                    saveLayout({ ...layout, hidden: layout.hidden.filter((x) => x !== k), collapsed: layout.collapsed.filter((x) => x !== k) })
+                    requestAnimationFrame(() => document.getElementById(`tile-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+                  }}
+                >
+                  <option value="">＋ Add a tile…</option>
+                  {layout.hidden
+                    .filter((k) => k !== 'subprojects' || kids.length > 0)
+                    .map((k) => (
+                      <option key={k} value={k}>
+                        {TILE_ICONS[k]} {TILE_NAMES[k]}
+                      </option>
+                    ))}
+                </select>
+              )}
               <button className={`btn btn--sm ${customize ? 'btn--primary' : ''}`} onClick={() => setCustomize((c) => !c)}>
                 {customize ? 'Done arranging' : 'Arrange tiles'}
               </button>

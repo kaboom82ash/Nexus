@@ -516,6 +516,26 @@ this device straight away; the setup steps below are optional.
   then recent linked files by project; pick a project to also browse its
   connected folders. Each page filters by project (chips with counts) and has
   a search box; Email filters tagged vs on tasks, Files by where the file is.
+- **References.** Files and folders, web pages (links and bookmarks) and
+  notes or recordings (OneNote, Evernote, Otter) are one **📚 References**
+  list on a project, a workstream and a task. Filter by type or 📌 Pinned,
+  search, and pin any item; web pages also have 📰 Digest and ✨ Ask/Run.
+  Add a file or folder, a web page (kept as a bookmark on a project or
+  workstream, as a link on a task) or a note; 📂 Project folders connects and
+  browses folders. A task also shows its workstream's and project's bookmarks
+  and pinned references ("From its project"). Emails stay in their own list.
+- **Task panel: Do, Context, History.** Do has everything to get it done
+  (status, priority, estimate, when, notifications, output, routine,
+  checklist, notes). Context has its References, then Emails, Dependencies,
+  People and Calendar. History shows hours logged against the estimate, days
+  worked and everything that happened.
+- **A slimmer project dashboard.** By default it shows Work sessions, **▶ Now**
+  (in progress with timers, then up next, today's picks first), Workstreams,
+  Routines, **📥 Inbox** (email and the feed in one tile) and **📚
+  References** (sub-projects too, when there are any). Every other tile is under
+  **＋ Add a tile…**, and ✕ on a tile hides it again. Existing layouts are
+  slimmed the same way once. A workstream page swaps Files and Bookmarks for
+  one References tile.
 - **Start, with a timer.** ▶ Start on a task starts a timer; the button and
   a bar at the top of every page show the time running. ⏸ Pause, ✓ Done or the
   bar's buttons stop it and log the time as work on the task's workstream (it
@@ -651,7 +671,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0020) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0021) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

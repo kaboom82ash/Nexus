@@ -23,7 +23,7 @@ export function normalizeUrl(raw: string): string | null {
     return null
   }
 }
-const host = (url: string) => {
+export const host = (url: string) => {
   try {
     return new URL(url).hostname.replace(/^www\./, '')
   } catch {

@@ -34,19 +34,24 @@ import { TaskRoutineCard } from './TaskRoutine'
 import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
 import { TimerButton, stopTimerUI } from './Timer'
-import { InlineText, Segmented, errorText, useAsync, useNav } from '../ui'
+import { References, referencesFor } from './References'
+import { InlineText, ProgressBar, Segmented, errorText, useAsync, useNav } from '../ui'
 import { fileIcon, openLocal, openLocalFileRef } from '../files'
-import { FolderPeek, LinkFilePicker, webLink, type PickedFile } from './LinkFile'
+import { FolderPeek } from './LinkFile'
 import { DigestToggle } from './ProjectFeed'
 import { TaskWorkTime } from './WorkTime'
 import { TaskReminders } from './Notifications'
-import { NOTE_ICON, NOTE_LABEL, NotesTab, isNoteLink, type NoteApp } from './NoteLinks'
+import { NOTE_ICON, NOTE_LABEL, isNoteLink, type NoteApp } from './NoteLinks'
 import type { LinkedItem, Task } from '../types'
 
-type Tab = 'links' | 'notes' | 'emails' | 'files' | 'deps' | 'contacts' | 'calendar' | 'activity'
+type Tab = 'emails' | 'deps' | 'contacts' | 'calendar'
+const TABS: Tab[] = ['emails', 'deps', 'contacts', 'calendar']
 const TAB_KEY = 'nexus.planner.panelTab'
-type Sec = 'all' | 'details' | 'when' | 'output' | 'routine' | 'checklist' | 'notes' | 'related'
-const SEC_KEY = 'nexus.planner.panelSec'
+/** The panel's three tabs. The parts inside Do keep their own names. */
+type Sec = 'do' | 'context' | 'history'
+type Part = 'details' | 'when' | 'output' | 'routine' | 'checklist' | 'notes' | 'related'
+const SECS: Sec[] = ['do', 'context', 'history']
+const SEC_KEY = 'nexus.planner.panelSec2'
 
 export function composeUrl(to: string[], subject: string, body = ''): string {
   const u = new URL('https://mail.google.com/mail/')
@@ -309,100 +314,8 @@ function ContactsTab({ task }: { task: Task }) {
   )
 }
 
-function linkToTask(task: Task, l: PickedFile, what = 'file') {
-  store.transact(`Linked “${l.title}”`, () => {
-    store.put('links', {
-      ...l,
-      id: newId(),
-      updatedAt: new Date().toISOString(),
-      taskId: task.id,
-      projectId: task.projectId,
-      pinned: false,
-    })
-    logActivity(task.projectId, task.id, `Linked ${what} “${l.title}”`)
-    touchTask(task.id)
-  })
-}
 
-function FilesTab({ task }: { task: Task }) {
-  const p = usePlanner()
-  const links = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'file')
-  const attachments = p
-    .list('links')
-    .filter((l) => l.taskId === task.id && l.kind === 'email')
-    .flatMap((l) => ((l.meta.attachments as { name: string }[]) ?? []).map((a) => ({ ...a, url: l.url, from: l.title })))
-  return (
-    <div>
-      {links.length === 0 && attachments.length === 0 && <p className="settings__hint">No files or folders linked yet. Link one from a project folder, this computer, Google Drive or OneDrive.</p>}
-      {links.map((l) => (
-        <LinkRow key={l.id} link={l} onRemove={() => store.remove('links', l.id, 'Unlinked file')} />
-      ))}
-      {attachments.length > 0 && (
-        <>
-          <div className="panel-sub">Attachments in linked emails</div>
-          {attachments.map((a, i) => (
-            <a key={i} className="linkrow" href={a.url} target="_blank" rel="noreferrer">
-              <span className="linkrow__icon">{fileIcon(a.name, false)}</span>
-              <span className="linkrow__main">
-                <div className="linkrow__title">{a.name}</div>
-                <div className="linkrow__sub">in “{a.from}”</div>
-              </span>
-            </a>
-          ))}
-        </>
-      )}
-      <div className="panel-sub">Link a file or folder</div>
-      <LinkFilePicker projectId={task.projectId} folders modes={['project', 'local', 'gdrive', 'onedrive', 'url']} onPick={(f) => linkToTask(task, { ...f, kind: 'file' }, f.meta.folder ? 'folder' : 'file')} />
-    </div>
-  )
-}
 
-function LinksTab({ task }: { task: Task }) {
-  const p = usePlanner()
-  const links = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'url' && !isNoteLink(l))
-  const related = p
-    .list('bookmarks')
-    .filter((b) => b.workstreamId === task.workstreamId || (b.projectId === task.projectId && !b.workstreamId))
-    .sort((a, b) => Number(!!b.workstreamId) - Number(!!a.workstreamId) || a.sortOrder - b.sortOrder)
-  const [url, setUrl] = useState('')
-  const [title, setTitle] = useState('')
-  const add = () => {
-    if (!/^https?:\/\//i.test(url.trim())) return
-    linkToTask(task, { ...webLink(url.trim(), title.trim() || undefined), kind: 'url' }, 'link')
-    setUrl('')
-    setTitle('')
-  }
-  return (
-    <div>
-      {links.length === 0 && <p className="settings__hint">No links on this task yet.</p>}
-      {links.map((l) => (
-        <LinkRow key={l.id} link={l} onRemove={() => store.remove('links', l.id, 'Removed link')} />
-      ))}
-      <div className="panel-sub">Add a link</div>
-      <div className="row wrap">
-        <input className="grow" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-        <input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-        <button className="btn btn--sm btn--primary" disabled={!/^https?:\/\//i.test(url.trim())} onClick={add}>
-          Add
-        </button>
-      </div>
-      {related.length > 0 && (
-        <>
-          <div className="panel-sub">Bookmarks on its workstream and project</div>
-          {related.map((b) => (
-            <a key={b.id} className="linkrow" href={b.url} target="_blank" rel="noreferrer">
-              <span className="linkrow__icon">🔖</span>
-              <span className="linkrow__main">
-                <div className="linkrow__title">{b.title || b.url}</div>
-                <div className="linkrow__sub">{b.workstreamId ? 'Workstream bookmark' : 'Project bookmark'} · {b.url.replace(/^https?:\/\//, '').slice(0, 50)}</div>
-              </span>
-            </a>
-          ))}
-        </>
-      )}
-    </div>
-  )
-}
 
 function DepsTab({ task }: { task: Task }) {
   const p = usePlanner()
@@ -569,21 +482,58 @@ function ActivityTab({ task }: { task: Task }) {
   )
 }
 
+/** Time logged on the task, then everything that happened to it. */
+function TaskHistory({ task }: { task: Task }) {
+  const p = usePlanner()
+  const work = p
+    .list('activity')
+    .filter((a) => a.taskId === task.id && a.kind === 'work')
+    .sort((a, b) => b.at.localeCompare(a.at))
+  const total = work.reduce((h, a) => h + (a.hours ?? 0), 0)
+  const days = new Set(work.map((a) => a.at.slice(0, 10))).size
+  return (
+    <div className="thist">
+      <div className="thist__stats">
+        <span>
+          <b>{formatHours(total)}</b> logged
+        </span>
+        <span>
+          <b>{formatHours(task.estimateHours)}</b> estimated
+        </span>
+        <span>
+          <b>{days}</b> {days === 1 ? 'day' : 'days'} worked
+        </span>
+        {task.completedAt && <span>✅ done {new Date(task.completedAt).toLocaleDateString()}</span>}
+      </div>
+      {task.estimateHours > 0 && <ProgressBar value={Math.min(1, total / task.estimateHours)} color={total > task.estimateHours ? '#ef4444' : '#22c55e'} />}
+      <div className="panel-sub">🕘 Everything that happened</div>
+      <ActivityTab task={task} />
+      <p className="settings__hint">Time comes from ▶ Start (the timer), End of day and the work log. A routine’s past occurrences are under Do › Routine.</p>
+    </div>
+  )
+}
+
 export function TaskPanel({ taskId }: { taskId: string }) {
   const p = usePlanner()
   const nav = useNav()
   const task = p.get('tasks', taskId)
-  const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'links')
+  const [tab, setTabState] = useState<Tab>(() => {
+    const t = localStorage.getItem(TAB_KEY) as Tab
+    return TABS.includes(t) ? t : 'emails'
+  })
   const setTab = (t: Tab) => {
     localStorage.setItem(TAB_KEY, t)
     setTabState(t)
   }
-  const [sec, setSecState] = useState<Sec>(() => (localStorage.getItem(SEC_KEY) as Sec) || 'details')
+  const [sec, setSecState] = useState<Sec>(() => {
+    const k = localStorage.getItem(SEC_KEY) as Sec
+    return SECS.includes(k) ? k : 'do'
+  })
   const setSec = (k: Sec) => {
     localStorage.setItem(SEC_KEY, k)
     setSecState(k)
   }
-  const show = (k: Sec) => sec === 'all' || sec === k
+  const show = (k: Part) => (k === 'related' ? sec === 'context' : sec === 'do')
   const [sub, setSub] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [when, setWhen] = useState(() => localStorage.getItem('nexus.planner.panelWhen') === '1')
@@ -603,6 +553,8 @@ export function TaskPanel({ taskId }: { taskId: string }) {
     blocked: openPrereqs(task).length,
     contacts: contacts.length,
   }
+  const refCount = referencesFor({ projectIds: [task.projectId], taskId: task.id }).filter((r) => !r.inherited).length
+  const loggedHours = p.list('activity').filter((a) => a.taskId === task.id && a.kind === 'work').reduce((h, a) => h + (a.hours ?? 0), 0)
 
   return (
     <aside className="tpanel" onKeyDown={(e) => e.stopPropagation()}>
@@ -626,17 +578,12 @@ export function TaskPanel({ taskId }: { taskId: string }) {
       <nav className="tpanel__secs" aria-label="Task sections">
         {(
           [
-            ['details', '📋', 'Details', ''],
-            ['when', '🗓', 'When', task.status === 'done' ? '' : String(p.list('blocks').filter((b) => b.taskId === task.id && b.end >= new Date().toISOString()).length || '')],
-            ['output', '📤', 'Output', hasOutputFile(task.output) ? '✓' : ''],
-            ['routine', '🔁', 'Routine', task.recurrence !== 'none' ? CADENCE_LABEL[task.recurrence] : ''],
-            ['checklist', '☑️', 'Checklist', task.subtasks.length ? `${task.subtasks.filter((x) => x.done).length}/${task.subtasks.length}` : ''],
-            ['notes', '📝', 'Notes', task.notes.trim() ? '•' : ''],
-            ['related', '🔗', 'Related', String(counts.links + counts.notes + counts.emails + counts.files + counts.deps + counts.contacts || '')],
-            ['all', '☰', 'All', ''],
+            ['do', '✅', 'Do', task.subtasks.length ? `${task.subtasks.filter((x) => x.done).length}/${task.subtasks.length}` : ''],
+            ['context', '🧭', 'Context', String(refCount + counts.emails + counts.deps + counts.contacts || '')],
+            ['history', '🕘', 'History', loggedHours ? formatHours(loggedHours) : ''],
           ] as [Sec, string, string, string][]
         ).map(([k, icon, label, badge]) => (
-          <button key={k} className={`tsec ${sec === k ? 'is-on' : ''} ${k === 'related' && counts.blocked ? 'tsec--warn' : ''}`} aria-pressed={sec === k} onClick={() => setSec(k)}>
+          <button key={k} className={`tsec ${sec === k ? 'is-on' : ''} ${k === 'context' && counts.blocked ? 'tsec--warn' : ''}`} aria-pressed={sec === k} onClick={() => setSec(k)}>
             <span className="tsec__icon">{icon}</span>
             <span className="tsec__label">{label}</span>
             {badge && <span className="tsec__badge">{badge}</span>}
@@ -776,17 +723,15 @@ export function TaskPanel({ taskId }: { taskId: string }) {
             <TaskReminders taskId={task.id} projectId={task.projectId} title={task.title} />
           </>
         )}
-        {show('when') && task.status === 'done' && sec === 'when' && <p className="settings__hint">This task is done, so it needs no more time.</p>}
-        {show('when') && task.status !== 'done' && (
+                {show('when') && task.status !== 'done' && (
           <>
-            {sec !== 'when' && <button className="panel-sub panel-sub--toggle" onClick={() => {
+            {<button className="panel-sub panel-sub--toggle" onClick={() => {
                 localStorage.setItem('nexus.planner.panelWhen', when ? '0' : '1')
                 setWhen(!when)
               }} aria-expanded={when}>
               🗓 When it fits: next 4 weeks <span className="dim">{when ? '▾' : '▸'}</span>
             </button>}
-            {sec === 'when' && <div className="panel-sub">🗓 When it fits: next 4 weeks</div>}
-            {(when || sec === 'when') && (
+                        {when && (
               <>
                 <SlotPlanner
                   projectId={task.projectId}
@@ -809,21 +754,21 @@ export function TaskPanel({ taskId }: { taskId: string }) {
 
         {show('output') && (
           <>
-        <button className="panel-sub panel-sub--toggle" disabled={sec === 'output'} onClick={() => {
+        <button className="panel-sub panel-sub--toggle" onClick={() => {
             localStorage.setItem('nexus.planner.panelOutput', outOpen ? '0' : '1')
             setOutOpen(!outOpen)
-          }} aria-expanded={outOpen || sec === 'output'}>
-          📤 Output{task.output?.name ? `: ${task.output.name}` : ''} {hasOutputFile(task.output) && <span className="badge">attached</span>} {sec !== 'output' && <span className="dim">{outOpen ? '▾' : '▸'}</span>}
+          }} aria-expanded={outOpen}>
+          📤 Output{task.output?.name ? `: ${task.output.name}` : ''} {hasOutputFile(task.output) && <span className="badge">attached</span>} <span className="dim">{outOpen ? '▾' : '▸'}</span>
         </button>
-        {(outOpen || sec === 'output') && <TaskOutputCard task={task} />}
+        {outOpen && <TaskOutputCard task={task} />}
           </>
         )}
 
         {show('routine') && (() => {
-          const isOpen = sec === 'routine' || (routOpen == null ? task.recurrence !== 'none' : routOpen === '1')
+          const isOpen = (routOpen == null ? task.recurrence !== 'none' : routOpen === '1')
           return (
             <>
-              <button className="panel-sub panel-sub--toggle" disabled={sec === 'routine'} onClick={() => {
+              <button className="panel-sub panel-sub--toggle" onClick={() => {
                   localStorage.setItem('nexus.planner.panelRoutine', isOpen ? '0' : '1')
                   setRoutOpen(isOpen ? '0' : '1')
                 }} aria-expanded={isOpen}>
@@ -876,18 +821,14 @@ export function TaskPanel({ taskId }: { taskId: string }) {
         </>)}
 
         {show('related') && (<>
-        {sec === 'related' ? <div className="panel-sub">Related links, emails, files and dependencies</div> : <div className="panel-sub">Related</div>}
+        <References scope={{ projectIds: [task.projectId], taskId: task.id }} title={<div className="panel-sub">📚 References</div>} />
         <div className="tabs">
           {(
             [
-              ['links', `🔗 Links${counts.links ? ` ${counts.links}` : ''}`],
-              ['notes', `📓 Notes & recordings${counts.notes ? ` ${counts.notes}` : ''}`],
               ['emails', `✉️ Emails${counts.emails ? ` ${counts.emails}` : ''}`],
-              ['files', `📎 Files & folders${counts.files ? ` ${counts.files}` : ''}`],
               ['deps', `${counts.blocked ? '⛔' : '⛓'} Dependencies${counts.deps ? ` ${counts.deps}` : ''}`],
               ['contacts', `👤 People${counts.contacts ? ` ${counts.contacts}` : ''}`],
               ['calendar', '📆 Calendar'],
-              ['activity', '🕘 Activity'],
             ] as [Tab, string][]
           ).map(([k, label]) => (
             <button key={k} className={`tabs__btn ${tab === k ? 'is-on' : ''}`} onClick={() => setTab(k)}>
@@ -896,16 +837,14 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           ))}
         </div>
         <div className="tabs__body">
-          {tab === 'links' && <LinksTab task={task} />}
-          {tab === 'notes' && <NotesTab task={task} onLink={(l) => linkToTask(task, l, 'note')} />}
           {tab === 'emails' && <EmailsTab task={task} />}
           {tab === 'deps' && <DepsTab task={task} />}
           {tab === 'contacts' && <ContactsTab task={task} />}
-          {tab === 'files' && <FilesTab task={task} />}
           {tab === 'calendar' && <CalendarTab task={task} />}
-          {tab === 'activity' && <ActivityTab task={task} />}
         </div>
         </>)}
+
+        {sec === 'history' && <TaskHistory task={task} />}
       </div>
     </aside>
   )

@@ -313,6 +313,8 @@ export interface Bookmark extends Base {
   /** Digest: fetch this site's latest updates into the project feed. */
   digest?: boolean | null
   digestAt?: string | null
+  /** Pinned to the top of References. */
+  pinned?: boolean | null
   sortOrder: number
 }
 

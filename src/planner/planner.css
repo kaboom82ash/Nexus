@@ -8213,3 +8213,79 @@ button.wsring {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* ---------- References: files, web pages and notes in one list ---------- */
+.refs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.refs__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.refs__filters {
+  flex: 1;
+}
+.refs__search {
+  width: min(200px, 100%);
+}
+.refs__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.refs__item {
+  display: flex;
+  flex-direction: column;
+}
+.refs__item.is-inherited {
+  opacity: 0.8;
+}
+.refs__where {
+  padding-left: 38px;
+  margin-top: -4px;
+  margin-bottom: 2px;
+}
+.refs__add {
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+.refs__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---------- Slim dashboard: Now and Inbox tiles, hide and add tiles ---------- */
+.nowtile .panel-sub:first-child {
+  margin-top: 0;
+}
+.inboxtile .pl-seg {
+  margin-bottom: 8px;
+}
+.ptile__hide {
+  opacity: 0.4;
+}
+.ptile:hover .ptile__hide,
+.ptile__hide:focus-visible {
+  opacity: 1;
+}
+.ptile__addsel {
+  max-width: 220px;
+}
+
+/* ---------- Task panel: History tab ---------- */
+.thist__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+.thist__stats b {
+  font-size: 18px;
+}
