@@ -508,6 +508,16 @@ async function requestToken(
   // Coalesce concurrent silent refreshes. `force` skips the CACHE, not this:
   // sharing one in-flight request is always right, and letting the keep-alive
   // past it was how one dead grant became a request every 45 seconds.
+  // A scope granted before (Calendar, Drive…) renews together with every
+  // other held scope in ONE silent request, so coming back to the tab after an
+  // hour means at most one trip to Google instead of one per scope.
+  if (scope.indexOf(' ') === -1 && holderFor(scope)) {
+    return renewTogether([scope], true).then((ok) => {
+      const t = validScopeToken(scope)
+      if (ok && t) return t
+      throw new NeedsConnectError()
+    })
+  }
   const pending = silentInflight[scope]
   if (pending) return pending
   const p = acquireToken(scope, false)
@@ -516,6 +526,48 @@ async function requestToken(
     if (silentInflight[scope] === p) silentInflight[scope] = undefined
   }
   p.then(clear, clear)
+  return p
+}
+
+/** Single scopes granted before whose grant can still be renewed silently. */
+function renewableScopes(): string[] {
+  const now = Date.now()
+  return Object.keys(tokens).filter(
+    (s) => s.indexOf(' ') === -1 && tokens[s].expiresAt > now - RENEWABLE_MS && !silentlyRefused(s) && !silentFailures[s],
+  )
+}
+
+/** Scopes whose token expires within this window are renewed ahead of time. */
+const RENEW_AHEAD_MS = 10 * 60_000
+let renewInflight: Promise<boolean> | null = null
+
+/**
+ * Renew every held Google scope at once, silently (no consent screen). With
+ * `force` it renews even if nothing is close to expiry (a token was needed now
+ * and was stale). Returns whether a fresh token came back. One request at a
+ * time: callers arriving while it runs share it.
+ */
+function renewTogether(extra: string[] = [], force = false): Promise<boolean> {
+  if (renewInflight) return renewInflight
+  const held = renewableScopes()
+  const soon = held.some((s) => tokens[s].expiresAt - Date.now() < RENEW_AHEAD_MS)
+  if (!force && !soon) return Promise.resolve(true)
+  const want = Array.from(new Set([...held, ...extra])).sort()
+  if (!want.length) return Promise.resolve(false)
+  const combined = want.join(' ')
+  const p = (async () => {
+    try {
+      await acquireToken(combined, false)
+      return true
+    } catch {
+      // Mark each part so the keep-alive leaves a refused grant alone for a while.
+      for (const s of want) if (!validScopeToken(s)) noteSilentFailure(s, 'silent refresh refused')
+      return false
+    } finally {
+      renewInflight = null
+    }
+  })()
+  renewInflight = p
   return p
 }
 
@@ -784,22 +836,12 @@ function startKeepAlive(): void {
 
   const tick = () => {
     if (isMockMode()) return
-    const t = tokens[GMAIL_SCOPE]
-    // Only refresh once the user has connected at least once.
-    if (!t) return
-    // And only while the grant is still renewable. A token that expired days
-    // ago satisfies "expires within 10 minutes" for ever, so this used to fire
-    // on every tick, focus and visibility change until the tab was closed —
-    // Google over and over, for a grant no refresh could bring back.
-    if (silentlyRefused(GMAIL_SCOPE) || silentFailures[GMAIL_SCOPE]) return
-    if (t.expiresAt <= Date.now() - RENEWABLE_MS) return
-    // Refresh well ahead of expiry (10 min) so the token is never close to
-    // dying while the tab is open.
-    if (t.expiresAt - Date.now() < 10 * 60_000) {
-      // Force a silent refresh (bypass the still-valid cache); failures are
-      // non-fatal (widgets retry / offer reconnect).
-      requestToken(GMAIL_SCOPE, false, true).catch(() => {})
-    }
+    // Every scope granted so far (Gmail, Calendar, Drive…) is renewed together,
+    // silently, about 10 minutes before the first one expires. Nothing is
+    // asked of the user; a grant Google refuses is left alone (see
+    // silentFailures) until the user reconnects.
+    if (!renewableScopes().length) return
+    void renewTogether()
   }
 
   // Check every 45s, and whenever the tab/window regains focus or the network

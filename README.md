@@ -156,6 +156,15 @@ connected, and the keep-alive skips a token too far past expiry to renew
 four and eight days — where sixteen focus events produced sixteen more Google
 calls; after the fix, none.
 
+**Staying signed in.** Google's browser sign-in hands out tokens that last an
+hour and no refresh token, so the app renews them itself. Every scope you have
+granted (Gmail, Calendar, Drive) is renewed together in one silent background
+request about ten minutes before the first one runs out, checked every 45
+seconds and whenever the tab regains focus or the network returns. A view that
+finds a lapsed token joins that same request rather than starting its own, so
+opening the calendar after a break no longer sets off a separate Google window
+per scope.
+
 Google reports the access it actually GRANTED, which is not always the scope
 string that was asked for: where a broader grant already covers the request,
 the response names the broader scope — `gmail.modify` answers a
