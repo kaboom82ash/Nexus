@@ -527,8 +527,11 @@ this device straight away; the setup steps below are optional.
   has **▶ Start next**, and each task has ▶ (start) or ⏸ (pause); started tasks
   show as in progress and count as worked on. Drag a task into another group to
   change its priority. Pick 🔴 🟡 🔵 beside the add box to choose the priority
-  of new tasks. The column's 🕘 button shows its recent activity and
-  deliverables, each previewable.
+  of new tasks. Below the tasks, **🕘 History · last 30 days** shows a
+  day-by-day activity strip (green on days something was finished), totals,
+  and the events newest first (work logged, started, paused, done, routines,
+  deliverables with a 👁 preview). Fold it with its header; the choice is
+  remembered per workstream.
 - **Project email: scan, tags, pages, tasks.** The project's Email tile keeps
   a saved **inbox scan** per project (**✎ Set up scan**): senders or domains,
   words, Gmail labels (tags), inbox only, has attachment, how recent, and any

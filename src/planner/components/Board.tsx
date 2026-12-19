@@ -21,7 +21,7 @@ import { WsColorPicker, wsColor } from './WsStyle'
 import { WsRoutineRing, WsRoutineRings } from './RoutineRings'
 import { SessionEditor } from '../views/Routines'
 import { sessionText } from './WorkTime'
-import { WsTimeline } from './WsTimeline'
+import { WsHistory } from './WsTimeline'
 
 const PRIOS: { value: Priority; label: string; icon: string }[] = [
   { value: 'high', label: 'High', icon: '🔴' },
@@ -87,7 +87,6 @@ export function WorkstreamColumn({
   const nav = useNav()
   const [menu, setMenu] = useState(false)
   const [slotsOpen, setSlotsOpen] = useState(false)
-  const [recent, setRecent] = useState(false)
   const [addPrio, setAddPrio] = useState<Priority>('med')
   const all = tasksOf((t) => t.workstreamId === workstream.id)
   const tasks = all.filter((t) => (showDone || t.status !== 'done') && (!filter || filter(t)))
@@ -149,9 +148,6 @@ export function WorkstreamColumn({
         </button>
         <BlockedBadge wsId={workstream.id} />
         <WsMailIcon wsId={workstream.id} />
-        <button className={`icon-btn wscol__recent ${recent ? 'is-on' : ''}`} title="Recent activity and deliverables" aria-label="Recent activity and deliverables" aria-expanded={recent} onClick={() => setRecent(!recent)}>
-          🕘
-        </button>
         <span className="wscol__count">
           {all.length - doneCount}
           {openHours > 0 && ` · ${formatHours(openHours)}`}
@@ -209,17 +205,6 @@ export function WorkstreamColumn({
             <SessionEditor projectId={workstream.projectId} workstreamId={workstream.id} compact />
           </div>
         )}
-        {recent && (
-          <div className="wscol__recentbox">
-            <div className="wscol__recenthead small">
-              🕘 Recent activity & deliverables
-              <button className="linkbtn small" onClick={() => nav.go({ name: 'workstream', id: workstream.id })}>
-                Full timeline ›
-              </button>
-            </div>
-            <WsTimeline wsId={workstream.id} compact />
-          </div>
-        )}
       </div>
       <div className="wscol__tasks">
         {PRIOS.map((pr) => {
@@ -273,6 +258,7 @@ export function WorkstreamColumn({
         </span>
         <AddTaskRow workstream={workstream} priority={addPrio} placeholder={`+ Add ${PRIOS.find((x) => x.value === addPrio)!.label.toLowerCase()} task`} />
       </div>
+      <WsHistory wsId={workstream.id} />
     </div>
   )
 }

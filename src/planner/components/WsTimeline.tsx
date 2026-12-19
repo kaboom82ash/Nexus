@@ -154,9 +154,147 @@ function DeliverableStrip({ list, sel, onSel }: { list: Deliverable[]; sel: stri
   )
 }
 
-export function WsTimeline({ wsId, compact = false }: { wsId: string; compact?: boolean }) {
+/** Day-grouped list of events with a line down the side. */
+function EventList({ events, onDeliverable }: { events: WsEvent[]; onDeliverable?: (taskOrId: string) => void }) {
+  const nav = useNav()
+  let day = ''
+  return (
+    <ol className="wstl__line">
+      {events.map((e) => {
+        const label = dayLabel(e.at)
+        const head = label !== day ? ((day = label), label) : null
+        return (
+          <li key={e.id} className={`wstl__ev wstl__ev--${e.kind}`} style={{ ['--ec' as string]: KIND_COLOR[e.kind] }}>
+            {head && <div className="wstl__day">{head}</div>}
+            <div className="wstl__row">
+              <span className="wstl__dot" aria-hidden>
+                {KIND_ICON[e.kind]}
+              </span>
+              <span className="wstl__text">
+                {e.text}
+                {e.hours ? <span className="dim"> · {formatHours(e.hours)}</span> : null}
+              </span>
+              <span className="wstl__time dim small">{new Date(e.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
+              {e.kind === 'deliverable' && onDeliverable && (
+                <button className="icon-btn" title="Preview the deliverable" aria-label="Preview the deliverable" onClick={() => onDeliverable(e.id.slice(2))}>
+                  👁
+                </button>
+              )}
+              {e.taskId && store.get('tasks', e.taskId) && (
+                <button className="icon-btn" title="Open the task" aria-label="Open the task" onClick={() => nav.openTask(e.taskId!)}>
+                  ↗
+                </button>
+              )}
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+
+/**
+ * The last 30 days of a workstream, for the bottom of its column on the project
+ * dashboard: a day-by-day activity strip, totals, and the events newest first.
+ */
+export function WsHistory({ wsId, days = 30 }: { wsId: string; days?: number }) {
   usePlanner()
   const nav = useNav()
+  const key = `nexus.planner.wsHistory.${wsId}`
+  const [open, setOpenState] = useState(() => localStorage.getItem(key) !== '0')
+  const setOpen = (v: boolean) => {
+    setOpenState(v)
+    try {
+      localStorage.setItem(key, v ? '1' : '0')
+    } catch {
+      /* storage full or blocked: keep it for this visit only */
+    }
+  }
+  const [all, setAll] = useState(false)
+  const [sel, setSel] = useState<string | null>(null)
+  const events = wsTimelineEvents(wsId, days)
+  const hours = events.filter((e) => e.kind === 'work' || e.kind === 'routine').reduce((s, e) => s + (e.hours ?? 0), 0)
+  const done = events.filter((e) => e.kind === 'done').length
+  const dels = wsDeliverables(wsId)
+  const cur = sel ? dels.find((d) => d.id === sel) : undefined
+
+  // One bar per day, oldest on the left.
+  const perDay = new Map<string, { n: number; h: number; done: number }>()
+  for (const e of events) {
+    const k = dayKey(new Date(e.at))
+    const v = perDay.get(k) ?? { n: 0, h: 0, done: 0 }
+    v.n++
+    v.h += e.kind === 'work' || e.kind === 'routine' ? e.hours ?? 0 : 0
+    if (e.kind === 'done' || e.kind === 'deliverable') v.done++
+    perDay.set(k, v)
+  }
+  const bars = Array.from({ length: days }, (_, i) => {
+    const d = new Date(Date.now() - (days - 1 - i) * 86_400_000)
+    return { d, ...(perDay.get(dayKey(d)) ?? { n: 0, h: 0, done: 0 }) }
+  })
+  const max = Math.max(1, ...bars.map((b) => b.n))
+  const activeDays = bars.filter((b) => b.n > 0).length
+  const shown = all ? events : events.slice(0, 6)
+
+  return (
+    <div className={`wshist ${open ? 'is-open' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <button className="wshist__head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="wshist__chev" aria-hidden>
+          {open ? '▾' : '▸'}
+        </span>
+        <span className="wshist__title">🕘 History · last {days} days</span>
+        <span className="wshist__sum dim small">
+          {events.length} {events.length === 1 ? 'event' : 'events'}
+          {hours > 0 && ` · ${formatHours(hours)}`}
+          {done > 0 && ` · ✅ ${done}`}
+        </span>
+      </button>
+      <div className="wshist__strip" role="img" aria-label={`Active on ${activeDays} of the last ${days} days`}>
+        {bars.map((b) => (
+          <span
+            key={b.d.toISOString()}
+            className={`wshist__bar ${b.n ? 'is-on' : ''} ${b.done ? 'is-done' : ''}`}
+            style={{ height: b.n ? `${25 + (75 * b.n) / max}%` : undefined }}
+            title={`${b.d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${b.n ? `${b.n} ${b.n === 1 ? 'event' : 'events'}${b.h ? ` · ${formatHours(b.h)}` : ''}` : 'nothing'}`}
+          />
+        ))}
+      </div>
+      {open && (
+        <div className="wshist__body wstl wstl--compact">
+          {events.length ? (
+            <>
+              <EventList events={shown} onDeliverable={setSel} />
+              <div className="wshist__foot small">
+                {events.length > 6 && (
+                  <button className="linkbtn small" onClick={() => setAll(!all)}>
+                    {all ? 'Show less' : `Show all ${events.length}`}
+                  </button>
+                )}
+                <button className="linkbtn small" onClick={() => nav.go({ name: 'workstream', id: wsId })}>
+                  Full timeline ›
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="small dim">Nothing logged in the last {days} days.</p>
+          )}
+        </div>
+      )}
+      {cur &&
+        createPortal(
+          <Modal onClose={() => setSel(null)}>
+            <DeliverablePreview d={cur} />
+          </Modal>,
+          document.body,
+        )}
+    </div>
+  )
+}
+
+export function WsTimeline({ wsId, compact = false }: { wsId: string; compact?: boolean }) {
+  usePlanner()
   const [days, setDays] = useState(compact ? 14 : 30)
   const [filter, setFilter] = useState<Filter>('all')
   const [sel, setSel] = useState<string | null>(null)
@@ -174,35 +312,7 @@ export function WsTimeline({ wsId, compact = false }: { wsId: string; compact?: 
   const shown = events.slice(0, limit)
   const cur = dels.find((d) => d.id === sel) ?? (compact ? undefined : dels[0])
 
-  let day = ''
-  const list = (
-    <ol className="wstl__line">
-      {shown.map((e) => {
-        const label = dayLabel(e.at)
-        const head = label !== day ? ((day = label), label) : null
-        return (
-          <li key={e.id} className={`wstl__ev wstl__ev--${e.kind}`} style={{ ['--ec' as string]: KIND_COLOR[e.kind] }}>
-            {head && <div className="wstl__day">{head}</div>}
-            <div className="wstl__row">
-              <span className="wstl__dot" aria-hidden>
-                {KIND_ICON[e.kind]}
-              </span>
-              <span className="wstl__text">
-                {e.text}
-                {e.hours ? <span className="dim"> · {formatHours(e.hours)}</span> : null}
-              </span>
-              <span className="wstl__time dim small">{new Date(e.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
-              {e.taskId && store.get('tasks', e.taskId) && (
-                <button className="icon-btn" title="Open the task" aria-label="Open the task" onClick={() => nav.openTask(e.taskId!)}>
-                  ↗
-                </button>
-              )}
-            </div>
-          </li>
-        )
-      })}
-    </ol>
-  )
+  const list = <EventList events={shown} />
 
   if (compact) {
     return (
