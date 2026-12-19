@@ -153,6 +153,18 @@ export function TileSummary({ tile, project }: { tile: string; project: Project 
         </div>
       )
     }
+    case 'feed': {
+      const f = p.list('feed').filter((x) => x.projectId === id)
+      const latest = f.sort((a, b) => b.fetchedAt.localeCompare(a.fetchedAt))[0]
+      return (
+        <div className="tsum tsum--row">
+          <span className="tsum__big">📰</span>
+          <Stat n={f.filter((x) => !x.readAt).length} label="unread" />
+          <Stat n={f.length} label="updates" />
+          {latest && <span className="small dim tsum__line">{latest.title}</span>}
+        </div>
+      )
+    }
     case 'emails': {
       const mails = p.list('links').filter((l) => l.kind === 'email' && (l.projectId === id || tasks.some((t) => t.id === l.taskId)))
       return (

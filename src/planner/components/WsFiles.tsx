@@ -42,7 +42,7 @@ export function WsFiles({ ws }: { ws: Workstream }) {
       )}
       <div className="row wrap wsfiles__actions">
         <button className={`btn btn--sm ${adding ? 'btn--primary' : ''}`} onClick={() => setAdding(!adding)}>
-          📎 Link a file
+          📎 Link a file or folder
         </button>
         <button className={`btn btn--sm ${folders ? 'btn--primary' : ''}`} onClick={() => setFolders(!folders)}>
           📂 Project folders{folderCount ? ` (${folderCount})` : ''}
@@ -51,6 +51,7 @@ export function WsFiles({ ws }: { ws: Workstream }) {
       {adding && (
         <LinkFilePicker
           projectId={ws.projectId}
+          folders
           onPick={(f) => {
             store.put(
               'links',

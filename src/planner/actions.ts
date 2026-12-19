@@ -519,7 +519,7 @@ export function deleteProject(id: string) {
       for (const ch of store.list('routineChecks')) if (ch.itemId === r.id) store.remove('routineChecks', ch.id)
       store.remove('routineItems', r.id)
     }
-    for (const c of ['links', 'fileSources', 'routineSessions', 'activity', 'bookmarks'] as const) {
+    for (const c of ['links', 'fileSources', 'routineSessions', 'activity', 'bookmarks', 'feed'] as const) {
       for (const r of store.list(c)) {
         if ((r as { projectId: string | null }).projectId === id) store.remove(c, r.id)
       }

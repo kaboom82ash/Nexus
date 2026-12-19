@@ -435,6 +435,25 @@ this device straight away; the setup steps below are optional.
   time that day that is exactly as long as the task (rounded up to 15 minutes),
   from the workstream's slots, the project's slots and free work time. Click one
   to book it; **back to suggestions** returns to the next free slots.
+- **Task section tabs.** A tab bar at the top of the task panel jumps to one
+  section at a time: 📋 Details, 🗓 When, 📤 Output, 🔁 Routine, ☑️ Checklist,
+  📝 Notes and 🔗 Related, each with a badge (bookings, checklist progress,
+  related count). **☰ All** shows everything on one page. The last tab is
+  remembered; on a phone only the icons show.
+- **Link folders.** Where files are linked (a task's Files & folders tab, the
+  workstream's Files tile) a whole folder can be linked too: a project folder,
+  a folder on this computer (**📁 Choose a folder…**, Chrome or Edge), a Google
+  Drive folder (**Folders** in the Drive search) or a OneDrive folder (**Link**
+  next to it, or **📁 Link this folder**). Click a linked folder to see what is
+  inside and open its files.
+- **Digest and the project feed.** Any web link on a task and any bookmark has a
+  **📰 Digest** switch. Switched on, Claude reads that site (with web fetch, using
+  the Claude API key from Settings) and its newest updates go to the project's
+  **📰 Feed** tile: title, link, date and a one or two sentence summary, newest
+  first with unread dots. **🔄 Refresh** checks every digested site; **Daily**
+  refreshes sites not checked in the last day when the dashboard opens. Only
+  each update's title, link, date and summary are stored (table `feed_items`),
+  never the page. Parent projects show their sub-projects' feeds too.
 - **Task tabs.** The task panel shows related items in tabs, each with a count:
   🔗 Links (web links, plus the workstream's and project's bookmarks), ✉️
   Emails, 📎 Files, ⛓ Dependencies, 👤 People, 📆 Calendar and 🕘 Activity. The
@@ -540,7 +559,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0016) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0017) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

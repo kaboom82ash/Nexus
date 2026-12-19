@@ -10,6 +10,7 @@ import { projectFreshness } from '../freshness'
 import { TaskRow } from '../components/TaskRow'
 import { ProjectFiles } from '../components/ProjectFiles'
 import { Bookmarks } from '../components/Bookmarks'
+import { ProjectFeed } from '../components/ProjectFeed'
 import { TileSummary } from '../components/TileSummary'
 import { ProjectMailSections, isTagged, projectMailCount, tagEmail } from '../components/ProjectEmails'
 import { useMailVersion } from '../components/WsMail'
@@ -25,7 +26,7 @@ import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
 import type { Project } from '../types'
 
-const TILES = ['routines', 'board', 'timeline', 'calendar', 'focus', 'subprojects', 'sessions', 'files', 'bookmarks', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+const TILES = ['routines', 'board', 'timeline', 'calendar', 'focus', 'subprojects', 'sessions', 'files', 'bookmarks', 'feed', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
   // emails: workstream mail plus mail tagged to the project
@@ -38,6 +39,7 @@ const TILE_NAMES: Record<TileKey, string> = {
   sessions: 'Work sessions & time slots',
   files: 'Files',
   bookmarks: 'Bookmarks & web',
+  feed: 'Feed',
   emails: 'Emails',
   contacts: 'People',
   events: 'Upcoming events',
@@ -54,6 +56,7 @@ const TILE_ICONS: Record<TileKey, string> = {
   sessions: '⏱',
   files: '📁',
   bookmarks: '🔗',
+  feed: '📰',
   emails: '✉️',
   contacts: '👤',
   events: '🗓',
@@ -73,6 +76,7 @@ const DEFAULT_SPAN: Record<TileKey, Width> = {
   sessions: 2,
   files: 2,
   bookmarks: 2,
+  feed: 2,
   emails: 2,
   contacts: 1,
   events: 1,
@@ -323,6 +327,11 @@ export function ProjectDashboard({ id }: { id: string }) {
     sessions: { count: upcomingSessions.length, countLabel: 'coming up' },
     files: { count: p.list('links').filter((l) => l.kind === 'file' && l.projectId && famSet.has(l.projectId)).length + p.list('fileSources').filter((f) => famSet.has(f.projectId)).length, countLabel: 'linked' },
     bookmarks: { count: p.list('bookmarks').filter((b) => famSet.has(b.projectId)).length, countLabel: 'saved' },
+    feed: (() => {
+      const f = p.list('feed').filter((x) => famSet.has(x.projectId))
+      const un = f.filter((x) => !x.readAt).length
+      return un ? { count: un, alert: true, countLabel: 'new' } : { count: f.length, countLabel: 'updates' }
+    })(),
     emails: mail.fresh ? { count: mail.fresh, alert: true, countLabel: 'new' } : { count: mail.tagged, countLabel: 'tagged' },
     contacts: { count: new Set(p.list('tasks').filter((t) => famSet.has(t.projectId)).flatMap((t) => t.contactIds)).size, countLabel: 'on tasks' },
     activity: { count: activity.length, countLabel: 'recent' },
@@ -499,6 +508,8 @@ export function ProjectDashboard({ id }: { id: string }) {
             {perProject((pid) => <Bookmarks projectId={pid} />)}
           </>,
         )
+      case 'feed':
+        return frame(k, <ProjectFeed projectId={id} projectIds={fam} />)
       case 'calendar':
         return frame(
           k,

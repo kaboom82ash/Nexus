@@ -7,6 +7,7 @@ import { ensureWritable, writeTextFile } from '../files'
 import { hasClaudeKey, runWebPrompt, setClaudeKey, type WebSource } from '../claude'
 import { errorText, useNav } from '../ui'
 import type { Bookmark } from '../types'
+import { DigestToggle } from './ProjectFeed'
 
 const LAST = (key: string) => `nexus.planner.webRun.${key}`
 
@@ -116,6 +117,7 @@ export function Bookmarks({ projectId, workstreamId }: { projectId: string; work
                 <button className={`btn btn--sm ${b.prompt ? 'btn--primary' : ''}`} onClick={() => setRun({ bookmarkId: b.id })} title={b.prompt ? 'Run this bookmark’s prompt with Claude' : 'Ask Claude to get something from this page'}>
                   ✨ {b.prompt ? 'Run' : 'Ask'}
                 </button>
+                <DigestToggle kind="bookmark" id={b.id} on={!!b.digest} projectId={b.projectId} title={b.title} url={b.url} />
                 <button className="icon-btn" onClick={() => setEdit(b.id)} aria-label="Edit bookmark" title="Edit">
                   ✎
                 </button>

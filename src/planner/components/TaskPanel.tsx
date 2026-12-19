@@ -35,11 +35,14 @@ import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
 import { InlineText, Segmented, errorText, useAsync, useNav } from '../ui'
 import { fileIcon, openLocal, openLocalFileRef } from '../files'
-import { LinkFilePicker, webLink, type PickedFile } from './LinkFile'
+import { FolderPeek, LinkFilePicker, webLink, type PickedFile } from './LinkFile'
+import { DigestToggle } from './ProjectFeed'
 import type { LinkedItem, Task } from '../types'
 
 type Tab = 'links' | 'emails' | 'files' | 'deps' | 'contacts' | 'calendar' | 'activity'
 const TAB_KEY = 'nexus.planner.panelTab'
+type Sec = 'all' | 'details' | 'when' | 'output' | 'routine' | 'checklist' | 'notes' | 'related'
+const SEC_KEY = 'nexus.planner.panelSec'
 
 export function composeUrl(to: string[], subject: string, body = ''): string {
   const u = new URL('https://mail.google.com/mail/')
@@ -98,23 +101,33 @@ const SOURCE_LABEL: Record<string, string> = { local: 'This computer', gdrive: '
 
 export function LinkRow({ link, onRemove }: { link: LinkedItem; onRemove?: () => void }) {
   const [err, setErr] = useState<string | null>(null)
+  const [peek, setPeek] = useState(false)
+  const isFolder = link.kind === 'file' && !!link.meta.folder
   const icon =
-    link.kind === 'email' ? '✉️' : link.kind === 'event' ? '📆' : link.kind === 'url' ? '🔗' : fileIcon(link.title, false)
-  const sub =
-    link.kind === 'email'
+    link.kind === 'email' ? '✉️' : link.kind === 'event' ? '📆' : link.kind === 'url' ? '🔗' : fileIcon(link.title, isFolder)
+  const sub = isFolder
+    ? `Folder · ${link.meta.sourceId ? 'project folder' : SOURCE_LABEL[link.source] ?? link.source} · click to see inside`
+    : link.kind === 'email'
       ? `${(link.meta.from as string) ?? ''} · ${link.meta.date ? new Date(link.meta.date as string).toLocaleDateString() : ''}`
       : link.source === 'local' && link.meta.sourceId
         ? `Project folder${link.meta.size ? ` · ${Math.max(1, Math.round(Number(link.meta.size) / 1024))} KB` : ''}`
         : SOURCE_LABEL[link.source] ?? link.source
   return (
-    <div className="linkrow">
+    <>
+    <div className={`linkrow ${isFolder ? 'linkrow--folder' : ''}`}>
       <span className="linkrow__icon">{icon}</span>
       <a
         className="linkrow__main"
-        href={link.url || undefined}
+        href={isFolder ? undefined : link.url || undefined}
         target="_blank"
         rel="noreferrer"
+        aria-expanded={isFolder ? peek : undefined}
         onClick={(e) => {
+          if (isFolder) {
+            e.preventDefault()
+            setPeek(!peek)
+            return
+          }
           if (link.url) return
           e.preventDefault()
           if (link.source === 'local') openLinkedLocal(link).then(() => setErr(null), (x) => setErr(errorText(x)))
@@ -123,6 +136,7 @@ export function LinkRow({ link, onRemove }: { link: LinkedItem; onRemove?: () =>
         <div className="linkrow__title">{link.title}</div>
         <div className="linkrow__sub">{err ?? sub}</div>
       </a>
+      {link.kind === 'url' && link.url && <DigestToggle kind="link" id={link.id} on={!!link.meta.digest} projectId={link.projectId} title={link.title} url={link.url} />}
       <button
         className={`icon-btn ${link.pinned ? 'is-on' : ''}`}
         title={link.pinned ? 'Unpin' : 'Pin'}
@@ -136,6 +150,8 @@ export function LinkRow({ link, onRemove }: { link: LinkedItem; onRemove?: () =>
         </button>
       )}
     </div>
+    {isFolder && peek && <FolderPeek link={link} />}
+    </>
   )
 }
 
@@ -309,7 +325,7 @@ function FilesTab({ task }: { task: Task }) {
     .flatMap((l) => ((l.meta.attachments as { name: string }[]) ?? []).map((a) => ({ ...a, url: l.url, from: l.title })))
   return (
     <div>
-      {links.length === 0 && attachments.length === 0 && <p className="settings__hint">No files linked yet. Link one from a project folder, this computer, Google Drive or OneDrive.</p>}
+      {links.length === 0 && attachments.length === 0 && <p className="settings__hint">No files or folders linked yet. Link one from a project folder, this computer, Google Drive or OneDrive.</p>}
       {links.map((l) => (
         <LinkRow key={l.id} link={l} onRemove={() => store.remove('links', l.id, 'Unlinked file')} />
       ))}
@@ -327,8 +343,8 @@ function FilesTab({ task }: { task: Task }) {
           ))}
         </>
       )}
-      <div className="panel-sub">Link a file</div>
-      <LinkFilePicker projectId={task.projectId} modes={['project', 'local', 'gdrive', 'onedrive', 'url']} onPick={(f) => linkToTask(task, { ...f, kind: 'file' })} />
+      <div className="panel-sub">Link a file or folder</div>
+      <LinkFilePicker projectId={task.projectId} folders modes={['project', 'local', 'gdrive', 'onedrive', 'url']} onPick={(f) => linkToTask(task, { ...f, kind: 'file' }, f.meta.folder ? 'folder' : 'file')} />
     </div>
   )
 }
@@ -554,6 +570,12 @@ export function TaskPanel({ taskId }: { taskId: string }) {
     localStorage.setItem(TAB_KEY, t)
     setTabState(t)
   }
+  const [sec, setSecState] = useState<Sec>(() => (localStorage.getItem(SEC_KEY) as Sec) || 'details')
+  const setSec = (k: Sec) => {
+    localStorage.setItem(SEC_KEY, k)
+    setSecState(k)
+  }
+  const show = (k: Sec) => sec === 'all' || sec === k
   const [sub, setSub] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [when, setWhen] = useState(() => localStorage.getItem('nexus.planner.panelWhen') === '1')
@@ -591,7 +613,30 @@ export function TaskPanel({ taskId }: { taskId: string }) {
         </button>
       </header>
 
+      <nav className="tpanel__secs" aria-label="Task sections">
+        {(
+          [
+            ['details', '📋', 'Details', ''],
+            ['when', '🗓', 'When', task.status === 'done' ? '' : String(p.list('blocks').filter((b) => b.taskId === task.id && b.end >= new Date().toISOString()).length || '')],
+            ['output', '📤', 'Output', hasOutputFile(task.output) ? '✓' : ''],
+            ['routine', '🔁', 'Routine', task.recurrence !== 'none' ? CADENCE_LABEL[task.recurrence] : ''],
+            ['checklist', '☑️', 'Checklist', task.subtasks.length ? `${task.subtasks.filter((x) => x.done).length}/${task.subtasks.length}` : ''],
+            ['notes', '📝', 'Notes', task.notes.trim() ? '•' : ''],
+            ['related', '🔗', 'Related', String(counts.links + counts.emails + counts.files + counts.deps + counts.contacts || '')],
+            ['all', '☰', 'All', ''],
+          ] as [Sec, string, string, string][]
+        ).map(([k, icon, label, badge]) => (
+          <button key={k} className={`tsec ${sec === k ? 'is-on' : ''} ${k === 'related' && counts.blocked ? 'tsec--warn' : ''}`} aria-pressed={sec === k} onClick={() => setSec(k)}>
+            <span className="tsec__icon">{icon}</span>
+            <span className="tsec__label">{label}</span>
+            {badge && <span className="tsec__badge">{badge}</span>}
+          </button>
+        ))}
+      </nav>
+
       <div className="tpanel__body">
+        {msg && <p className="settings__hint">{msg}</p>}
+        {show('details') && (<>
         <div className="fields">
           <label>
             Project
@@ -712,17 +757,19 @@ export function TaskPanel({ taskId }: { taskId: string }) {
             Delete
           </button>
         </div>
-        {msg && <p className="settings__hint">{msg}</p>}
+        </>)}
 
-        {task.status !== 'done' && (
+        {show('when') && task.status === 'done' && sec === 'when' && <p className="settings__hint">This task is done, so it needs no more time.</p>}
+        {show('when') && task.status !== 'done' && (
           <>
-            <button className="panel-sub panel-sub--toggle" onClick={() => {
+            {sec !== 'when' && <button className="panel-sub panel-sub--toggle" onClick={() => {
                 localStorage.setItem('nexus.planner.panelWhen', when ? '0' : '1')
                 setWhen(!when)
               }} aria-expanded={when}>
               🗓 When it fits: next 4 weeks <span className="dim">{when ? '▾' : '▸'}</span>
-            </button>
-            {when && (
+            </button>}
+            {sec === 'when' && <div className="panel-sub">🗓 When it fits: next 4 weeks</div>}
+            {(when || sec === 'when') && (
               <>
                 <SlotPlanner
                   projectId={task.projectId}
@@ -743,19 +790,23 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           </>
         )}
 
-        <button className="panel-sub panel-sub--toggle" onClick={() => {
+        {show('output') && (
+          <>
+        <button className="panel-sub panel-sub--toggle" disabled={sec === 'output'} onClick={() => {
             localStorage.setItem('nexus.planner.panelOutput', outOpen ? '0' : '1')
             setOutOpen(!outOpen)
-          }} aria-expanded={outOpen}>
-          📤 Output{task.output?.name ? `: ${task.output.name}` : ''} {hasOutputFile(task.output) && <span className="badge">attached</span>} <span className="dim">{outOpen ? '▾' : '▸'}</span>
+          }} aria-expanded={outOpen || sec === 'output'}>
+          📤 Output{task.output?.name ? `: ${task.output.name}` : ''} {hasOutputFile(task.output) && <span className="badge">attached</span>} {sec !== 'output' && <span className="dim">{outOpen ? '▾' : '▸'}</span>}
         </button>
-        {outOpen && <TaskOutputCard task={task} />}
+        {(outOpen || sec === 'output') && <TaskOutputCard task={task} />}
+          </>
+        )}
 
-        {(() => {
-          const isOpen = routOpen == null ? task.recurrence !== 'none' : routOpen === '1'
+        {show('routine') && (() => {
+          const isOpen = sec === 'routine' || (routOpen == null ? task.recurrence !== 'none' : routOpen === '1')
           return (
             <>
-              <button className="panel-sub panel-sub--toggle" onClick={() => {
+              <button className="panel-sub panel-sub--toggle" disabled={sec === 'routine'} onClick={() => {
                   localStorage.setItem('nexus.planner.panelRoutine', isOpen ? '0' : '1')
                   setRoutOpen(isOpen ? '0' : '1')
                 }} aria-expanded={isOpen}>
@@ -766,6 +817,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           )
         })()}
 
+        {show('checklist') && (<>
         <div className="panel-sub">Checklist</div>
         {task.subtasks.map((s) => (
           <div key={s.id} className="subtask">
@@ -799,15 +851,21 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           }}
         />
 
+        </>)}
+
+        {show('notes') && (<>
         <div className="panel-sub">Notes</div>
         <InlineText multiline className="notes" value={task.notes} placeholder="Add notes (Ctrl+Enter to save)" onSave={(v) => set({ notes: v }, 'Edited notes')} />
+        </>)}
 
+        {show('related') && (<>
+        {sec === 'related' ? <div className="panel-sub">Related links, emails, files and dependencies</div> : <div className="panel-sub">Related</div>}
         <div className="tabs">
           {(
             [
               ['links', `🔗 Links${counts.links ? ` ${counts.links}` : ''}`],
               ['emails', `✉️ Emails${counts.emails ? ` ${counts.emails}` : ''}`],
-              ['files', `📎 Files${counts.files ? ` ${counts.files}` : ''}`],
+              ['files', `📎 Files & folders${counts.files ? ` ${counts.files}` : ''}`],
               ['deps', `${counts.blocked ? '⛔' : '⛓'} Dependencies${counts.deps ? ` ${counts.deps}` : ''}`],
               ['contacts', `👤 People${counts.contacts ? ` ${counts.contacts}` : ''}`],
               ['calendar', '📆 Calendar'],
@@ -828,6 +886,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           {tab === 'calendar' && <CalendarTab task={task} />}
           {tab === 'activity' && <ActivityTab task={task} />}
         </div>
+        </>)}
       </div>
     </aside>
   )

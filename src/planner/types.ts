@@ -288,7 +288,26 @@ export interface Bookmark extends Base {
   /** Let Claude also search the web, not only read this page. */
   allowSearch?: boolean | null
   lastRunAt?: string | null
+  /** Digest: fetch this site's latest updates into the project feed. */
+  digest?: boolean | null
+  digestAt?: string | null
   sortOrder: number
+}
+
+/** One update from a digested site, shown in the project's feed. */
+export interface FeedItem extends Base {
+  projectId: string
+  /** Where it came from: a linked web page (links) or a bookmark. */
+  sourceKind: 'link' | 'bookmark'
+  sourceId: string
+  sourceTitle: string
+  title: string
+  url: string
+  summary: string
+  /** As the site gives it (a date, or empty). */
+  published: string
+  fetchedAt: string
+  readAt?: string | null
 }
 
 export interface Collections {
@@ -304,6 +323,7 @@ export interface Collections {
   blocks: ScheduledBlock
   activity: Activity
   bookmarks: Bookmark
+  feed: FeedItem
 }
 
 export type CollectionName = keyof Collections
@@ -321,6 +341,7 @@ export const COLLECTIONS: CollectionName[] = [
   'blocks',
   'activity',
   'bookmarks',
+  'feed',
 ]
 
 /** Supabase table for each collection. */
@@ -337,6 +358,7 @@ export const TABLES: Record<CollectionName, string> = {
   blocks: 'scheduled_blocks',
   activity: 'activity_log',
   bookmarks: 'bookmarks',
+  feed: 'feed_items',
 }
 
 export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }

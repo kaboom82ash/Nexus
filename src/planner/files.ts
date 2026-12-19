@@ -513,3 +513,48 @@ export function formatSize(n: number | null): string {
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
   return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
+
+// ---- Linked folders on this computer -------------------------------------------
+/** What is in a linked local folder ("h:…" browser handle or "path:…" desktop path), one level. */
+export async function folderRefEntries(ref: string, interactive: boolean): Promise<{ name: string; isFolder: boolean; size: number | null }[]> {
+  if (ref.startsWith('path:')) {
+    const d = desktop()
+    if (!d) throw new Error('This folder is on your computer — open Nexus in the desktop app to see it.')
+    const entries = await d.listFolder(ref.slice(5))
+    return entries.map((e) => ({ name: e.name, isFolder: e.isDir, size: e.isDir ? null : e.size }))
+  }
+  const dir = await getHandle(ref, interactive)
+  const out: { name: string; isFolder: boolean; size: number | null }[] = []
+  if (!dir.values) return out
+  for await (const h of dir.values()) {
+    if (h.name.startsWith('.')) continue
+    out.push({ name: h.name, isFolder: h.kind === 'directory', size: null })
+  }
+  return out.sort((a, b) => Number(b.isFolder) - Number(a.isFolder) || a.name.localeCompare(b.name))
+}
+
+/** Open a linked local folder itself (desktop app only; browsers cannot open folder windows). */
+export async function openFolderRef(ref: string) {
+  if (!ref.startsWith('path:')) throw new Error('Browsers cannot open a folder window. Its files are listed here instead.')
+  const err = await desktop()?.openPath(ref.slice(5))
+  if (err) throw new Error(err)
+}
+
+/** Open one file inside a linked local folder. */
+export async function openFolderRefChild(ref: string, name: string) {
+  if (ref.startsWith('path:')) {
+    const err = await desktop()?.openPath(`${ref.slice(5)}/${name}`)
+    if (err) throw new Error(err)
+    return
+  }
+  const dir = await getHandle(ref, true)
+  const file = await (await dir.getFileHandle(name)).getFile()
+  const url = URL.createObjectURL(file)
+  if (!window.open(url, '_blank')) {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = file.name
+    a.click()
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
