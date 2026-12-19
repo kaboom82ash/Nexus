@@ -64,6 +64,26 @@ export interface Project extends Base {
   isParent?: boolean | null
   /** Header picture as a small JPEG data URL (downscaled in the browser). */
   headerImage?: string | null
+  /** What to scan the inbox for (the Email tile's saved search). */
+  mailCriteria?: MailCriteria | null
+}
+
+/** A project's saved inbox scan. Turned into a Gmail search; only the criteria are kept. */
+export interface MailCriteria {
+  /** Senders (addresses or domains) to match; any of them. */
+  from: string[]
+  /** Words or phrases to look for, as typed. */
+  words: string
+  /** Gmail label names (tags); any of them. */
+  labels: string[]
+  hasAttachment: boolean
+  /** Only mail from the last N days; null = any time. */
+  newerThanDays: number | null
+  inboxOnly: boolean
+  /** Any other Gmail search terms. */
+  extra: string
+  /** Workstream new tasks from email go into. */
+  defaultWorkstreamId?: string | null
 }
 
 export type WsLinkKind = 'prereq' | 'post' | 'related'

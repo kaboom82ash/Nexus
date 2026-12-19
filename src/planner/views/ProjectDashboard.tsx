@@ -1,9 +1,10 @@
+import { ProjectMailSearch } from '../components/ProjectMailSearch'
 import { useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
-import { childProjects, compareUrgency, projectFamily, createTask, deleteProject, isWithin, projectTree, setProjectParent, ensureContact, ensureWorkstream, isOverdue, projectStats, tasksOf } from '../actions'
+import { childProjects, compareUrgency, projectFamily, deleteProject, isWithin, projectTree, setProjectParent, isOverdue, projectStats, tasksOf } from '../actions'
 import { formatHours, formatTime, startOfWeek } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
-import { relatedEvents, searchThreads, googleMock, GoogleAuthNeeded, type ThreadSummary } from '../google'
+import { relatedEvents, GoogleAuthNeeded } from '../google'
 import { Board } from '../components/Board'
 import { RoutineRings } from '../components/RoutineRings'
 import { projectFreshness } from '../freshness'
@@ -13,11 +14,10 @@ import { Bookmarks } from '../components/Bookmarks'
 import { ProjectFeed } from '../components/ProjectFeed'
 import { WorkTimeSummary } from '../components/WorkTime'
 import { TileSummary } from '../components/TileSummary'
-import { ProjectMailSections, isTagged, projectMailCount, tagEmail } from '../components/ProjectEmails'
+import { ProjectMailSections, projectMailCount } from '../components/ProjectEmails'
 import { useMailVersion } from '../components/WsMail'
 import { useTileDrag } from '../components/TileDrag'
 import { openRoutines } from '../components/OpenRoutines'
-import { linkThread } from '../components/TaskPanel'
 import { addFromLine } from '../components/QuickAdd'
 import { ProjectRoutines, RoutineHoursLine, SessionEditor } from './Routines'
 import { Gantt } from './Timeline'
@@ -146,65 +146,11 @@ function EditSessions({ projectId }: { projectId: string }) {
 }
 
 function EmailsTile({ project, projectIds }: { project: Project; projectIds: string[] }) {
-  const nav = useNav()
   const q = useProjectEmailQuery(project)
-  const [interactive, setInteractive] = useState(false)
-  const res = useAsync(() => searchThreads(q, 6, interactive), [q, interactive])
-  const makeTask = (t: ThreadSummary) => {
-    const id = store.transact(`Task from “${t.subject}”`, () => {
-      const ws = ensureWorkstream(project.id)
-      const contact = ensureContact(t.from || t.fromEmail, t.fromEmail)
-      const task = createTask({ title: t.subject, projectId: project.id, workstreamId: ws.id, contactIds: [contact.id], notes: t.snippet })
-      linkThread(task, t)
-      return task.id
-    })
-    nav.openTask(id)
-  }
   return (
     <>
       <ProjectMailSections projectIds={projectIds} />
-      <div className="pmail__head">🔎 Search Gmail</div>
-      <div className="small dim">
-        Search:{' '}
-        <InlineText
-          value={project.gmailQuery}
-          placeholder={`${q} (click to set)`}
-          onSave={(v) => store.patch('projects', project.id, { gmailQuery: v }, 'Changed project email search')}
-        />
-      </div>
-      {googleMock() && <p className="settings__hint">Sample emails until a Google Client ID is set.</p>}
-      {res.error instanceof GoogleAuthNeeded ? (
-        <p className="settings__hint">
-          Gmail is not connected.{' '}
-          <button className="btn btn--sm btn--primary" onClick={() => setInteractive(true)}>
-            Connect Gmail
-          </button>
-        </p>
-      ) : (
-        res.error && <p className="widget__error">{errorText(res.error)}</p>
-      )}
-      {res.data?.map((t) => (
-        <div key={t.id} className="mailrow mailrow--compact">
-          <a className="mailrow__main" href={t.url} target="_blank" rel="noreferrer">
-            <div className="mailrow__subject">{t.subject}</div>
-            <div className="mailrow__meta">
-              {t.from} · {new Date(t.date).toLocaleDateString()}
-            </div>
-          </a>
-          <button className="btn btn--sm" onClick={() => makeTask(t)} title="Make a task from this email">
-            + Task
-          </button>
-          <button
-            className="btn btn--sm"
-            disabled={isTagged(project.id, t.id)}
-            onClick={() => tagEmail(project.id, t)}
-            title={isTagged(project.id, t.id) ? 'Tagged to this project' : 'Tag to this project (keeps a link, not the email)'}
-          >
-            📌
-          </button>
-        </div>
-      ))}
-      {res.data?.length === 0 && <p className="settings__hint">No matching emails.</p>}
+      <ProjectMailSearch project={project} projectIds={projectIds} fallbackQuery={q} />
     </>
   )
 }

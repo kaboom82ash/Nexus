@@ -529,6 +529,15 @@ this device straight away; the setup steps below are optional.
   change its priority. Pick 🔴 🟡 🔵 beside the add box to choose the priority
   of new tasks. The column's 🕘 button shows its recent activity and
   deliverables, each previewable.
+- **Project email: scan, tags, pages, tasks.** The project's Email tile keeps
+  a saved **inbox scan** per project (**✎ Set up scan**): senders or domains,
+  words, Gmail labels (tags), inbox only, has attachment, how recent, and any
+  other Gmail search terms; it shows the Gmail search it runs. Only the
+  criteria are stored (in the project's `mail_criteria`), never mail. Chips
+  under it filter the results by tag (your labels, Unread, Starred). Results
+  come ten a page with **‹ Prev** / **Next ›**. **+ Task** on an email asks
+  which workstream it goes into (any of the project's, or a new one) and its
+  priority, links the email and remembers that workstream for next time.
 - **Notes and recordings on a task.** The task's Related section has a
   **📓 Notes & recordings** tab to link a OneNote page, an Evernote note or an
   Otter recording: paste its share link (or OneNote's and Evernote's own app
@@ -616,7 +625,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0018) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0019) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

@@ -68,6 +68,8 @@ export interface ThreadSummary {
   date: string
   url: string
   attachments: { name: string; mimeType: string }[]
+  /** Gmail label ids on any message of the thread. */
+  labelIds?: string[]
 }
 
 function parseAddress(raw: string): { name: string; email: string } {
@@ -150,6 +152,7 @@ export async function getThread(id: string, interactive = false): Promise<Thread
       id: string
       snippet: string
       internalDate: string
+      labelIds?: string[]
       payload: { headers: { name: string; value: string }[]; parts?: GmailPart[] }
     }[]
   }>(
@@ -186,7 +189,94 @@ export async function getThread(id: string, interactive = false): Promise<Thread
     date: new Date(Number(last.internalDate)).toISOString(),
     url: `https://mail.google.com/mail/u/0/#all/${t.id}`,
     attachments,
+    labelIds: [...new Set(t.messages.flatMap((m) => m.labelIds ?? []))],
   }
+}
+
+export interface GmailLabel {
+  id: string
+  name: string
+  /** 'system' (Inbox, Starred…) or 'user' (your own labels). */
+  type: 'system' | 'user'
+}
+
+const SYSTEM_LABELS: GmailLabel[] = [
+  { id: 'INBOX', name: 'Inbox', type: 'system' },
+  { id: 'UNREAD', name: 'Unread', type: 'system' },
+  { id: 'STARRED', name: 'Starred', type: 'system' },
+  { id: 'IMPORTANT', name: 'Important', type: 'system' },
+]
+const MOCK_LABELS: GmailLabel[] = [...SYSTEM_LABELS, { id: 'L1', name: 'Clients', type: 'user' }, { id: 'L2', name: 'Invoices', type: 'user' }, { id: 'L3', name: 'Vendors', type: 'user' }, { id: 'L4', name: 'Follow up', type: 'user' }]
+
+/** Your Gmail labels (tags), with the main system ones first. */
+export async function listGmailLabels(interactive = false): Promise<GmailLabel[]> {
+  if (googleMock()) return MOCK_LABELS
+  const r = await gfetch<{ labels?: { id: string; name: string; type: string }[] }>(SCOPES.gmail, 'https://gmail.googleapis.com/gmail/v1/users/me/labels', interactive)
+  const user = (r.labels ?? []).filter((l) => l.type === 'user').map((l) => ({ id: l.id, name: l.name, type: 'user' as const })).sort((a, b) => a.name.localeCompare(b.name))
+  return [...SYSTEM_LABELS, ...user]
+}
+
+/** How a label is written in a Gmail search. */
+export function labelSearchTerm(l: Pick<GmailLabel, 'id' | 'name' | 'type'>): string {
+  if (l.type === 'system') return l.id === 'UNREAD' ? 'is:unread' : l.id === 'STARRED' ? 'is:starred' : l.id === 'IMPORTANT' ? 'is:important' : 'in:inbox'
+  return `label:${l.name.trim().replace(/[\s]+/g, '-')}`
+}
+
+/** Sample inbox for paging: the three sample threads plus generated ones. */
+function mockInbox(): ThreadSummary[] {
+  const senders = [['Jordan Lee', 'jordan@example.com'], ['Miron Sales', 'sales@example.com'], ['Priya Shah', 'priya@example.com'], ['Accounts', 'billing@example.com']]
+  const topics = ['Invoice', 'Launch plan', 'Weekly update', 'Contract draft', 'Budget question', 'Meeting notes', 'Design review', 'Order confirmation']
+  const extra: ThreadSummary[] = Array.from({ length: 22 }, (_, i) => {
+    const [from, fromEmail] = senders[i % senders.length]
+    return {
+      id: `mock-g${i + 1}`,
+      subject: `${topics[i % topics.length]} #${100 + i}`,
+      from,
+      fromEmail,
+      participants: [{ name: from, email: fromEmail }],
+      snippet: `Sample message ${i + 1} about ${topics[i % topics.length].toLowerCase()}.`,
+      date: new Date(Date.now() - (i + 2) * 86_400_000 * 0.8).toISOString(),
+      url: 'https://mail.google.com/',
+      attachments: i % 3 === 0 ? [{ name: `File ${i + 1}.pdf`, mimeType: 'application/pdf' }] : [],
+      labelIds: ['INBOX', ...(i % 2 ? ['UNREAD'] : []), ['L1', 'L2', 'L3', 'L4'][i % 4]],
+    }
+  })
+  return [...MOCK_THREADS.map((t, i) => ({ ...t, labelIds: ['INBOX', i === 0 ? 'L3' : 'L1', 'IMPORTANT'] })), ...extra].sort((a, b) => b.date.localeCompare(a.date))
+}
+
+function mockMatches(t: ThreadSummary, query: string): boolean {
+  const q = query.toLowerCase()
+  for (const m of q.matchAll(/label:([\w/-]+)/g)) {
+    const want = m[1]
+    const ids = MOCK_LABELS.filter((l) => l.type === 'user' && l.name.toLowerCase().replace(/\s+/g, '-') === want).map((l) => l.id)
+    if (!ids.some((id) => t.labelIds?.includes(id))) return false
+  }
+  if (q.includes('is:unread') && !t.labelIds?.includes('UNREAD')) return false
+  if (q.includes('is:starred') && !t.labelIds?.includes('STARRED')) return false
+  if (q.includes('has:attachment') && !t.attachments.length) return false
+  const nd = q.match(/newer_than:(\d+)d/)
+  if (nd && Date.parse(t.date) < Date.now() - Number(nd[1]) * 86_400_000) return false
+  const froms = [...q.matchAll(/from:([^\s})]+)/g)].map((m) => m[1])
+  if (froms.length && !froms.some((f) => t.fromEmail.toLowerCase().includes(f) || t.from.toLowerCase().includes(f))) return false
+  const words = q.replace(/\{[^}]*\}|[\w_]+:[^\s)]+|[(){}"]|\bor\b/g, ' ').split(/\s+/).filter((w) => w.length > 2)
+  return !words.length || words.some((w) => (t.subject + ' ' + t.snippet + ' ' + t.from).toLowerCase().includes(w))
+}
+
+/** One page of a Gmail search: threads, the token for the next page, and Gmail's estimate of the total. */
+export async function searchThreadsPage(query: string, pageSize = 10, pageToken?: string, interactive = false): Promise<{ threads: ThreadSummary[]; next: string | null; estimate: number }> {
+  if (googleMock()) {
+    const hits = mockInbox().filter((t) => mockMatches(t, query))
+    const from = Number(pageToken ?? 0)
+    const next = from + pageSize < hits.length ? String(from + pageSize) : null
+    return { threads: hits.slice(from, from + pageSize), next, estimate: hits.length }
+  }
+  const list = await gfetch<{ threads?: { id: string }[]; nextPageToken?: string; resultSizeEstimate?: number }>(
+    SCOPES.gmail,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=${pageSize}&q=${encodeURIComponent(query)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
+    interactive,
+  )
+  const threads = await Promise.all((list.threads ?? []).map((t) => getThread(t.id, interactive)))
+  return { threads, next: list.nextPageToken ?? null, estimate: list.resultSizeEstimate ?? threads.length }
 }
 
 // ---- Calendar -----------------------------------------------------------------
