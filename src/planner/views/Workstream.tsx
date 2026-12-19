@@ -14,7 +14,7 @@ import { WsMailIcon, WsMailList, useMailVersion, wsFreshCount } from '../compone
 import { WorkLog, workLogEntries } from '../components/WorkLog'
 import { useTileDrag } from '../components/TileDrag'
 import { Quicklinks } from '../components/ProjectHeader'
-import { WsColorPicker, WsStar, wsColor } from '../components/WsStyle'
+import { WsColorPicker, wsColor } from '../components/WsStyle'
 import { WsRoutineRings } from '../components/RoutineRings'
 import { WsFiles } from '../components/WsFiles'
 import { blockingPrereqs, wsRelations } from '../actions'
@@ -227,7 +227,6 @@ export function WorkstreamView({ id }: { id: string }) {
           <span className="dim">›</span>
         </div>
         <h2 className="wshead__title">
-          <WsStar ws={ws} />
           <InlineText value={ws.name} onSave={(v) => v && store.patch('workstreams', id, { name: v }, 'Renamed workstream')} />
         </h2>
         <BlockedBadge wsId={id} />

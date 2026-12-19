@@ -488,9 +488,41 @@ this device straight away; the setup steps below are optional.
   routines shows an empty dashed ring. The workstream page lists each routine's
   ring and has **+ Routine**; any routine can be moved to a workstream in its
   dialog.
-- **Workstream colour and star.** Click ☆ on a board column or the workstream
-  page to star it: starred workstreams sort first everywhere. Pick a tile colour
-  from the column's ⋯ menu or **🎨 Colour** on the workstream page.
+- **Workstream colour.** Pick a tile colour from the column's ⋯ menu or
+  **🎨 Colour** on the workstream page. (Workstreams are no longer starred;
+  they keep the order you drag them into.)
+- **Workstream columns.** Under each workstream's name on the project board sit
+  its routine rings (click one to open it, **+ Routine** to add one) and a
+  **⏰ time slot** button: it shows the workstream's own slots (say Weekdays
+  9–11) and opens an editor to add or change them.
+- **Done rings glow green.** A routine ring that is done for its current
+  period (today, this week, month, quarter or year) glows green until the next
+  period starts; a workstream ring glows when all its routines are done.
+- **Notifications.** **🔔 Notifications** (under Home in the sidebar) sets a
+  reminder for a date and time, once or repeating (daily, weekdays, weekly,
+  monthly, quarterly, yearly), optionally for a project. When its time comes it
+  shows at the top of the Home page, with **1h**, **Tomorrow** (snooze) and
+  **✓ Done**; a repeating one then moves to its next time. The sidebar shows a
+  count of those up now. A task's **When** tab has **🔔 Remind me**. Turn on
+  **Browser pop-ups** to also get a system notification while the planner is
+  open.
+- **Sidebar menu folds under Home.** Click ▾ beside Home to fold Calendar,
+  Timeline, Routines, Notifications, Email, Bookmarks, Files, Contacts and
+  Settings away; it is remembered.
+- **Email, Bookmarks and Files pages.** **📧 Email** lists emails tagged to a
+  project or linked to a task, arranged by project and then workstream.
+  **🔖 Bookmarks** lists every bookmark by project and workstream, with Run,
+  Digest and add. **📂 Files** shows pinned files with a preview beside them,
+  then recent linked files by project; pick a project to also browse its
+  connected folders. Each page filters by project (chips with counts) and has
+  a search box; Email filters tagged vs on tasks, Files by where the file is.
+- **Notes and recordings on a task.** The task's Related section has a
+  **📓 Notes & recordings** tab to link a OneNote page, an Evernote note or an
+  Otter recording: paste its share link (or OneNote's and Evernote's own app
+  links) and the app is recognised. Only the link and a name are kept.
+- **Pinned files with a preview.** A project's Files tile, and the Files page,
+  show pinned files as a list; the selected one is previewed beside it (Drive
+  files, images, PDFs and text files from project folders or this computer).
 - **When it fits.** Setting up a task (the add wizard and the task panel) shows
   the next four weeks: how full each day is, the workstream's slot days, the
   due date and the task's own bookings. Suggested slots come from the
@@ -571,7 +603,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0017) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0018) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

@@ -1,3 +1,4 @@
+import { PinnedFiles } from './PinnedFiles'
 import { useEffect, useMemo, useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import {
@@ -214,9 +215,12 @@ export function ProjectFiles({
   projectId,
   compact = false,
   onPick,
+  noPinned = false,
 }: {
   projectId: string
   compact?: boolean
+  /** The page shows pinned files itself. */
+  noPinned?: boolean
   onPick?: (f: FileEntry, src: FileSource) => void
 }) {
   const p = usePlanner()
@@ -349,28 +353,7 @@ export function ProjectFiles({
         </p>
       ) : (
         <>
-          {!compact && pinned.length > 0 && (
-            <div className="pfiles__pinned">
-              {pinned.map((l) => {
-                const src = sources.find((s) => s.id === l.meta.sourceId)
-                return (
-                  <button
-                    key={l.id}
-                    className="pinchip"
-                    onClick={() =>
-                      src &&
-                      open(
-                        { key: l.id, source: l.source as FileSourceKind, sourceId: src.id, name: l.title, ref: l.externalId, mimeType: String(l.meta.mimeType ?? ''), size: null, modified: null, url: l.url || null, isFolder: false },
-                        src,
-                      )
-                    }
-                  >
-                    📌 {fileIcon(l.title, false)} {l.title}
-                  </button>
-                )
-              })}
-            </div>
-          )}
+          {!compact && !noPinned && <PinnedFiles links={pinned} />}
           <div className="row">
             <input className="grow" placeholder="Search files" value={q} onChange={(e) => setQ(e.target.value)} />
             <select value={sort} onChange={(e) => setSort(e.target.value as 'recent' | 'name')}>

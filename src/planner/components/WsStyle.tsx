@@ -7,26 +7,6 @@ export function wsColor(ws: Pick<Workstream, 'color' | 'projectId'>, projectColo
   return ws.color || projectColor || store.get('projects', ws.projectId)?.color || '#6366f1'
 }
 
-/** Star toggle: starred workstreams sort to the top. */
-export function WsStar({ ws, className = '' }: { ws: Workstream; className?: string }) {
-  return (
-    <button
-      type="button"
-      className={`wsstar ${ws.starred ? 'is-on' : ''} ${className}`}
-      title={ws.starred ? 'Starred: shows first. Click to unstar' : 'Star: show this workstream first'}
-      aria-label={ws.starred ? `Unstar ${ws.name}` : `Star ${ws.name}`}
-      aria-pressed={!!ws.starred}
-      onClick={(e) => {
-        e.stopPropagation()
-        e.preventDefault()
-        store.patch('workstreams', ws.id, { starred: !ws.starred }, ws.starred ? `Unstarred ${ws.name}` : `Starred ${ws.name}`)
-      }}
-    >
-      {ws.starred ? '★' : '☆'}
-    </button>
-  )
-}
-
 /** Colour swatches for a workstream's tile, with "same as project". */
 export function WsColorPicker({ ws, projectColor }: { ws: Workstream; projectColor: string }) {
   const set = (color: string | null) => store.patch('workstreams', ws.id, { color }, 'Changed workstream colour')

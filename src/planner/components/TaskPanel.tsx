@@ -38,9 +38,11 @@ import { fileIcon, openLocal, openLocalFileRef } from '../files'
 import { FolderPeek, LinkFilePicker, webLink, type PickedFile } from './LinkFile'
 import { DigestToggle } from './ProjectFeed'
 import { TaskWorkTime } from './WorkTime'
+import { TaskReminders } from './Notifications'
+import { NOTE_ICON, NOTE_LABEL, NotesTab, isNoteLink, type NoteApp } from './NoteLinks'
 import type { LinkedItem, Task } from '../types'
 
-type Tab = 'links' | 'emails' | 'files' | 'deps' | 'contacts' | 'calendar' | 'activity'
+type Tab = 'links' | 'notes' | 'emails' | 'files' | 'deps' | 'contacts' | 'calendar' | 'activity'
 const TAB_KEY = 'nexus.planner.panelTab'
 type Sec = 'all' | 'details' | 'when' | 'output' | 'routine' | 'checklist' | 'notes' | 'related'
 const SEC_KEY = 'nexus.planner.panelSec'
@@ -91,7 +93,7 @@ function AuthHint({ error, retry, what }: { error: unknown; retry: () => void; w
 }
 
 /** Open a linked file that has no web address: a file on this computer or in a connected folder. */
-async function openLinkedLocal(link: LinkedItem) {
+export async function openLinkedLocal(link: LinkedItem) {
   if (link.externalId.startsWith('f:')) return openLocalFileRef(link.externalId)
   const src = link.meta.sourceId ? store.get('fileSources', String(link.meta.sourceId)) : undefined
   if (!src) throw new Error('The folder this file was in is no longer connected.')
@@ -104,9 +106,13 @@ export function LinkRow({ link, onRemove }: { link: LinkedItem; onRemove?: () =>
   const [err, setErr] = useState<string | null>(null)
   const [peek, setPeek] = useState(false)
   const isFolder = link.kind === 'file' && !!link.meta.folder
-  const icon =
-    link.kind === 'email' ? '✉️' : link.kind === 'event' ? '📆' : link.kind === 'url' ? '🔗' : fileIcon(link.title, isFolder)
-  const sub = isFolder
+  const noteApp = isNoteLink(link) ? (link.meta.app as NoteApp) : null
+  const icon = noteApp
+    ? NOTE_ICON[noteApp]
+    : link.kind === 'email' ? '✉️' : link.kind === 'event' ? '📆' : link.kind === 'url' ? '🔗' : fileIcon(link.title, isFolder)
+  const sub = noteApp
+    ? `${NOTE_LABEL[noteApp]} · ${link.url.startsWith('http') ? link.url.replace(/^https?:\/\//, '').slice(0, 40) : 'opens in the app'}`
+    : isFolder
     ? `Folder · ${link.meta.sourceId ? 'project folder' : SOURCE_LABEL[link.source] ?? link.source} · click to see inside`
     : link.kind === 'email'
       ? `${(link.meta.from as string) ?? ''} · ${link.meta.date ? new Date(link.meta.date as string).toLocaleDateString() : ''}`
@@ -137,7 +143,7 @@ export function LinkRow({ link, onRemove }: { link: LinkedItem; onRemove?: () =>
         <div className="linkrow__title">{link.title}</div>
         <div className="linkrow__sub">{err ?? sub}</div>
       </a>
-      {link.kind === 'url' && link.url && <DigestToggle kind="link" id={link.id} on={!!link.meta.digest} projectId={link.projectId} title={link.title} url={link.url} />}
+      {link.kind === 'url' && link.url && !noteApp && <DigestToggle kind="link" id={link.id} on={!!link.meta.digest} projectId={link.projectId} title={link.title} url={link.url} />}
       <button
         className={`icon-btn ${link.pinned ? 'is-on' : ''}`}
         title={link.pinned ? 'Unpin' : 'Pin'}
@@ -352,7 +358,7 @@ function FilesTab({ task }: { task: Task }) {
 
 function LinksTab({ task }: { task: Task }) {
   const p = usePlanner()
-  const links = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'url')
+  const links = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'url' && !isNoteLink(l))
   const related = p
     .list('bookmarks')
     .filter((b) => b.workstreamId === task.workstreamId || (b.projectId === task.projectId && !b.workstreamId))
@@ -590,7 +596,8 @@ export function TaskPanel({ taskId }: { taskId: string }) {
   const counts = {
     emails: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email').length,
     files: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'file').length,
-    links: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'url').length,
+    links: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'url' && !isNoteLink(l)).length,
+    notes: p.list('links').filter((l) => l.taskId === task.id && isNoteLink(l)).length,
     deps: (task.dependsOn?.length ?? 0) + taskDependents(task.id).length,
     blocked: openPrereqs(task).length,
     contacts: contacts.length,
@@ -623,7 +630,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
             ['routine', '🔁', 'Routine', task.recurrence !== 'none' ? CADENCE_LABEL[task.recurrence] : ''],
             ['checklist', '☑️', 'Checklist', task.subtasks.length ? `${task.subtasks.filter((x) => x.done).length}/${task.subtasks.length}` : ''],
             ['notes', '📝', 'Notes', task.notes.trim() ? '•' : ''],
-            ['related', '🔗', 'Related', String(counts.links + counts.emails + counts.files + counts.deps + counts.contacts || '')],
+            ['related', '🔗', 'Related', String(counts.links + counts.notes + counts.emails + counts.files + counts.deps + counts.contacts || '')],
             ['all', '☰', 'All', ''],
           ] as [Sec, string, string, string][]
         ).map(([k, icon, label, badge]) => (
@@ -761,6 +768,12 @@ export function TaskPanel({ taskId }: { taskId: string }) {
         </div>
         </>)}
 
+        {show('when') && (
+          <>
+            <div className="panel-sub">🔔 Notifications</div>
+            <TaskReminders taskId={task.id} projectId={task.projectId} title={task.title} />
+          </>
+        )}
         {show('when') && task.status === 'done' && sec === 'when' && <p className="settings__hint">This task is done, so it needs no more time.</p>}
         {show('when') && task.status !== 'done' && (
           <>
@@ -866,6 +879,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           {(
             [
               ['links', `🔗 Links${counts.links ? ` ${counts.links}` : ''}`],
+              ['notes', `📓 Notes & recordings${counts.notes ? ` ${counts.notes}` : ''}`],
               ['emails', `✉️ Emails${counts.emails ? ` ${counts.emails}` : ''}`],
               ['files', `📎 Files & folders${counts.files ? ` ${counts.files}` : ''}`],
               ['deps', `${counts.blocked ? '⛔' : '⛓'} Dependencies${counts.deps ? ` ${counts.deps}` : ''}`],
@@ -881,6 +895,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
         </div>
         <div className="tabs__body">
           {tab === 'links' && <LinksTab task={task} />}
+          {tab === 'notes' && <NotesTab task={task} onLink={(l) => linkToTask(task, l, 'note')} />}
           {tab === 'emails' && <EmailsTab task={task} />}
           {tab === 'deps' && <DepsTab task={task} />}
           {tab === 'contacts' && <ContactsTab task={task} />}

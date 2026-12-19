@@ -47,7 +47,7 @@ type Preview =
   | { kind: 'text'; text: string; cut: boolean }
   | { kind: 'none'; why: string }
 
-function OutputPreview({ output, src }: { output: TaskOutput; src: FileSource | undefined }) {
+export function OutputPreview({ output, src }: { output: TaskOutput; src: FileSource | undefined }) {
   const [state, setState] = useState<Preview | null>(null)
   const [busy, setBusy] = useState(false)
   const name = output.name ?? ''

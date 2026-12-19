@@ -310,6 +310,21 @@ export interface FeedItem extends Base {
   readAt?: string | null
 }
 
+export type ReminderRepeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+/** A notification you set: it shows on the home page once its time comes. */
+export interface Reminder extends Base {
+  title: string
+  note: string
+  /** ISO datetime of the next time it comes up. */
+  at: string
+  repeat: ReminderRepeat
+  projectId?: string | null
+  taskId?: string | null
+  /** Set when a one-off reminder is dismissed. Repeating ones move on to their next time instead. */
+  doneAt?: string | null
+  snoozedUntil?: string | null
+}
+
 export interface Collections {
   projects: Project
   workstreams: Workstream
@@ -324,6 +339,7 @@ export interface Collections {
   activity: Activity
   bookmarks: Bookmark
   feed: FeedItem
+  reminders: Reminder
 }
 
 export type CollectionName = keyof Collections
@@ -342,6 +358,7 @@ export const COLLECTIONS: CollectionName[] = [
   'activity',
   'bookmarks',
   'feed',
+  'reminders',
 ]
 
 /** Supabase table for each collection. */
@@ -359,6 +376,7 @@ export const TABLES: Record<CollectionName, string> = {
   activity: 'activity_log',
   bookmarks: 'bookmarks',
   feed: 'feed_items',
+  reminders: 'reminders',
 }
 
 export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }

@@ -42,10 +42,11 @@ export function bookmarksFor(projectId: string, workstreamId?: string | null): B
  * Bookmarks of a project (all of them, each tagged with its workstream) or of one workstream.
  * Each link opens in a new tab; ✨ runs its saved prompt with Claude.
  */
-export function Bookmarks({ projectId, workstreamId }: { projectId: string; workstreamId?: string }) {
+export function Bookmarks({ projectId, workstreamId, query = '', grouped = false }: { projectId: string; workstreamId?: string; /** Only bookmarks matching this text. */ query?: string; /** Group under each workstream. */ grouped?: boolean }) {
   const p = usePlanner()
   const nav = useNav()
-  const items = bookmarksFor(projectId, workstreamId)
+  const term = query.trim().toLowerCase()
+  const items = bookmarksFor(projectId, workstreamId).filter((b) => !term || `${b.title} ${b.url} ${b.notes}`.toLowerCase().includes(term))
   const streams = workstreamsOf(projectId)
   const [url, setUrl] = useState('')
   const [title, setTitle] = useState('')
@@ -83,11 +84,7 @@ export function Bookmarks({ projectId, workstreamId }: { projectId: string; work
     setTitle('')
   }
 
-  return (
-    <div className="bmarks">
-      {items.length === 0 && <p className="settings__hint">No bookmarks yet. Paste a link below: a portal, a dashboard, a listing, a doc you check often.</p>}
-      <ul className="bmarks__list">
-        {items.map((b) =>
+  const row = (b: Bookmark) =>
           edit === b.id ? (
             <BookmarkEditor key={b.id} b={b} streams={workstreamId ? [] : streams} onDone={() => setEdit(null)} />
           ) : (
@@ -100,7 +97,7 @@ export function Bookmarks({ projectId, workstreamId }: { projectId: string; work
                   {b.title || host(b.url)}
                 </a>
                 <span className="bmark__host dim small">{host(b.url)}</span>
-                {!workstreamId && b.workstreamId && p.get('workstreams', b.workstreamId) && (
+                {!workstreamId && !grouped && b.workstreamId && p.get('workstreams', b.workstreamId) && (
                   <span className="chip chip--sm" role="link" onClick={() => nav.go({ name: 'workstream', id: b.workstreamId! })}>
                     {p.get('workstreams', b.workstreamId)!.name}
                   </span>
@@ -126,9 +123,23 @@ export function Bookmarks({ projectId, workstreamId }: { projectId: string; work
                 </button>
               </div>
             </li>
-          ),
-        )}
-      </ul>
+          )
+  const groups =
+    grouped && !workstreamId
+      ? [{ key: '', name: '📁 Whole project' }, ...streams.map((w) => ({ key: w.id, name: `🧭 ${w.name}` }))]
+          .map((g) => ({ ...g, items: items.filter((b) => (b.workstreamId ?? '') === g.key || (!g.key && b.workstreamId && !streams.some((w) => w.id === b.workstreamId))) }))
+          .filter((g) => g.items.length)
+      : [{ key: 'all', name: '', items }]
+  return (
+    <div className="bmarks">
+      {items.length === 0 && term && <p className="settings__hint">No bookmarks match.</p>}
+      {items.length === 0 && !term && <p className="settings__hint">No bookmarks yet. Paste a link below: a portal, a dashboard, a listing, a doc you check often.</p>}
+      {groups.map((g) => (
+        <div key={g.key} className="bmarks__group">
+          {grouped && <div className="bmarks__ghead">{g.name} <span className="dim small">{g.items.length}</span></div>}
+          <ul className="bmarks__list">{g.items.map(row)}</ul>
+        </div>
+      ))}
       <div className="bmarks__add">
         <input placeholder="Paste a link" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} aria-label="Link" />
         <input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} aria-label="Name" />

@@ -14,6 +14,10 @@ export type View =
   | { name: 'settings' }
   | { name: 'timeline' }
   | { name: 'exchange' }
+  | { name: 'notifications' }
+  | { name: 'inbox' }
+  | { name: 'bookmarks' }
+  | { name: 'files' }
   | { name: 'project'; id: string }
   | { name: 'workstream'; id: string }
 

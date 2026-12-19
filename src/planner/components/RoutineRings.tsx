@@ -142,7 +142,7 @@ export function WsRoutineRing({ wsId, color, size = 26, onClick }: { wsId: strin
 const CADENCES = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'] as const
 
 /** A workstream's routines as rings, with a quick way to add one. */
-export function WsRoutineRings({ wsId, color }: { wsId: string; color: string }) {
+export function WsRoutineRings({ wsId, color, size = 40, summary = true }: { wsId: string; color: string; size?: number; /** Show the workstream's overall ring first. */ summary?: boolean }) {
   const p = usePlanner()
   const ws = p.get('workstreams', wsId)
   const [open, setOpen] = useState<string | null>(null)
@@ -173,10 +173,10 @@ export function WsRoutineRings({ wsId, color }: { wsId: string; color: string })
     setAdding(false)
   }
   return (
-    <div className="wsrings">
-      <WsRoutineRing wsId={wsId} color={color} size={40} />
+    <div className={`wsrings ${summary ? '' : 'wsrings--compact'}`} onClick={(e) => e.stopPropagation()}>
+      {summary && <WsRoutineRing wsId={wsId} color={color} size={size} />}
       {items.map((i) => (
-        <RoutineRing key={i.id} item={i} color={color} size={40} onClick={() => setOpen(i.id)} />
+        <RoutineRing key={i.id} item={i} color={color} size={size} onClick={() => setOpen(i.id)} />
       ))}
       {!items.length && !adding && <span className="small dim">No routines yet.</span>}
       {adding ? (
@@ -206,7 +206,7 @@ export function WsRoutineRings({ wsId, color }: { wsId: string; color: string })
           </button>
         </span>
       ) : (
-        <button className="btn btn--sm btn--ghost" onClick={() => setAdding(true)}>
+        <button className="btn btn--sm btn--ghost wsrings__addbtn" onClick={() => setAdding(true)} title="Add a routine to this workstream">
           + Routine
         </button>
       )}

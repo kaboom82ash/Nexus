@@ -16,8 +16,10 @@ import { formatHours } from '../dates'
 import { InlineText, useNav } from '../ui'
 import { TASK_MIME, TaskRow } from './TaskRow'
 import type { Task, Workstream } from '../types'
-import { WsColorPicker, WsStar, wsColor } from './WsStyle'
-import { WsRoutineRing } from './RoutineRings'
+import { WsColorPicker, wsColor } from './WsStyle'
+import { WsRoutineRing, WsRoutineRings } from './RoutineRings'
+import { SessionEditor } from '../views/Routines'
+import { sessionText } from './WorkTime'
 import { WsMailIcon } from './WsMail'
 
 /** Inline "+ Add task" row: Enter adds and keeps focus; pasting many lines adds many. */
@@ -76,16 +78,18 @@ export function WorkstreamColumn({
   const p = usePlanner()
   const nav = useNav()
   const [menu, setMenu] = useState(false)
+  const [slotsOpen, setSlotsOpen] = useState(false)
   const all = tasksOf((t) => t.workstreamId === workstream.id)
   const tasks = all.filter((t) => (showDone || t.status !== 'done') && (!filter || filter(t)))
   const openHours = all.filter((t) => t.status !== 'done').reduce((s, t) => s + t.estimateHours, 0)
   const doneCount = all.filter((t) => t.status === 'done').length
   const projectColor = p.get('projects', workstream.projectId)?.color ?? '#6366f1'
   const color = wsColor(workstream, projectColor)
+  const slots = p.list('routineSessions').filter((s) => s.workstreamId === workstream.id)
 
   return (
     <div
-      className={`wscol ${workstream.starred ? 'is-starred' : ''} ${workstream.color ? 'is-colored' : ''}`}
+      className={`wscol ${workstream.color ? 'is-colored' : ''}`}
       style={{ ['--wsc' as string]: color }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(TASK_MIME) || e.dataTransfer.types.includes('application/x-nexus-ws')) {
@@ -124,7 +128,6 @@ export function WorkstreamColumn({
         }}
         title="Drag to reorder or onto another project"
       >
-        <WsStar ws={workstream} />
         <WsRoutineRing wsId={workstream.id} color={color} size={24} onClick={() => nav.go({ name: 'workstream', id: workstream.id })} />
         <InlineText
           className="wscol__name"
@@ -178,6 +181,22 @@ export function WorkstreamColumn({
           </div>
         )}
       </header>
+      <div className="wscol__sub">
+        <WsRoutineRings wsId={workstream.id} color={color} size={30} summary={false} />
+        <button
+          className={`wscol__slot ${slots.length ? 'is-set' : ''} ${slotsOpen ? 'is-open' : ''}`}
+          onClick={() => setSlotsOpen(!slotsOpen)}
+          aria-expanded={slotsOpen}
+          title={slots.length ? 'This workstream’s time slots: click to change' : 'Give this workstream its own recurring time slot'}
+        >
+          ⏰ {slots.length ? slots.map(sessionText).join(' · ') : 'Set time slot'}
+        </button>
+        {slotsOpen && (
+          <div className="wscol__sloted">
+            <SessionEditor projectId={workstream.projectId} workstreamId={workstream.id} compact />
+          </div>
+        )}
+      </div>
       <div className="wscol__tasks">
         {tasks.map((t) => (
           <TaskRow key={t.id} task={t} selected={selectedId === t.id} onDropBefore={(id) => moveTask(id, workstream.id, t.id)} />

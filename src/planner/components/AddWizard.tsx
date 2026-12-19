@@ -194,7 +194,6 @@ export function AddWizard({
                     <WsRoutineRing wsId={w.id} color={wsColor(w, project.color)} size={34} />
                   </span>
                   <span className="wiz__name">
-                    {w.starred && <span className="wiz__star">★ </span>}
                     {w.name}
                   </span>
                   <span className="wiz__sub">

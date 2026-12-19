@@ -18,6 +18,9 @@ import { WorkstreamView } from './views/Workstream'
 import { WsRoutineRing } from './components/RoutineRings'
 import { wsColor } from './components/WsStyle'
 import { WsMailIcon } from './components/WsMail'
+import { NotificationsView, useNow } from './components/Notifications'
+import { BookmarksView, FilesView, InboxView } from './views/Hubs'
+import { dueReminders } from './reminders'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -32,11 +35,15 @@ function loadView(): View {
   return { name: 'home' }
 }
 
+/** Menu items that sit (and fold away) under Home. */
 const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
-  { view: { name: 'home' }, icon: '🏠', label: 'Home' },
   { view: { name: 'calendar' }, icon: '📆', label: 'Calendar' },
   { view: { name: 'timeline' }, icon: '▤', label: 'Timeline' },
   { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
+  { view: { name: 'notifications' }, icon: '🔔', label: 'Notifications' },
+  { view: { name: 'inbox' }, icon: '📧', label: 'Email' },
+  { view: { name: 'bookmarks' }, icon: '🔖', label: 'Bookmarks' },
+  { view: { name: 'files' }, icon: '📂', label: 'Files' },
   { view: { name: 'contacts' }, icon: '👤', label: 'Contacts' },
   { view: { name: 'settings' }, icon: '⚙', label: 'Settings' },
 ]
@@ -80,6 +87,13 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
   const [qa, setQa] = useState<null | { projectId?: string; workstreamId?: string; text?: string }>(null)
   const [toastMsg, setToastMsg] = useState<string | null>(null)
   const [navOpen, setNavOpen] = useState(false)
+  // The menu under Home folds away; remembered.
+  const [menuOpen, setMenuOpen] = useState(() => localStorage.getItem('nexus.planner.navMenu') !== '0')
+  const toggleMenu = () => {
+    localStorage.setItem('nexus.planner.navMenu', menuOpen ? '0' : '1')
+    setMenuOpen(!menuOpen)
+  }
+  const now = useNow(60_000)
   const [dragProject, setDragProject] = useState<string | null>(null)
   const [dropOn, setDropOn] = useState<string | null>(null)
   // Projects expanded in the left panel to show their workstreams.
@@ -182,6 +196,18 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     case 'workstream':
       body = <WorkstreamView key={(view as { id: string }).id} id={(view as { id: string }).id} />
       break
+    case 'notifications':
+      body = <NotificationsView />
+      break
+    case 'inbox':
+      body = <InboxView />
+      break
+    case 'bookmarks':
+      body = <BookmarksView />
+      break
+    case 'files':
+      body = <FilesView />
+      break
     case 'routines':
       body = <Routines />
       break
@@ -201,6 +227,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
   const isActive = (v: View) =>
     v.name === view.name && (!('id' in v) || ('id' in view && v.id === view.id))
   const openTasks = p.list('tasks').filter((t) => t.status !== 'done')
+  const dueCount = dueReminders(now).length
 
   return (
     <NavContext.Provider value={nav}>
@@ -209,12 +236,28 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
           <button className="btn btn--primary pnav__qa" onClick={() => nav.quickAdd()} title="Quick add (n or Ctrl+K)">
             + Quick add <kbd>n</kbd>
           </button>
-          {NAV_ITEMS.map((it) => {
+          <div className="pnav__line pnav__line--home">
+            <button
+              className="pnav__chev pnav__chev--menu"
+              onClick={toggleMenu}
+              aria-expanded={menuOpen}
+              aria-label={menuOpen ? 'Fold the menu under Home' : 'Show the menu under Home'}
+              title={menuOpen ? 'Fold the menu' : 'Show the menu'}
+            >
+              {menuOpen ? '▾' : '▸'}
+            </button>
+            <button className={`pnav__item ${isActive({ name: 'home' }) ? 'is-on' : ''}`} onClick={() => go({ name: 'home' })}>
+              <span className="pnav__icon">🏠</span> Home
+              {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
+            </button>
+          </div>
+          {menuOpen && NAV_ITEMS.map((it) => {
             const pop = POPOUT_VIEWS.find((v) => v === it.view.name)
             return (
-              <div key={it.label} className="pnav__line">
+              <div key={it.label} className="pnav__line pnav__line--sub">
                 <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
                   <span className="pnav__icon">{it.icon}</span> {it.label}
+                  {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
                 </button>
                 {pop && (
                   <button
@@ -305,7 +348,6 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                             {complete ? '✓' : ''}
                           </span>
                           <span className="pnav__pname">
-                            {w.starred && <span className="pnav__star" aria-label="Starred">★ </span>}
                             {w.name}
                           </span>
                           <WsRoutineRing wsId={w.id} color={wsColor(w, pr.color)} size={18} />

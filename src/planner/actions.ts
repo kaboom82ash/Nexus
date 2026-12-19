@@ -31,7 +31,7 @@ export function workstreamsOf(projectId: string): Workstream[] {
   return store
     .list('workstreams')
     .filter((w) => w.projectId === projectId)
-    .sort((a, b) => Number(!!b.starred) - Number(!!a.starred) || a.sortOrder - b.sortOrder)
+    .sort((a, b) => a.sortOrder - b.sortOrder)
 }
 
 export function tasksOf(filter: (t: Task) => boolean): Task[] {
@@ -519,7 +519,7 @@ export function deleteProject(id: string) {
       for (const ch of store.list('routineChecks')) if (ch.itemId === r.id) store.remove('routineChecks', ch.id)
       store.remove('routineItems', r.id)
     }
-    for (const c of ['links', 'fileSources', 'routineSessions', 'activity', 'bookmarks', 'feed'] as const) {
+    for (const c of ['links', 'fileSources', 'routineSessions', 'activity', 'bookmarks', 'feed', 'reminders'] as const) {
       for (const r of store.list(c)) {
         if ((r as { projectId: string | null }).projectId === id) store.remove(c, r.id)
       }

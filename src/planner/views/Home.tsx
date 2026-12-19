@@ -17,6 +17,7 @@ import { WsRoutineRing } from '../components/RoutineRings'
 import { TimeByProject } from '../components/TimeByProject'
 import { wsColor } from '../components/WsStyle'
 import { WsMailIcon } from '../components/WsMail'
+import { HomeNotices } from '../components/Notifications'
 
 function nextSession(projectId: string): Date | null {
   const now = Date.now()
@@ -246,7 +247,6 @@ export function Home() {
                       <span className="pcard__streambar">
                         <span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: wsColor(w, pr.color) }} />
                       </span>
-                      {w.starred && <span className="pcard__star" aria-label="Starred">★</span>}
                       {w.name}
                       <WsMailIcon wsId={w.id} />
                     </span>
@@ -305,6 +305,7 @@ export function Home() {
           </label>
         </div>
       </div>
+      <HomeNotices />
       <TimeByProject />
       <Launchpad />
       <Onboarding />
