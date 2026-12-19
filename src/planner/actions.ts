@@ -44,6 +44,22 @@ export function compareTasks(a: Task, b: Task): number {
   return a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)
 }
 
+/** Start work on a task now: it shows as in progress and counts as worked on. */
+export function startTask(task: Task) {
+  store.transact(`Started “${task.title}”`, () => {
+    store.patch('tasks', task.id, { status: 'doing', lastWorkedAt: now() })
+    logActivity(task.projectId, task.id, `Started “${task.title}”`)
+  })
+}
+
+/** Stop working on a task for now (back to to-do). */
+export function pauseTask(task: Task) {
+  store.transact(`Paused “${task.title}”`, () => {
+    store.patch('tasks', task.id, { status: 'todo', lastWorkedAt: now() })
+    logActivity(task.projectId, task.id, `Paused “${task.title}”`)
+  })
+}
+
 /** Order used by "what should I do next": due, priority, this week, age. */
 export function compareUrgency(a: Task, b: Task): number {
   const ad = a.dueDate ?? '9999'

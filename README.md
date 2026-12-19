@@ -516,6 +516,19 @@ this device straight away; the setup steps below are optional.
   then recent linked files by project; pick a project to also browse its
   connected folders. Each page filters by project (chips with counts) and has
   a search box; Email filters tagged vs on tasks, Files by where the file is.
+- **Workstream timeline.** A workstream page has a **🕘 Timeline** tile (after
+  Work time): the last week in numbers (done, started, hours logged,
+  deliverables), a timeline of what happened, grouped by day and filterable
+  (work, tasks, routines, deliverables; 7 days to a year), and **Deliverables
+  made**: done tasks' output files and the workstream's routine output
+  documents as cards. Click a card to preview it beside the list.
+- **Start tasks from the board.** Each workstream column on the project
+  dashboard groups its open tasks by priority (High, Medium, Low). Each group
+  has **▶ Start next**, and each task has ▶ (start) or ⏸ (pause); started tasks
+  show as in progress and count as worked on. Drag a task into another group to
+  change its priority. Pick 🔴 🟡 🔵 beside the add box to choose the priority
+  of new tasks. The column's 🕘 button shows its recent activity and
+  deliverables, each previewable.
 - **Notes and recordings on a task.** The task's Related section has a
   **📓 Notes & recordings** tab to link a OneNote page, an Evernote note or an
   Otter recording: paste its share link (or OneNote's and Evernote's own app

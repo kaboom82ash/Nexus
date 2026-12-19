@@ -7570,3 +7570,258 @@ button.wsring {
 .rfilter__chip.is-empty {
   opacity: 0.55;
 }
+
+/* ---------- Board column: priority groups and starting tasks ---------- */
+.wscol__prio {
+  margin-bottom: 6px;
+}
+.wscol__phead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  padding: 4px 2px 3px;
+  color: var(--text-faint);
+}
+.wscol__prio--high .wscol__phead {
+  color: #f87171;
+}
+.wscol__doing {
+  color: #60a5fa;
+  font-weight: 600;
+}
+.wscol__startnext {
+  border: 1px solid color-mix(in srgb, #3b82f6 55%, transparent);
+  background: color-mix(in srgb, #3b82f6 14%, transparent);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.wscol__startnext:hover {
+  background: color-mix(in srgb, #3b82f6 28%, transparent);
+}
+.tstart {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-elev-2);
+  color: #3b82f6;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s, background 0.15s;
+}
+.trow:hover .tstart,
+.tstart:focus-visible,
+.tstart.is-doing {
+  opacity: 1;
+}
+.tstart:hover {
+  background: color-mix(in srgb, #3b82f6 20%, var(--bg-elev-2));
+}
+.tstart.is-doing {
+  background: #3b82f6;
+  color: #fff;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #3b82f6 25%, transparent);
+}
+.wscol__add {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.wscol__add .addrow {
+  flex: 1;
+  min-width: 0;
+}
+.wscol__addprio {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.wscol__addprio button {
+  border: 0;
+  background: transparent;
+  padding: 3px 5px;
+  font-size: 10px;
+  cursor: pointer;
+  opacity: 0.45;
+}
+.wscol__addprio button.is-on {
+  opacity: 1;
+  background: var(--bg-elev-2);
+}
+.wscol__recent.is-on {
+  background: var(--bg-elev-2);
+}
+.wscol__recentbox {
+  background: var(--bg-elev-2);
+  border-radius: 10px;
+  padding: 8px;
+}
+.wscol__recenthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+
+/* ---------- Workstream timeline ---------- */
+.wstl__stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.wstl__stat {
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: color-mix(in srgb, var(--ec) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ec) 45%, transparent);
+  font-size: 12.5px;
+}
+.wstl__stat b {
+  color: var(--ec);
+  font-size: 14px;
+}
+.wstl__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .wstl__grid {
+    grid-template-columns: 1fr;
+  }
+}
+.wstl__tools {
+  margin-bottom: 8px;
+  gap: 6px;
+}
+.wstl__line {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--border);
+}
+.wstl__day {
+  margin: 8px 0 4px -14px;
+  padding-left: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.wstl__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.wstl__dot {
+  position: absolute;
+  left: -27px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--ec) 22%, var(--bg-elev));
+  border: 2px solid var(--ec);
+  color: var(--ec);
+}
+.wstl__text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  padding-left: 6px;
+}
+.wstl__ev--planned .wstl__text {
+  color: var(--text-faint);
+}
+.wstl__ev--deliverable .wstl__text,
+.wstl__ev--done .wstl__text {
+  font-weight: 600;
+}
+.wstl__dels {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+.wstl__del {
+  flex: 0 0 auto;
+  width: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev-2);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.wstl__del:hover,
+.wstl__del.is-on {
+  border-color: #ec4899;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #ec4899 25%, transparent);
+}
+.wstl__delicon {
+  font-size: 24px;
+}
+.wstl__delname {
+  font-size: 12px;
+  font-weight: 600;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wstl__delsub {
+  font-size: 11px;
+}
+.wstl__preview {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  background: var(--bg-elev-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: min(520px, 80vw);
+}
+.wstl__preview .outprev--frame {
+  min-height: 320px;
+}
+.wstl--compact .wstl__del {
+  width: 96px;
+  padding: 6px;
+}
+.wstl--compact .wstl__delicon {
+  font-size: 18px;
+}
+.wstl--compact .wstl__text {
+  font-size: 12px;
+}
+.wstl--compact .wstl__time {
+  display: none;
+}

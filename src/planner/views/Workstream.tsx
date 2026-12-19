@@ -17,12 +17,14 @@ import { Quicklinks } from '../components/ProjectHeader'
 import { WsColorPicker, wsColor } from '../components/WsStyle'
 import { WsRoutineRings } from '../components/RoutineRings'
 import { WsFiles } from '../components/WsFiles'
+import { WsTimeline, wsDeliverables } from '../components/WsTimeline'
 import { blockingPrereqs, wsRelations } from '../actions'
 
-const WS_TILES = ['slots', 'tasks', 'worklog', 'emails', 'files', 'links', 'bookmarks'] as const
+const WS_TILES = ['slots', 'timeline', 'tasks', 'worklog', 'emails', 'files', 'links', 'bookmarks'] as const
 type WsTile = (typeof WS_TILES)[number]
 const WS_NAMES: Record<WsTile, string> = {
   tasks: 'Tasks',
+  timeline: 'Timeline: recent activity & deliverables',
   worklog: 'Work log',
   emails: 'Email',
   files: 'Files & folders',
@@ -30,10 +32,10 @@ const WS_NAMES: Record<WsTile, string> = {
   links: 'Linked workstreams',
   bookmarks: 'Bookmarks & web',
 }
-const WS_ICONS: Record<WsTile, string> = { tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖' }
+const WS_ICONS: Record<WsTile, string> = { timeline: '🕘', tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖' }
 /** Each tile's icon colour (the icon sits on a tinted round badge). */
-const WS_ICON_COLORS: Record<WsTile, string> = { tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4' }
-const WS_SPAN: Record<WsTile, 2 | 4> = { tasks: 2, worklog: 2, emails: 4, files: 2, slots: 4, links: 2, bookmarks: 2 }
+const WS_ICON_COLORS: Record<WsTile, string> = { timeline: '#ec4899', tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4' }
+const WS_SPAN: Record<WsTile, 2 | 4> = { timeline: 4, tasks: 2, worklog: 2, emails: 4, files: 2, slots: 4, links: 2, bookmarks: 2 }
 const WS_LAYOUT_KEY = 'nexus.planner.wsLayout.v1'
 interface WsLayout {
   order: WsTile[]
@@ -55,6 +57,13 @@ function loadWsLayout(): WsLayout {
         hidden = hidden.filter((k) => k !== 'slots')
         collapsed = collapsed.filter((k) => k !== 'slots')
         if (raw.span) delete raw.span.slots
+      }
+      if ((raw.v ?? 1) < 3) {
+        // v3: the timeline tile sits right after work time, shown.
+        order = order.filter((k) => k !== 'timeline')
+        order.splice(Math.max(0, order.indexOf('slots') + 1), 0, 'timeline')
+        hidden = hidden.filter((k) => k !== 'timeline')
+        collapsed = collapsed.filter((k) => k !== 'timeline')
       }
       for (const k of WS_TILES) if (!order.includes(k)) order.push(k)
       return { order, hidden, collapsed, span: raw.span ?? {} }
@@ -83,7 +92,7 @@ export function WorkstreamView({ id }: { id: string }) {
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
     setLayout(next)
-    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...next, v: 2 }))
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...next, v: 3 }))
   })
   const ws = p.get('workstreams', id)
   const pr = ws && p.get('projects', ws.projectId)
@@ -110,13 +119,14 @@ export function WorkstreamView({ id }: { id: string }) {
 
   const saveLayout = (l: WsLayout) => {
     setLayout(l)
-    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...l, v: 2 }))
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...l, v: 3 }))
   }
   const linkedMail = p.list('links').filter((l) => l.kind === 'email' && l.taskId && taskIds.has(l.taskId))
   const fresh = wsFreshCount(id)
   const rel = wsRelations(id)
   const counts: Partial<Record<WsTile, { count: number; alert?: boolean; countLabel: string }>> = {
     tasks: { count: open.length, countLabel: 'open' },
+    timeline: { count: wsDeliverables(id).length, countLabel: 'deliverables' },
     worklog: { count: workLogEntries(id).filter((e) => e.logged).length, countLabel: 'logged' },
     emails: fresh ? { count: fresh, alert: true, countLabel: 'new' } : { count: linkedMail.length, countLabel: 'linked' },
     slots: { count: p.list('routineSessions').filter((x) => x.workstreamId === id).length, countLabel: 'set' },
@@ -161,6 +171,8 @@ export function WorkstreamView({ id }: { id: string }) {
         ) : (
           <Gantt workstreamId={id} weeks={4} />
         )
+      case 'timeline':
+        return <WsTimeline wsId={id} />
       case 'worklog':
         return <WorkLog wsId={id} />
       case 'emails':

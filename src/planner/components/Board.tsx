@@ -4,6 +4,7 @@ import { BlockedBadge } from './WsLinks'
 import {
   createTask,
   createWorkstream,
+  startTask,
   deleteWorkstream,
   moveTask,
   moveWorkstream,
@@ -15,15 +16,22 @@ import { parseQuickAdd, splitPastedLines } from '../quickadd'
 import { formatHours } from '../dates'
 import { InlineText, useNav } from '../ui'
 import { TASK_MIME, TaskRow } from './TaskRow'
-import type { Task, Workstream } from '../types'
+import type { Priority, Task, Workstream } from '../types'
 import { WsColorPicker, wsColor } from './WsStyle'
 import { WsRoutineRing, WsRoutineRings } from './RoutineRings'
 import { SessionEditor } from '../views/Routines'
 import { sessionText } from './WorkTime'
+import { WsTimeline } from './WsTimeline'
+
+const PRIOS: { value: Priority; label: string; icon: string }[] = [
+  { value: 'high', label: 'High', icon: '🔴' },
+  { value: 'med', label: 'Medium', icon: '🟡' },
+  { value: 'low', label: 'Low', icon: '🔵' },
+]
 import { WsMailIcon } from './WsMail'
 
 /** Inline "+ Add task" row: Enter adds and keeps focus; pasting many lines adds many. */
-export function AddTaskRow({ workstream }: { workstream: Workstream }) {
+export function AddTaskRow({ workstream, priority, placeholder = '+ Add task  (Enter)' }: { workstream: Workstream; /** Priority for new tasks unless the line says otherwise. */ priority?: Priority; placeholder?: string }) {
   const [text, setText] = useState('')
   const add = (line: string) => {
     const parsed = parseQuickAdd(line, { projects: [], workstreams: [], contacts: [] })
@@ -33,7 +41,7 @@ export function AddTaskRow({ workstream }: { workstream: Workstream }) {
       projectId: workstream.projectId,
       workstreamId: workstream.id,
       estimateHours: parsed.estimateHours ?? undefined,
-      priority: parsed.priority ?? undefined,
+      priority: parsed.priority ?? priority ?? undefined,
       dueDate: parsed.dueDate,
       thisWeek: parsed.thisWeek,
       recurrence: parsed.recurrence ?? undefined,
@@ -42,7 +50,7 @@ export function AddTaskRow({ workstream }: { workstream: Workstream }) {
   return (
     <input
       className="addrow"
-      placeholder="+ Add task  (Enter)"
+      placeholder={placeholder}
       value={text}
       onChange={(e) => setText(e.target.value)}
       onKeyDown={(e) => {
@@ -79,6 +87,8 @@ export function WorkstreamColumn({
   const nav = useNav()
   const [menu, setMenu] = useState(false)
   const [slotsOpen, setSlotsOpen] = useState(false)
+  const [recent, setRecent] = useState(false)
+  const [addPrio, setAddPrio] = useState<Priority>('med')
   const all = tasksOf((t) => t.workstreamId === workstream.id)
   const tasks = all.filter((t) => (showDone || t.status !== 'done') && (!filter || filter(t)))
   const openHours = all.filter((t) => t.status !== 'done').reduce((s, t) => s + t.estimateHours, 0)
@@ -139,6 +149,9 @@ export function WorkstreamColumn({
         </button>
         <BlockedBadge wsId={workstream.id} />
         <WsMailIcon wsId={workstream.id} />
+        <button className={`icon-btn wscol__recent ${recent ? 'is-on' : ''}`} title="Recent activity and deliverables" aria-label="Recent activity and deliverables" aria-expanded={recent} onClick={() => setRecent(!recent)}>
+          🕘
+        </button>
         <span className="wscol__count">
           {all.length - doneCount}
           {openHours > 0 && ` · ${formatHours(openHours)}`}
@@ -196,14 +209,70 @@ export function WorkstreamColumn({
             <SessionEditor projectId={workstream.projectId} workstreamId={workstream.id} compact />
           </div>
         )}
+        {recent && (
+          <div className="wscol__recentbox">
+            <div className="wscol__recenthead small">
+              🕘 Recent activity & deliverables
+              <button className="linkbtn small" onClick={() => nav.go({ name: 'workstream', id: workstream.id })}>
+                Full timeline ›
+              </button>
+            </div>
+            <WsTimeline wsId={workstream.id} compact />
+          </div>
+        )}
       </div>
       <div className="wscol__tasks">
-        {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} selected={selectedId === t.id} onDropBefore={(id) => moveTask(id, workstream.id, t.id)} />
+        {PRIOS.map((pr) => {
+          const group = tasks.filter((t) => t.status !== 'done' && t.priority === pr.value)
+          if (!group.length) return null
+          const next = group.find((t) => t.status !== 'doing')
+          const doing = group.filter((t) => t.status === 'doing').length
+          return (
+            <div key={pr.value} className={`wscol__prio wscol__prio--${pr.value}`}>
+              <div className="wscol__phead">
+                <span>
+                  {pr.icon} {pr.label} <span className="dim">{group.length}</span>
+                  {doing > 0 && <span className="wscol__doing"> · ▶ {doing} in progress</span>}
+                </span>
+                {next && (
+                  <button className="wscol__startnext" onClick={() => startTask(next)} title={`Start “${next.title}”`}>
+                    ▶ Start next
+                  </button>
+                )}
+              </div>
+              {group.map((t) => (
+                <TaskRow
+                  key={t.id}
+                  task={t}
+                  startable
+                  selected={selectedId === t.id}
+                  onDropBefore={(id) =>
+                    store.transact('Moved task', () => {
+                      moveTask(id, workstream.id, t.id)
+                      // Dropped into another priority group: it takes that priority.
+                      if (p.get('tasks', id)?.priority !== pr.value) store.patch('tasks', id, { priority: pr.value })
+                    })
+                  }
+                />
+              ))}
+            </div>
+          )
+        })}
+        {tasks.filter((t) => t.status === 'done').map((t) => (
+          <TaskRow key={t.id} task={t} selected={selectedId === t.id} />
         ))}
         {tasks.length === 0 && <div className="wscol__empty">No tasks yet</div>}
       </div>
-      <AddTaskRow workstream={workstream} />
+      <div className="wscol__add">
+        <span className="wscol__addprio" role="group" aria-label="Priority for new tasks">
+          {PRIOS.map((pr) => (
+            <button key={pr.value} className={addPrio === pr.value ? 'is-on' : ''} aria-pressed={addPrio === pr.value} title={`New tasks: ${pr.label} priority`} onClick={() => setAddPrio(pr.value)}>
+              {pr.icon}
+            </button>
+          ))}
+        </span>
+        <AddTaskRow workstream={workstream} priority={addPrio} placeholder={`+ Add ${PRIOS.find((x) => x.value === addPrio)!.label.toLowerCase()} task`} />
+      </div>
     </div>
   )
 }

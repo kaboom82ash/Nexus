@@ -1,6 +1,6 @@
 import { store, usePlanner } from '../store'
 import { formatDate, formatHours, todayStr } from '../dates'
-import { isOverdue, openPrereqs, toggleDone } from '../actions'
+import { isOverdue, openPrereqs, pauseTask, startTask, toggleDone } from '../actions'
 import { InlineText, ProjectDot, useNav } from '../ui'
 import type { Task } from '../types'
 import { FILE_MIME } from './ProjectFiles'
@@ -40,7 +40,10 @@ export function TaskRow({
   showProject = false,
   selected = false,
   onDropBefore,
+  startable = false,
 }: {
+  /** Show a ▶ Start / ⏸ Pause button. */
+  startable?: boolean
   task: Task
   showProject?: boolean
   selected?: boolean
@@ -141,6 +144,20 @@ export function TaskRow({
           {links > 0 && <span className="chip">🔗 {links}</span>}
         </div>
       </div>
+      {startable && !done && (
+        <button
+          className={`tstart ${task.status === 'doing' ? 'is-doing' : ''}`}
+          title={task.status === 'doing' ? 'In progress: click to pause' : 'Start this task now'}
+          aria-label={task.status === 'doing' ? `Pause ${task.title}` : `Start ${task.title}`}
+          onClick={(e) => {
+            e.stopPropagation()
+            if (task.status === 'doing') pauseTask(task)
+            else startTask(task)
+          }}
+        >
+          {task.status === 'doing' ? '⏸' : '▶'}
+        </button>
+      )}
     </div>
   )
 }
