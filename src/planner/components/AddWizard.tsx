@@ -109,7 +109,7 @@ export function AddWizard({
     const task = createTask({ title: t, projectId, workstreamId, estimateHours: estimate, priority, dueDate: due, thisWeek, recurrence: repeat })
     if (slot) bookSlot(task.id, slot)
     localStorage.setItem(LAST_KEY, JSON.stringify({ estimate, priority }))
-    setAdded((a) => [`${t}${slot ? ` · ${slotLabel(slot)}` : ''}${repeat !== 'none' ? ` · repeats ${repeat}` : ''}`, ...a])
+    setAdded((a) => [`${t}${slot ? ` · ${slotLabel(slot)}` : ''}${repeat !== 'none' ? ` · ${repeat} routine` : ''}`, ...a])
     setTitle('')
     setSlot(null)
     setRepeat('none')
@@ -284,7 +284,7 @@ export function AddWizard({
             </div>
           </div>
           <div className="wiz__group">
-            <div className="wiz__glabel">🔁 Repeats?</div>
+            <div className="wiz__glabel">🔁 Done once, or a routine?</div>
             <div className="wiz__chips">
               {REPEATS.map((r) => (
                 <button key={r.value} onMouseDown={keepFocus} className={`wiz__chip ${repeat === r.value ? 'is-on' : ''}`} onClick={() => setRepeat(r.value)}>
@@ -292,7 +292,7 @@ export function AddWizard({
                 </button>
               ))}
             </div>
-            {repeat !== 'none' && <div className="small dim wiz__hint">Tracked as a {repeat} routine with a ring on {workstream.name}. Ticking the task or the ring ticks both.</div>}
+            {repeat !== 'none' && <div className="small dim wiz__hint">A {repeat} routine with a ring on {workstream.name}: it comes back each period. Ticking the task or the ring ticks both.</div>}
           </div>
           <div className="wiz__group">
             <button

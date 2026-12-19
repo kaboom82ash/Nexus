@@ -223,7 +223,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
           )}
           {linkedTask && (
             <div className="occ__field">
-              <span>Repeating task</span>
+              <span>Its task</span>
               <button className="btn btn--sm btn--ghost" onClick={() => { onClose(); nav.openTask(linkedTask.id) }} title="Ticking either one ticks both">
                 🔁 {linkedTask.title}
                 {linkedTask.dueDate ? ` · due ${linkedTask.dueDate}` : ''}

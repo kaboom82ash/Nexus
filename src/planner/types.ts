@@ -138,6 +138,8 @@ export interface Task extends Base {
   output?: TaskOutput | null
   /** Tasks this one waits on (prerequisites). */
   dependsOn?: string[] | null
+  /** When ▶ Start began the running timer; null when no timer runs. */
+  timerStartedAt?: string | null
 }
 
 export interface Contact extends Base {

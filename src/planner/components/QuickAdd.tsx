@@ -80,7 +80,7 @@ function Preview({ parsed, defaultProject }: { parsed: ParsedTask; defaultProjec
         <span key={c} className="chip">👤 {c}</span>
       ))}
       {parsed.thisWeek && <span className="chip chip--accent">This week</span>}
-      {parsed.recurrence && <span className="chip">🔁 {parsed.recurrence}</span>}
+      {parsed.recurrence && <span className="chip">🔁 {parsed.recurrence} routine</span>}
     </div>
   )
 }

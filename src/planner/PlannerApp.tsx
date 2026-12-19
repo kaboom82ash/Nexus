@@ -21,6 +21,7 @@ import { WsMailIcon } from './components/WsMail'
 import { NotificationsView, useNow } from './components/Notifications'
 import { BookmarksView, FilesView, InboxView } from './views/Hubs'
 import { dueReminders } from './reminders'
+import { RunningTimerBar } from './components/Timer'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -368,7 +369,10 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
         <button className="pnav__toggle" onClick={() => setNavOpen((o) => !o)} aria-label="Menu">
           ☰
         </button>
-        <main className="pmain">{body}</main>
+        <main className="pmain">
+          <RunningTimerBar />
+          {body}
+        </main>
         {taskId && <TaskPanel key={taskId} taskId={taskId} />}
 
         {/* phone bottom bar */}

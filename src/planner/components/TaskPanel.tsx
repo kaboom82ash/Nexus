@@ -33,6 +33,7 @@ import { TaskOutputCard, hasOutputFile } from './TaskOutput'
 import { TaskRoutineCard } from './TaskRoutine'
 import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
+import { TimerButton, stopTimerUI } from './Timer'
 import { InlineText, Segmented, errorText, useAsync, useNav } from '../ui'
 import { fileIcon, openLocal, openLocalFileRef } from '../files'
 import { FolderPeek, LinkFilePicker, webLink, type PickedFile } from './LinkFile'
@@ -606,7 +607,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
   return (
     <aside className="tpanel" onKeyDown={(e) => e.stopPropagation()}>
       <header className="tpanel__head">
-        <button className={`tcheck ${task.status === 'done' ? 'is-on' : ''}`} onClick={() => toggleDone(task)}>
+        <button className={`tcheck ${task.status === 'done' ? 'is-on' : ''}`} onClick={() => (task.timerStartedAt && task.status !== 'done' ? stopTimerUI(task, 'done') : toggleDone(task))}>
           {task.status === 'done' ? '✓' : ''}
         </button>
         <InlineText className="tpanel__title" value={task.title} onSave={(v) => {
@@ -616,6 +617,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
               if (repeatRoutine && repeatRoutine.taskId === task.id) store.patch('routineItems', repeatRoutine.id, { title: v })
             })
           }} />
+        {task.status !== 'done' && <TimerButton task={task} big />}
         <button className="icon-btn" title="Close (Esc)" onClick={() => nav.openTask(null)}>
           ✕
         </button>
@@ -713,21 +715,21 @@ export function TaskPanel({ taskId }: { taskId: string }) {
             <input type="date" value={task.followUpDate ?? ''} onChange={(e) => set({ followUpDate: e.target.value || null })} />
           </label>
           <label>
-            Repeats
+            🔁 Routine
             <select value={task.recurrence} onChange={(e) => setTaskRepeat(task, e.target.value as Task['recurrence'])}>
-              <option value="none">No</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="yearly">Yearly</option>
+              <option value="none">No: done once</option>
+              <option value="daily">Daily routine</option>
+              <option value="weekly">Weekly routine</option>
+              <option value="monthly">Monthly routine</option>
+              <option value="quarterly">Quarterly routine</option>
+              <option value="yearly">Yearly routine</option>
             </select>
           </label>
           {task.recurrence !== 'none' && (
             <div className="tp__repeat small">
               {repeatRoutine ? (
                 <>
-                  🔁 Tracked as a {repeatRoutine.cadence} routine{ws ? ` on ${ws.name}` : ''}. Ticking the task or its ring ticks both.
+                  🔁 A {repeatRoutine.cadence} routine{ws ? ` on ${ws.name}` : ''}: it comes back each period. Ticking the task or its ring ticks both.
                 </>
               ) : (
                 <button className="btn btn--sm" onClick={() => linkTaskRoutine(task)}>

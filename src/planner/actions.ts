@@ -44,17 +44,62 @@ export function compareTasks(a: Task, b: Task): number {
   return a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)
 }
 
-/** Start work on a task now: it shows as in progress and counts as worked on. */
+/** Hours a running timer has counted so far (0 when none runs). */
+export function timerHours(task: Task, at = Date.now()): number {
+  if (!task.timerStartedAt) return 0
+  return Math.max(0, (at - Date.parse(task.timerStartedAt)) / 3_600_000)
+}
+
+/**
+ * Stop a task's timer and log the time as work on its workstream (under a
+ * minute is not logged). `hours` overrides what the timer counted. Returns
+ * the hours logged.
+ */
+export function stopTimer(task: Task, hours?: number | null): number {
+  const cur = store.get('tasks', task.id) ?? task
+  if (!cur.timerStartedAt) return 0
+  const raw = hours ?? timerHours(cur)
+  const h = Math.round(Math.max(0, raw) * 100) / 100
+  return store.transact(`Logged time on “${cur.title}”`, () => {
+    store.patch('tasks', cur.id, { timerStartedAt: null, lastWorkedAt: now() })
+    if (h < 1 / 60) return 0
+    store.put('activity', {
+      id: newId(),
+      updatedAt: now(),
+      projectId: cur.projectId,
+      taskId: cur.id,
+      workstreamId: cur.workstreamId,
+      kind: 'work',
+      hours: h,
+      text: `Worked on “${cur.title}”`,
+      at: now(),
+    })
+    return h
+  })
+}
+
+/** Tasks with a timer running now. */
+export function runningTimers(): Task[] {
+  return store.list('tasks').filter((t) => !!t.timerStartedAt && t.status !== 'done')
+}
+
+/**
+ * Start work on a task now: it shows as in progress, counts as worked on and
+ * its timer starts. One timer runs at a time: another task's timer stops
+ * (and logs its time), though that task stays in progress.
+ */
 export function startTask(task: Task) {
   store.transact(`Started “${task.title}”`, () => {
-    store.patch('tasks', task.id, { status: 'doing', lastWorkedAt: now() })
+    for (const t of runningTimers()) if (t.id !== task.id) stopTimer(t)
+    store.patch('tasks', task.id, { status: 'doing', lastWorkedAt: now(), timerStartedAt: task.timerStartedAt ?? now() })
     logActivity(task.projectId, task.id, `Started “${task.title}”`)
   })
 }
 
-/** Stop working on a task for now (back to to-do). */
-export function pauseTask(task: Task) {
+/** Stop working on a task for now (back to to-do); its timer's time is logged. */
+export function pauseTask(task: Task, hours?: number | null) {
   store.transact(`Paused “${task.title}”`, () => {
+    stopTimer(task, hours)
     store.patch('tasks', task.id, { status: 'todo', lastWorkedAt: now() })
     logActivity(task.projectId, task.id, `Paused “${task.title}”`)
   })
@@ -358,9 +403,11 @@ export function setNextCopyHook(fn: (taskId: string) => void) {
  * period (pass routinePeriod null when the routine was already ticked) and
  * gets its next copy.
  */
-export function toggleDone(task: Task, opts: { routinePeriod?: string | null } = {}) {
+export function toggleDone(task: Task, opts: { routinePeriod?: string | null; hours?: number | null } = {}) {
   const done = task.status !== 'done'
   store.transact(done ? `Completed “${task.title}”` : `Reopened “${task.title}”`, () => {
+    // A running timer stops with the task; its time is what this occurrence took.
+    const timed = done ? stopTimer(task, opts.hours) : 0
     store.patch('tasks', task.id, {
       status: done ? 'done' : 'todo',
       completedAt: done ? now() : null,
@@ -369,7 +416,7 @@ export function toggleDone(task: Task, opts: { routinePeriod?: string | null } =
       const routine = task.routineId ? store.get('routineItems', task.routineId) : undefined
       if (routine) {
         const period = opts.routinePeriod ?? taskRoutinePeriod(task, routine.cadence)
-        if (opts.routinePeriod !== null) tickRoutine(routine.id, period, task.estimateHours || null)
+        if (opts.routinePeriod !== null) tickRoutine(routine.id, period, timed || task.estimateHours || null)
         recordOutput(routine.id, opts.routinePeriod === null ? taskRoutinePeriod(task, routine.cadence) : period, task)
       }
       if (task.recurrence !== 'none') spawnNextCopy(task, routine?.id ?? null)

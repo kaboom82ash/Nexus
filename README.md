@@ -516,6 +516,29 @@ this device straight away; the setup steps below are optional.
   then recent linked files by project; pick a project to also browse its
   connected folders. Each page filters by project (chips with counts) and has
   a search box; Email filters tagged vs on tasks, Files by where the file is.
+- **Start, with a timer.** ▶ Start on a task starts a timer; the button and
+  a bar at the top of every page show the time running. ⏸ Pause, ✓ Done or the
+  bar's buttons stop it and log the time as work on the task's workstream (it
+  shows in the work log, the history and where time went on Home). One timer
+  runs at a time: starting another task stops the first (it stays in
+  progress, and its ▶ resumes it). A timer that ran over 4 hours asks how long
+  you really worked before it logs anything. The running timer is saved on the
+  task (`timer_started_at`), so it carries across devices.
+- **Done once, or a routine.** Anything that comes back is a routine. In a
+  task, **🔁 Routine** picks Daily, Weekly, Monthly, Quarterly or Yearly (or
+  "No: done once"); the task then gets a ring, a history and its next
+  occurrence each period. When a routine's task is finished with a timer
+  running, the timed hours are what that occurrence took.
+- **Start of day and end of day.** The **📅 Today** card on Home has two
+  buttons. ☀️ Start of day suggests about three tasks (in progress, overdue,
+  due today, high priority this week first) sized to the work time left,
+  lists the routines due (tick them there), takes an optional main goal, and
+  books the picks into today's free time. Today's picks then show on the card
+  with ▶ and a progress bar. 🌙 End of day stops running timers, lists what you
+  worked on with the hours logged and a box to add untimed hours, moves
+  unfinished picks to the next work day, and takes one line about the day.
+  Both are daily personal routines ("Start of day", "End of day"), so they get
+  rings and a history.
 - **Workstream timeline.** A workstream page has a **🕘 Timeline** tile (after
   Work time): the last week in numbers (done, started, hours logged,
   deliverables), a timeline of what happened, grouped by day and filterable
@@ -628,7 +651,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0019) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0020) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

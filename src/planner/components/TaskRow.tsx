@@ -1,8 +1,9 @@
 import { store, usePlanner } from '../store'
 import { formatDate, formatHours, todayStr } from '../dates'
-import { isOverdue, openPrereqs, pauseTask, startTask, toggleDone } from '../actions'
+import { isOverdue, openPrereqs, toggleDone } from '../actions'
+import { TimerButton, stopTimerUI } from './Timer'
 import { InlineText, ProjectDot, useNav } from '../ui'
-import type { Task } from '../types'
+import { CADENCE_LABEL, type Task } from '../types'
 import { FILE_MIME } from './ProjectFiles'
 import { newId } from '../store'
 import type { FileEntry } from '../files'
@@ -104,7 +105,8 @@ export function TaskRow({
         aria-label={done ? 'Mark not done' : 'Mark done'}
         onClick={(e) => {
           e.stopPropagation()
-          toggleDone(task)
+          if (task.timerStartedAt && !done) stopTimerUI(task, 'done')
+          else toggleDone(task)
         }}
       >
         {done ? '✓' : ''}
@@ -136,7 +138,7 @@ export function TaskRow({
           {task.thisWeek && !done && <span className="chip chip--accent">This week</span>}
           {task.status === 'waiting' && <span className="chip">⏸ waiting</span>}
           {task.status === 'doing' && <span className="chip chip--accent">▶ in progress</span>}
-          {task.recurrence !== 'none' && <span className="chip">🔁 {task.recurrence}</span>}
+          {task.recurrence !== 'none' && <span className="chip" title="A routine: it comes back each period">🔁 {CADENCE_LABEL[task.recurrence]} routine</span>}
           {waiting > 0 && <span className="chip chip--warn" title={`Waits on ${waiting} unfinished task${waiting === 1 ? '' : 's'}`}>⛔ waits on {waiting}</span>}
           {task.output && (task.output.url || task.output.ref) && <span className="chip" title={`Output: ${task.output.name ?? task.output.url ?? ''}`}>📤 output</span>}
           {task.subtasks.length > 0 && <span className="chip">☑ {subDone}/{task.subtasks.length}</span>}
@@ -145,18 +147,7 @@ export function TaskRow({
         </div>
       </div>
       {startable && !done && (
-        <button
-          className={`tstart ${task.status === 'doing' ? 'is-doing' : ''}`}
-          title={task.status === 'doing' ? 'In progress: click to pause' : 'Start this task now'}
-          aria-label={task.status === 'doing' ? `Pause ${task.title}` : `Start ${task.title}`}
-          onClick={(e) => {
-            e.stopPropagation()
-            if (task.status === 'doing') pauseTask(task)
-            else startTask(task)
-          }}
-        >
-          {task.status === 'doing' ? '⏸' : '▶'}
-        </button>
+        <TimerButton task={task} />
       )}
     </div>
   )

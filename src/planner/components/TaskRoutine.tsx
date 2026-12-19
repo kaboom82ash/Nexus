@@ -60,14 +60,14 @@ export function TaskRoutineCard({ task }: { task: Task }) {
     <div className="trout">
       <div className="trout__stats">
         <div className="trout__stat">
-          <span className="dim small">Repeats</span>
-          <select value={task.recurrence} onChange={(e) => setTaskRepeat(task, e.target.value as Task['recurrence'])} aria-label="Repeats">
+          <span className="dim small">Routine</span>
+          <select value={task.recurrence} onChange={(e) => setTaskRepeat(task, e.target.value as Task['recurrence'])} aria-label="Routine cadence">
             {CADENCES.map((c) => (
               <option key={c} value={c}>
                 {CADENCE_LABEL[c]}
               </option>
             ))}
-            <option value="none">Stop repeating</option>
+            <option value="none">Not a routine (done once)</option>
           </select>
         </div>
         <div className="trout__stat">

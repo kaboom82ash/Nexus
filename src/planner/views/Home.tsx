@@ -18,6 +18,7 @@ import { TimeByProject } from '../components/TimeByProject'
 import { wsColor } from '../components/WsStyle'
 import { WsMailIcon } from '../components/WsMail'
 import { HomeNotices } from '../components/Notifications'
+import { DayCard } from '../components/DayFlow'
 
 function nextSession(projectId: string): Date | null {
   const now = Date.now()
@@ -305,6 +306,7 @@ export function Home() {
           </label>
         </div>
       </div>
+      <DayCard />
       <HomeNotices />
       <TimeByProject />
       <Launchpad />
