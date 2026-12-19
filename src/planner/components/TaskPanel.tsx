@@ -37,6 +37,7 @@ import { InlineText, Segmented, errorText, useAsync, useNav } from '../ui'
 import { fileIcon, openLocal, openLocalFileRef } from '../files'
 import { FolderPeek, LinkFilePicker, webLink, type PickedFile } from './LinkFile'
 import { DigestToggle } from './ProjectFeed'
+import { TaskWorkTime } from './WorkTime'
 import type { LinkedItem, Task } from '../types'
 
 type Tab = 'links' | 'emails' | 'files' | 'deps' | 'contacts' | 'calendar' | 'activity'
@@ -637,6 +638,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
       <div className="tpanel__body">
         {msg && <p className="settings__hint">{msg}</p>}
         {show('details') && (<>
+        <TaskWorkTime projectId={task.projectId} workstreamId={task.workstreamId} />
         <div className="fields">
           <label>
             Project

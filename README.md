@@ -435,6 +435,18 @@ this device straight away; the setup steps below are optional.
   time that day that is exactly as long as the task (rounded up to 15 minutes),
   from the workstream's slots, the project's slots and free work time. Click one
   to book it; **back to suggestions** returns to the next free slots.
+- **Routines in one table.** The Routines page lists your own routines (Planning
+  and Core) and then one row per active project, all under the same Daily to
+  Yearly columns. Chips at the top filter the page to **All**, **My routines** or
+  one project; each chip shows how many are still due this period. The filter
+  also narrows the work sessions table below and is remembered.
+- **Work time at the top.** The project dashboard now opens with **⏱ Work
+  sessions & time slots**: a summary of the whole-project sessions and each
+  workstream's own slots (days, times, hours a week), the week's booked time,
+  and the editor folded underneath. The workstream page opens with its **Work
+  time** tile (its own slots first, then the project sessions its tasks fall
+  back to). A task's Details tab starts with **⏱ Worked in**, naming the slots
+  or sessions its work goes into, with a link to change them.
 - **Task section tabs.** A tab bar at the top of the task panel jumps to one
   section at a time: 📋 Details, 🗓 When, 📤 Output, 🔁 Routine, ☑️ Checklist,
   📝 Notes and 🔗 Related, each with a badge (bookings, checklist progress,

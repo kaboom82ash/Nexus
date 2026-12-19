@@ -1,3 +1,4 @@
+import { WorkTimeSummary } from '../components/WorkTime'
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
 import { compareTasks, deleteWorkstream, moveTask } from '../actions'
@@ -18,21 +19,21 @@ import { WsRoutineRings } from '../components/RoutineRings'
 import { WsFiles } from '../components/WsFiles'
 import { blockingPrereqs, wsRelations } from '../actions'
 
-const WS_TILES = ['tasks', 'worklog', 'emails', 'files', 'slots', 'links', 'bookmarks'] as const
+const WS_TILES = ['slots', 'tasks', 'worklog', 'emails', 'files', 'links', 'bookmarks'] as const
 type WsTile = (typeof WS_TILES)[number]
 const WS_NAMES: Record<WsTile, string> = {
   tasks: 'Tasks',
   worklog: 'Work log',
   emails: 'Email',
   files: 'Files & folders',
-  slots: 'Time slots',
+  slots: 'Work time: where its tasks go',
   links: 'Linked workstreams',
   bookmarks: 'Bookmarks & web',
 }
 const WS_ICONS: Record<WsTile, string> = { tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖' }
 /** Each tile's icon colour (the icon sits on a tinted round badge). */
 const WS_ICON_COLORS: Record<WsTile, string> = { tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4' }
-const WS_SPAN: Record<WsTile, 2 | 4> = { tasks: 2, worklog: 2, emails: 4, files: 2, slots: 2, links: 2, bookmarks: 2 }
+const WS_SPAN: Record<WsTile, 2 | 4> = { tasks: 2, worklog: 2, emails: 4, files: 2, slots: 4, links: 2, bookmarks: 2 }
 const WS_LAYOUT_KEY = 'nexus.planner.wsLayout.v1'
 interface WsLayout {
   order: WsTile[]
@@ -45,14 +46,23 @@ function loadWsLayout(): WsLayout {
   try {
     const raw = JSON.parse(localStorage.getItem(WS_LAYOUT_KEY) ?? 'null')
     if (raw) {
-      const order = (raw.order as WsTile[]).filter((k) => WS_TILES.includes(k))
+      let order = (raw.order as WsTile[]).filter((k) => WS_TILES.includes(k))
+      let hidden: WsTile[] = raw.hidden ?? []
+      let collapsed: WsTile[] = raw.collapsed ?? []
+      if ((raw.v ?? 1) < 2) {
+        // v2: the work time tile sits at the top, open.
+        order = ['slots', ...order.filter((k) => k !== 'slots')]
+        hidden = hidden.filter((k) => k !== 'slots')
+        collapsed = collapsed.filter((k) => k !== 'slots')
+        if (raw.span) delete raw.span.slots
+      }
       for (const k of WS_TILES) if (!order.includes(k)) order.push(k)
-      return { order, hidden: raw.hidden ?? [], collapsed: raw.collapsed ?? [], span: raw.span ?? {} }
+      return { order, hidden, collapsed, span: raw.span ?? {} }
     }
   } catch {
     /* fall through */
   }
-  return { order: [...WS_TILES], hidden: ['slots', 'links', 'bookmarks'], collapsed: [], span: {} }
+  return { order: [...WS_TILES], hidden: ['links', 'bookmarks'], collapsed: [], span: {} }
 }
 
 /**
@@ -73,7 +83,7 @@ export function WorkstreamView({ id }: { id: string }) {
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
     setLayout(next)
-    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify(next))
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...next, v: 2 }))
   })
   const ws = p.get('workstreams', id)
   const pr = ws && p.get('projects', ws.projectId)
@@ -100,7 +110,7 @@ export function WorkstreamView({ id }: { id: string }) {
 
   const saveLayout = (l: WsLayout) => {
     setLayout(l)
-    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify(l))
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...l, v: 2 }))
   }
   const linkedMail = p.list('links').filter((l) => l.kind === 'email' && l.taskId && taskIds.has(l.taskId))
   const fresh = wsFreshCount(id)
@@ -188,7 +198,8 @@ export function WorkstreamView({ id }: { id: string }) {
       case 'slots':
         return (
           <>
-            <p className="settings__hint">Recurring time for this workstream. “Plan my week” fills it with these tasks, most urgent first.</p>
+            <WorkTimeSummary projectId={pr.id} workstreamId={id} />
+            <p className="settings__hint">Add recurring time for this workstream below. “Plan my week” fills it with these tasks, most urgent first.</p>
             <SessionEditor projectId={pr.id} workstreamId={id} compact />
           </>
         )

@@ -11,6 +11,7 @@ import { TaskRow } from '../components/TaskRow'
 import { ProjectFiles } from '../components/ProjectFiles'
 import { Bookmarks } from '../components/Bookmarks'
 import { ProjectFeed } from '../components/ProjectFeed'
+import { WorkTimeSummary } from '../components/WorkTime'
 import { TileSummary } from '../components/TileSummary'
 import { ProjectMailSections, isTagged, projectMailCount, tagEmail } from '../components/ProjectEmails'
 import { useMailVersion } from '../components/WsMail'
@@ -26,7 +27,7 @@ import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
 import type { Project } from '../types'
 
-const TILES = ['routines', 'board', 'timeline', 'calendar', 'focus', 'subprojects', 'sessions', 'files', 'bookmarks', 'feed', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+const TILES = ['sessions', 'routines', 'board', 'timeline', 'calendar', 'focus', 'subprojects', 'files', 'bookmarks', 'feed', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
   // emails: workstream mail plus mail tagged to the project
@@ -36,7 +37,7 @@ const TILE_NAMES: Record<TileKey, string> = {
   subprojects: 'Sub-projects',
   focus: 'This week & overdue',
   routines: 'Routines',
-  sessions: 'Work sessions & time slots',
+  sessions: 'Work sessions & time slots: where the work goes',
   files: 'Files',
   bookmarks: 'Bookmarks & web',
   feed: 'Feed',
@@ -73,7 +74,7 @@ const DEFAULT_SPAN: Record<TileKey, Width> = {
   subprojects: 4,
   focus: 2,
   routines: 4,
-  sessions: 2,
+  sessions: 4,
   files: 2,
   bookmarks: 2,
   feed: 2,
@@ -102,8 +103,17 @@ function loadLayout(): Layout {
       after('focus', 'subprojects')
       if (raw.span?.routines && raw.span.routines < 4) delete raw.span.routines
     }
+    let hidden: TileKey[] = raw.hidden ?? []
+    let collapsed: TileKey[] = raw.collapsed ?? []
+    if (order.length && (raw.v ?? 1) < 3) {
+      // v3: work sessions sit at the very top, full width and open.
+      order = ['sessions', ...order.filter((k) => k !== 'sessions')]
+      hidden = hidden.filter((k) => k !== 'sessions')
+      collapsed = collapsed.filter((k) => k !== 'sessions')
+      if (raw.span) delete raw.span.sessions
+    }
     for (const k of TILES) if (!order.includes(k)) order.push(k)
-    return { order, hidden: raw.hidden ?? [], collapsed: raw.collapsed ?? [], span: raw.span ?? {} }
+    return { order, hidden, collapsed, span: raw.span ?? {} }
   } catch {
     return { order: [...TILES], hidden: [], collapsed: [], span: {} }
   }
@@ -120,6 +130,19 @@ function useProjectEmailQuery(project: Project | undefined) {
   }
   const people = [...emails].slice(0, 6).map((e) => `from:${e} OR to:${e}`)
   return people.length ? people.join(' OR ') : `"${project.name}"`
+}
+
+/** The session editor, folded away once a project has time set. */
+function EditSessions({ projectId }: { projectId: string }) {
+  const [open, setOpen] = useState(() => !store.list('routineSessions').some((s) => s.projectId === projectId))
+  return (
+    <div className="worktime__edit">
+      <button className="linkbtn" onClick={() => setOpen(!open)} aria-expanded={open}>
+        {open ? '▾' : '▸'} ✎ Edit sessions and workstream slots
+      </button>
+      {open && <SessionEditor projectId={projectId} compact />}
+    </div>
+  )
 }
 
 function EmailsTile({ project, projectIds }: { project: Project; projectIds: string[] }) {
@@ -267,7 +290,7 @@ export function ProjectDashboard({ id }: { id: string }) {
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
     setLayout(next)
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...next, v: 2 }))
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...next, v: 3 }))
   })
   if (!project) return <Empty icon="🤷" title="Project not found" />
   const foldHead = (v: boolean) => {
@@ -277,7 +300,7 @@ export function ProjectDashboard({ id }: { id: string }) {
 
   const saveLayout = (l: typeof layout) => {
     setLayout(l)
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...l, v: 2 }))
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...l, v: 3 }))
   }
   const move = (k: TileKey, d: -1 | 1) => {
     const order = [...layout.order]
@@ -459,6 +482,7 @@ export function ProjectDashboard({ id }: { id: string }) {
         return frame(
           k,
           <>
+            <WorkTimeSummary projectId={id} />
             <div className="loadline">
               <b>{formatHours(load.booked)}</b> booked of <b>{formatHours(load.available)}</b> session time this week
               {project.weeklyHours > 0 && (
@@ -491,7 +515,7 @@ export function ProjectDashboard({ id }: { id: string }) {
                 </div>
               )
             })}
-            <SessionEditor projectId={id} compact />
+            <EditSessions projectId={id} />
           </>,
         )
       case 'files':

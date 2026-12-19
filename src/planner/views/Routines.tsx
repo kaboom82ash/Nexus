@@ -1,4 +1,4 @@
-import { Fragment, useState, type CSSProperties } from 'react'
+import { Fragment, useState, type CSSProperties, type ReactNode } from 'react'
 import { store, newId, usePlanner } from '../store'
 import { sortedProjects, workstreamsOf } from '../actions'
 import { DOW_SHORT, addDays, atMinutes, formatHours, periodKey, startOfDay, timeToMinutes, todayStr } from '../dates'
@@ -7,7 +7,7 @@ import { createWeeklyEvent } from '../google'
 import { RoutinePromptDialog } from '../components/RoutinePrompt'
 import { RoutineDialog } from '../components/RoutineDialog'
 import { isDone, routineHours, routineProgress, toggleRoutineNow } from '../routines'
-import { Card, ProgressBar, errorText } from '../ui'
+import { Card, ProgressBar, errorText, useNav } from '../ui'
 import type { Cadence, RoutineItem, RoutineSession } from '../types'
 
 const CADENCES: { key: Cadence; label: string; resets: string }[] = [
@@ -169,37 +169,6 @@ export function ProjectRoutines({ projectId }: { projectId: string }) {
   )
 }
 
-function ProjectRoutinesCard() {
-  const p = usePlanner()
-  const projects = sortedProjects().filter((x) => x.status === 'active')
-  const [pick, setPick] = useState<string>(() => sessionStorage.getItem('nexus.planner.routineProject') ?? '')
-  const current = projects.find((x) => x.id === pick) ?? projects[0]
-  if (!current) return null
-  const count = (id: string) => p.list('routineItems').filter((i) => i.projectId === id).length
-  return (
-    <Card title="Project routines">
-      <p className="settings__hint">Recurring checklists that belong to one project, like a weekly status report or a monthly invoice run. Daily ones also show on Today.</p>
-      <div className="prout-tabs">
-        {projects.map((pr) => (
-          <button
-            key={pr.id}
-            className={`prout-tab ${pr.id === current.id ? 'is-on' : ''}`}
-            style={{ '--pc': pr.color } as CSSProperties}
-            onClick={() => {
-              setPick(pr.id)
-              sessionStorage.setItem('nexus.planner.routineProject', pr.id)
-            }}
-          >
-            <span>{pr.icon}</span> {pr.name}
-            {count(pr.id) > 0 && <span className="prout-tab__n">{count(pr.id)}</span>}
-          </button>
-        ))}
-      </div>
-      <ProjectRoutines projectId={current.id} />
-    </Card>
-  )
-}
-
 /**
  * Editor for routine work sessions: one project's sessions and workstream
  * slots, one workstream's slots, or personal blocks when projectId is null.
@@ -324,16 +293,43 @@ function PublishSessions() {
   )
 }
 
+const FILTER_KEY = 'nexus.planner.routineFilter'
+
 export function Routines() {
   const p = usePlanner()
-  const projects = sortedProjects().filter((x) => x.status === 'active')
+  const nav = useNav()
+  const all = sortedProjects().filter((x) => x.status === 'active')
+  /** '' = everything · 'me' = my own routines · otherwise a project id. */
+  const [filter, setFilterState] = useState<string>(() => localStorage.getItem(FILTER_KEY) ?? '')
+  const setFilter = (v: string) => {
+    localStorage.setItem(FILTER_KEY, v)
+    setFilterState(v)
+  }
+  const shownFilter = filter && filter !== 'me' && !all.some((x) => x.id === filter) ? '' : filter
+  const projects = shownFilter === 'me' ? [] : shownFilter ? all.filter((x) => x.id === shownFilter) : all
+  const showMine = shownFilter === '' || shownFilter === 'me'
+  const items = p.list('routineItems')
+  const count = (pid: string | null) => items.filter((i) => (i.projectId ?? null) === pid).length
+  const due = (pid: string | null) => items.filter((i) => (i.projectId ?? null) === pid && !routineProgress(i).current).length
+  const chip = (key: string, label: ReactNode, n: number, d: number, color?: string) => (
+    <button key={key} className={`rfilter__chip ${shownFilter === key ? 'is-on' : ''}`} style={color ? ({ '--pc': color } as CSSProperties) : undefined} onClick={() => setFilter(key)} aria-pressed={shownFilter === key}>
+      {label}
+      {n > 0 && <span className="rfilter__n" title={`${d} still to do this period`}>{d ? `${d}/${n}` : `✓${n}`}</span>}
+    </button>
+  )
   return (
     <div className="view">
       <div className="view__head">
         <h2>Routines</h2>
-        <RoutineHoursLine projectId={undefined} />
+        <RoutineHoursLine projectId={shownFilter && shownFilter !== 'me' ? shownFilter : undefined} />
       </div>
-      <Card title="My routine checklist">
+      <div className="rfilter" role="toolbar" aria-label="Filter by project">
+        {chip('', '☰ All', items.length, items.filter((i) => !routineProgress(i).current).length)}
+        {chip('me', '🙋 My routines', count(null), due(null))}
+        {all.map((pr) => chip(pr.id, <><span>{pr.icon}</span> {pr.name}</>, count(pr.id), due(pr.id), pr.color))}
+      </div>
+      <Card title={shownFilter === 'me' ? 'My routine checklist' : shownFilter ? 'Routines' : 'All routines'}>
+        <p className="settings__hint">Your own routines first, then each project’s. Type in a cell to add one; click one to see its hours, output and history.</p>
         <div className="rgrid">
           <div />
           {CADENCES.map((c) => (
@@ -342,22 +338,40 @@ export function Routines() {
               <div className="small dim">{c.resets}</div>
             </div>
           ))}
-          {SECTIONS.map((s) => (
-            <Fragment key={s.key}>
-              <div className="rgrid__rowhead">
-                {s.label}
+          {showMine &&
+            SECTIONS.map((s) => (
+              <Fragment key={s.key}>
+                <div className="rgrid__rowhead">
+                  {s.key === 'planning' ? '🙋 Me · ' : ''}
+                  {s.label}
+                </div>
+                {CADENCES.map((c) => (
+                  <RoutineCell key={`${s.key}-${c.key}`} cadence={c.key} section={s.key} />
+                ))}
+              </Fragment>
+            ))}
+          {projects.map((pr) => (
+            <Fragment key={pr.id}>
+              <div className="rgrid__rowhead rgrid__rowhead--project" style={{ '--pc': pr.color } as CSSProperties}>
+                <button className="linkbtn" onClick={() => nav.go({ name: 'project', id: pr.id })} title="Open the project">
+                  <span>{pr.icon}</span> {pr.name}
+                </button>
               </div>
               {CADENCES.map((c) => (
-                <RoutineCell key={`${s.key}-${c.key}`} cadence={c.key} section={s.key} />
+                <div key={c.key} className="rgrid__pcell" style={{ '--pc': pr.color } as CSSProperties}>
+                  <div className="rgrid__pcell-tag">
+                    {pr.icon} {pr.name} · {c.label}
+                  </div>
+                  <RoutineCell cadence={c.key} section="core" projectId={pr.id} placeholder={`+ ${c.label.toLowerCase()}`} />
+                </div>
               ))}
             </Fragment>
           ))}
         </div>
+        {projects.length === 0 && !showMine && <p className="settings__hint">No active projects.</p>}
       </Card>
 
-      <ProjectRoutinesCard />
-
-      <Card title="Project work sessions" actions={<PublishSessions />}>
+      {projects.length > 0 && <Card title="Project work sessions" actions={<PublishSessions />}>
         <p className="settings__hint">
           Recurring time for each project. “Plan my week” fills these with that project’s tasks, by estimated hours.
         </p>
@@ -414,12 +428,12 @@ export function Routines() {
             })}
           </tbody>
         </table>
-      </Card>
+      </Card>}
 
-      <Card title="Protected personal time">
+      {showMine && <Card title="Protected personal time">
         <p className="settings__hint">Family Time, Me Time, Workout… The planner never puts project work here.</p>
         <SessionEditor projectId={null} />
-      </Card>
+      </Card>}
     </div>
   )
 }
