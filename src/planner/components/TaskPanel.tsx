@@ -513,7 +513,7 @@ function TaskHistory({ task }: { task: Task }) {
   )
 }
 
-export function TaskPanel({ taskId }: { taskId: string }) {
+export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?: () => void }) {
   const p = usePlanner()
   const nav = useNav()
   const task = p.get('tasks', taskId)
@@ -570,6 +570,11 @@ export function TaskPanel({ taskId }: { taskId: string }) {
             })
           }} />
         {task.status !== 'done' && <TimerButton task={task} big />}
+        {onCollapse && (
+          <button className="icon-btn tpanel__fold" title="Fold the task pane" aria-label="Fold the task pane" onClick={onCollapse}>
+            »
+          </button>
+        )}
         <button className="icon-btn" title="Close (Esc)" onClick={() => nav.openTask(null)}>
           ✕
         </button>

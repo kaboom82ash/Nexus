@@ -288,6 +288,16 @@ turn it off to open your mail app instead.
 Switch the header from **▦ Dashboards** to **✓ Planner**. Everything works on
 this device straight away; the setup steps below are optional.
 
+- **Side panes you can size and fold.** Drag the edge of the left menu, the
+  workstream panel or the task pane to make it wider or narrower (arrow keys
+  nudge a focused edge; double-click puts the default back). « folds a pane to
+  a slim rail: the menu keeps its icons and project dots, the workstream panel
+  keeps a coloured dot per workstream, and the task pane keeps the task's
+  name; » opens it again. Sizes and folds are remembered on this device.
+- **Workstream panel.** Opening a project or one of its workstreams shows that
+  project's workstreams in their own panel beside the menu: progress bar,
+  routine ring, new-mail icon and done count for each, ▸ to list its open
+  tasks (click one to open it, ＋ to add one), and a box to add a workstream.
 - **Projects → workstreams → tasks.** Each project has a dashboard: a board of
   workstreams, focus list, work sessions, files, emails, contacts, calendar,
   key info and activity tiles (rearrange or hide them with *Arrange tiles*).

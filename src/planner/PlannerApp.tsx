@@ -23,6 +23,7 @@ import { NotificationsView, useNow } from './components/Notifications'
 import { BookmarksView, FilesView, InboxView } from './views/Hubs'
 import { dueReminders } from './reminders'
 import { RunningTimerBar } from './components/Timer'
+import { Grip, WsSidePanel, usePane } from './components/Panes'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -96,6 +97,10 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     setMenuOpen(!menuOpen)
   }
   const now = useNow(60_000)
+  // Resizable, foldable side panes (remembered on this device).
+  const navPane = usePane('nav', 252, 180, 420)
+  const wsPane = usePane('ws', 260, 200, 440)
+  const taskPane = usePane('task', 460, 340, 900)
   const [dragProject, setDragProject] = useState<string | null>(null)
   const [dropOn, setDropOn] = useState<string | null>(null)
   // Projects expanded in the left panel to show their workstreams.
@@ -174,6 +179,18 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     (view.name !== 'project' || !!p.get('projects', view.id)) &&
     (view.name !== 'workstream' || !!p.get('workstreams', view.id))
   const currentWs = view.name === 'workstream' ? p.get('workstreams', view.id) : undefined
+  // The workstream panel follows the project in view.
+  const wsProjectId = !viewOk ? null : view.name === 'project' ? view.id : currentWs?.projectId ?? null
+  const NAV_RAIL = 56
+  const RAIL = 44
+  const navW = navPane.collapsed ? NAV_RAIL : navPane.width
+  const wsW = wsProjectId ? (wsPane.collapsed ? RAIL : wsPane.width) : 0
+  const panelW = taskPane.collapsed ? `${RAIL}px` : `min(${taskPane.width}px, 70vw)`
+  const lead = `${navW}px ${wsProjectId ? `${wsW}px ` : ''}minmax(0, 1fr)`
+  const paneVars = {
+    ['--cols' as string]: taskId ? `${lead} ${panelW}` : lead,
+    ['--cols-md' as string]: lead,
+  } as React.CSSProperties
 
   let body
   switch (viewOk ? view.name : 'home') {
@@ -233,8 +250,48 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
 
   return (
     <NavContext.Provider value={nav}>
-      <div className={`planner ${taskId ? 'has-panel' : ''} ${popout ? 'planner--popout' : ''}`}>
+      <div
+        className={`planner ${taskId ? 'has-panel' : ''} ${popout ? 'planner--popout' : 'planner--panes'} ${taskPane.collapsed ? 'is-task-rail' : ''}`}
+        style={popout ? undefined : paneVars}
+      >
+        {navPane.collapsed && !navOpen ? (
+          <nav className="pnav pnav--rail" aria-label="Menu">
+            <button className="pnav__railbtn" onClick={navPane.toggle} aria-label="Show the menu" title="Show the menu">
+              »
+            </button>
+            <button className="pnav__railbtn pnav__railbtn--qa" onClick={() => nav.quickAdd()} aria-label="Quick add" title="Quick add (n)">
+              +
+            </button>
+            {[{ view: { name: 'home' } as View, icon: '🏠', label: 'Home' }, ...NAV_ITEMS].map((it) => (
+              <button
+                key={it.label}
+                className={`pnav__railbtn ${isActive(it.view) ? 'is-on' : ''}`}
+                onClick={() => go(it.view)}
+                aria-label={it.label}
+                title={it.label}
+              >
+                {it.icon}
+                {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__raildot" />}
+              </button>
+            ))}
+            <span className="pnav__railsep" />
+            {projectTree((x) => x.status === 'active').map(({ project: pr }) => (
+              <button
+                key={pr.id}
+                className={`pnav__railbtn ${isActive({ name: 'project', id: pr.id }) || currentWs?.projectId === pr.id ? 'is-on' : ''}`}
+                onClick={() => go({ name: 'project', id: pr.id })}
+                aria-label={pr.name}
+                title={pr.name}
+              >
+                <ProjectDot project={pr} size={14} />
+              </button>
+            ))}
+          </nav>
+        ) : (
         <nav className={`pnav ${navOpen ? 'is-open' : ''}`}>
+          <button className="pnav__fold" onClick={navPane.toggle} aria-label="Fold the menu to icons" title="Fold the menu">
+            «
+          </button>
           <button className="btn btn--primary pnav__qa" onClick={() => nav.quickAdd()} title="Quick add (n or Ctrl+K)">
             + Quick add <kbd>n</kbd>
           </button>
@@ -367,6 +424,12 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
             <SyncPill />
           </div>
         </nav>
+        )}
+        {!popout && !navPane.collapsed && <Grip pane={navPane} dir={1} label="Menu width" style={{ left: navW - 3 }} />}
+        {!popout && wsProjectId && <WsSidePanel projectId={wsProjectId} pane={wsPane} />}
+        {!popout && wsProjectId && !wsPane.collapsed && (
+          <Grip pane={wsPane} dir={1} label="Workstream panel width" style={{ left: navW + wsW - 3 }} />
+        )}
         <button className="pnav__toggle" onClick={() => setNavOpen((o) => !o)} aria-label="Menu">
           ☰
         </button>
@@ -374,7 +437,21 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
           <RunningTimerBar />
           {body}
         </main>
-        {taskId && <TaskPanel key={taskId} taskId={taskId} />}
+        {taskId && taskPane.collapsed && (
+          <aside className="tpanel tpanel--rail" aria-label="Task pane (folded)">
+            <button className="pnav__railbtn" onClick={taskPane.toggle} aria-label="Show the task pane" title="Show the task pane">
+              «
+            </button>
+            <button className="pnav__railbtn" onClick={() => setTaskId(null)} aria-label="Close the task" title="Close (Esc)">
+              ✕
+            </button>
+            <span className="tpanel__railtitle">{p.get('tasks', taskId)?.title ?? ''}</span>
+          </aside>
+        )}
+        {taskId && !taskPane.collapsed && <TaskPanel key={taskId} taskId={taskId} onCollapse={taskPane.toggle} />}
+        {!popout && taskId && !taskPane.collapsed && (
+          <Grip pane={taskPane} dir={-1} label="Task pane width" style={{ right: `calc(min(${taskPane.width}px, 70vw) - 3px)` }} />
+        )}
 
         {/* phone bottom bar */}
         <div className="pbottom">
