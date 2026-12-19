@@ -16,7 +16,7 @@ import { WorkstreamColumn } from '../components/Board'
 import { Card, Empty, ProjectDot, Segmented, useNav } from '../ui'
 import { RoutineDialog } from '../components/RoutineDialog'
 import { routineProgress, toggleRoutineNow } from '../routines'
-import type { Task } from '../types'
+import { CADENCE_LETTER, type Task } from '../types'
 
 /**
  * Keyboard: j/k move, x complete, e open, s schedule next free slot,
@@ -97,7 +97,7 @@ export function Today() {
   const callBack = callBackTasks()
   const ids = [...overdue, ...dueToday, ...followUps].map((t) => t.id)
   const sel = useTaskKeys(ids)
-  const cadOrder = { daily: 0, weekly: 1, monthly: 2, yearly: 3 }
+  const cadOrder = { daily: 0, weekly: 1, monthly: 2, quarterly: 3, yearly: 4 }
   const routineToday = p
     .list('routineItems')
     .filter((i) => !i.projectId || p.get('projects', i.projectId)?.status === 'active')
@@ -157,7 +157,7 @@ export function Today() {
                 <button className="ritem__title" onClick={() => setRoutineOpen(i.id)}>
                   {i.title}
                 </button>
-                {i.cadence !== 'daily' && <span className="rring__cad">{i.cadence === 'weekly' ? 'W' : i.cadence === 'yearly' ? 'Y' : 'M'}</span>}
+                {i.cadence !== 'daily' && <span className="rring__cad">{CADENCE_LETTER[i.cadence]}</span>}
                 {prog.missed > 0 && <span className="ritem__missed" title="Earlier ones still open">+{prog.missed}</span>}
                 {i.estimateHours ? <span className="ritem__hrs">{formatHours(i.estimateHours)}</span> : null}
               </div>

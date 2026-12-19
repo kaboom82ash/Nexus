@@ -36,7 +36,7 @@ function overlap(a: Interval, b: Interval): number {
   return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start))
 }
 
-function busyOn(day: Date, skipTaskId?: string): Interval[] {
+export function busyOn(day: Date, skipTaskId?: string): Interval[] {
   const dayStart = startOfDay(day).getTime()
   const dayEnd = addDays(startOfDay(day), 1).getTime()
   const events = cachedWeekEvents(startOfWeek(day))

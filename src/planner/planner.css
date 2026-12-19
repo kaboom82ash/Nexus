@@ -6503,3 +6503,210 @@ button.wsring {
   border-radius: 50%;
   background-image: conic-gradient(from 0deg, #f43f5e, #f59e0b, #84cc16, #06b6d4, #6366f1, #d946ef, #f43f5e) !important;
 }
+
+/* ---- Task output file + preview ---------------------------------------------- */
+.panel-sub--toggle .badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  margin-left: 4px;
+}
+.tout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.tout__field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.tout__field input {
+  width: 100%;
+}
+.tout__file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+.tout__icon {
+  font-size: 22px;
+}
+.tout__name {
+  flex: 1;
+  min-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  word-break: break-word;
+}
+.tout__picker {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  max-height: 320px;
+  overflow: auto;
+}
+.outprev {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev-2);
+}
+.outprev--frame {
+  height: 360px;
+  background: #fff;
+}
+.outprev--img {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  max-height: 360px;
+  overflow: auto;
+}
+.outprev--img img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+.outprev--text {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+}
+.outprev--empty {
+  padding: 14px;
+  text-align: center;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Task as a routine: history and cadence booking ------------------------- */
+.trout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.trout .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trout__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.trout__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  min-width: 0;
+}
+.trout__stat select {
+  width: 100%;
+}
+.trout__hist,
+.trout__sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.trout__hist li {
+  display: grid;
+  grid-template-columns: minmax(90px, 1.2fr) minmax(90px, 1fr) minmax(0, 1.2fr) 28px;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+.trout__hist li.is-skipped {
+  opacity: 0.6;
+}
+.trout__hist a,
+.trout__hist .small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trout__period {
+  font-weight: 600;
+  font-size: 13px;
+}
+.trout__sessions li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 8px;
+  font-size: 13px;
+  border-left: 3px solid #f5ff3b;
+  background: var(--bg-elev);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.cadform {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.cadform input[type='time'] {
+  width: 140px;
+}
+.cadform__count input {
+  width: 56px;
+}
+.cadform__time,
+.cadform__count {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.cadform__desc {
+  flex-basis: 100%;
+}
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+@media (max-width: 760px) {
+  .trout__stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .trout__hist li {
+    grid-template-columns: 1fr 1fr;
+  }
+}

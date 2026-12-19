@@ -43,11 +43,32 @@ export function isoWeek(d: Date): string {
   return `${t.getUTCFullYear()}-W${pad(week)}`
 }
 
-export function periodKey(cadence: 'daily' | 'weekly' | 'monthly' | 'yearly', d = new Date()): string {
+export function periodKey(cadence: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly', d = new Date()): string {
   if (cadence === 'daily') return ymd(d)
   if (cadence === 'weekly') return isoWeek(d)
   if (cadence === 'yearly') return String(d.getFullYear())
+  if (cadence === 'quarterly') return `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`
+}
+
+/** First day of the period containing d. */
+export function periodStart(cadence: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly', d: Date): Date {
+  if (cadence === 'daily') return startOfDay(d)
+  if (cadence === 'weekly') return startOfWeek(d)
+  if (cadence === 'monthly') return new Date(d.getFullYear(), d.getMonth(), 1)
+  if (cadence === 'quarterly') return new Date(d.getFullYear(), Math.floor(d.getMonth() / 3) * 3, 1)
+  return new Date(d.getFullYear(), 0, 1)
+}
+
+/** Same point one period later (months clamp to the month's last day). */
+export function stepPeriod(cadence: 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly', d: Date, n = 1): Date {
+  if (cadence === 'daily') return addDays(d, n)
+  if (cadence === 'weekly') return addDays(d, 7 * n)
+  const months = cadence === 'monthly' ? n : cadence === 'quarterly' ? 3 * n : 12 * n
+  const x = new Date(d.getFullYear(), d.getMonth() + months, 1)
+  const last = new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()
+  x.setDate(Math.min(d.getDate(), last))
+  return x
 }
 
 export function timeToMinutes(t: string): number {

@@ -407,6 +407,30 @@ this device straight away; the setup steps below are optional.
   period's ring and makes the next copy, and ticking the ring completes the open
   copy. Turning repeat off removes the routine, or keeps it as a plain routine
   if it already has history.
+- **Quarterly cadence.** Tasks and routines can repeat quarterly as well as
+  daily, weekly, monthly and yearly (`#quarterly` when typing). A quarterly
+  ring is marked Q.
+- **Task output file.** The task panel's **📤 Output** section holds what done
+  looks like, the output file's name, and the file itself: paste a link (Google
+  Docs, Drive, any URL) or pick a file from the project's folders. The file
+  shows a preview: Google Docs, Sheets, Slides and Drive files in their viewer,
+  images and PDFs inline, and text files from a local folder as text. Only the
+  reference is stored, never the file. Tasks with a file show 📤 on their row.
+- **Turn a task into a routine.** The task panel's **🔁 Routine** section turns
+  any task into a routine at any cadence. A finished task's completion becomes
+  the first entry, and its next occurrence opens. The section shows when it was
+  last done, the next one, and the history of each period with its output file.
+  Each new copy keeps the expected outcome and file name, ready for the next
+  file.
+- **Book at the cadence.** In the same section, choose when it is worked on
+  (every work day; a weekday each week; the first to fourth or last weekday or
+  work day of each month or quarter; once a year) and a time. Then book the
+  next sessions. A session whose time is taken moves to the first free time that
+  day. Sessions are pinned work blocks (neon yellow until copied to Google).
+  When an occurrence is done, its later sessions move to the next copy, which
+  is due on its first session. The routine books ahead again to keep the chosen
+  number of sessions. **🗓 Schedule next free slot** and **When it fits** still
+  chart one-off time.
 - **Routine rings per workstream.** Each workstream shows one ring for its
   routines (sidebar, Home tiles, board columns, the add wizard); the number in
   the middle is how many are still due this period. A workstream with no
@@ -496,7 +520,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0014) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0015) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

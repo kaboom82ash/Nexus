@@ -133,6 +133,7 @@ export function TaskRow({
           {task.status === 'waiting' && <span className="chip">⏸ waiting</span>}
           {task.status === 'doing' && <span className="chip chip--accent">▶ in progress</span>}
           {task.recurrence !== 'none' && <span className="chip">🔁 {task.recurrence}</span>}
+          {task.output && (task.output.url || task.output.ref) && <span className="chip" title={`Output: ${task.output.name ?? task.output.url ?? ''}`}>📤 output</span>}
           {task.subtasks.length > 0 && <span className="chip">☑ {subDone}/{task.subtasks.length}</span>}
           {task.contactIds.length > 0 && <span className="chip">👤 {task.contactIds.length}</span>}
           {links > 0 && <span className="chip">🔗 {links}</span>}

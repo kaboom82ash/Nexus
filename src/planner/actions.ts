@@ -1,5 +1,5 @@
 import { store, newId } from './store'
-import { addDays, parseYmd, periodKey, todayStr, ymd } from './dates'
+import { addDays, parseYmd, periodKey, stepPeriod, todayStr, ymd } from './dates'
 import {
   PROJECT_COLORS,
   type Cadence,
@@ -196,10 +196,8 @@ function nextOccurrence(date: string | null, rec: Task['recurrence']): string {
   const base = date ? parseYmd(date) : new Date()
   if (rec === 'daily') return ymd(addDays(base, 1))
   if (rec === 'weekly') return ymd(addDays(base, 7))
-  const d = new Date(base)
-  if (rec === 'yearly') d.setFullYear(d.getFullYear() + 1)
-  else d.setMonth(d.getMonth() + 1)
-  return ymd(d)
+  if (rec === 'none') return ymd(base)
+  return ymd(stepPeriod(rec, base))
 }
 
 /** Give a repeating task its routine (same title, workstream, cadence and hours). Returns the task as saved. */
@@ -237,7 +235,19 @@ export function setTaskRepeat(task: Task, rec: Task['recurrence']) {
   store.transact(rec === 'none' ? `“${task.title}” no longer repeats` : `“${task.title}” repeats ${rec}`, () => {
     const saved = store.patch('tasks', task.id, { recurrence: rec })
     if (rec !== 'none') {
-      if (saved) linkTaskRoutine(saved)
+      const linked = saved ? linkTaskRoutine(saved) : undefined
+      // A finished task turned into a routine: its completion is the first
+      // entry in the history, and the next occurrence is opened.
+      if (linked && task.recurrence === 'none' && task.status === 'done' && linked.routineId) {
+        const r = store.get('routineItems', linked.routineId)!
+        const doneAt = task.completedAt ?? now()
+        const period = periodKey(r.cadence, new Date(doneAt))
+        if (r.startDate && r.startDate > doneAt.slice(0, 10)) store.patch('routineItems', r.id, { startDate: doneAt.slice(0, 10) })
+        tickRoutine(r.id, period, task.estimateHours || null, doneAt)
+        recordOutput(r.id, period, linked)
+        const next = spawnNextCopy({ ...linked, dueDate: linked.dueDate ?? doneAt.slice(0, 10) }, r.id)
+        store.patch('routineItems', r.id, { taskId: next.id })
+      }
       return
     }
     const r = task.routineId ? store.get('routineItems', task.routineId) : undefined
@@ -253,11 +263,17 @@ export function setTaskRepeat(task: Task, rec: Task['recurrence']) {
 export function taskRoutinePeriod(task: Task, cadence: Cadence): string {
   const today = todayStr()
   const d = task.dueDate && task.dueDate <= today ? parseYmd(task.dueDate) : new Date()
-  return periodKey(cadence, d)
+  const key = periodKey(cadence, d)
+  // Done ahead of time: when this period is already ticked, it counts for the period it is due in.
+  if (task.dueDate && task.dueDate > today && task.routineId) {
+    const done = store.list('routineChecks').some((c) => c.itemId === task.routineId && c.period === key && (!c.status || c.status === 'done'))
+    if (done) return periodKey(cadence, parseYmd(task.dueDate))
+  }
+  return key
 }
 
 /** Tick a routine's period as done (no-op when it already is). */
-function tickRoutine(routineId: string, period: string, hours: number | null) {
+function tickRoutine(routineId: string, period: string, hours: number | null, completedAt = now()) {
   const r = store.get('routineItems', routineId)
   if (!r) return
   const ch = store.list('routineChecks').find((c) => c.itemId === routineId && c.period === period)
@@ -267,8 +283,58 @@ function tickRoutine(routineId: string, period: string, hours: number | null) {
     updatedAt: now(),
     status: 'done',
     hours: ch?.hours ?? hours ?? r.estimateHours ?? null,
-    completedAt: now(),
+    completedAt,
   })
+}
+
+/** Keep the task's output file on the routine's record for that period, so the history shows it. */
+function recordOutput(routineId: string, period: string, task: Task) {
+  const o = task.output
+  if (!o || !(o.url || o.ref)) return
+  const ch = store.list('routineChecks').find((c) => c.itemId === routineId && c.period === period)
+  if (!ch || ch.outputUrl || ch.outputName) return
+  store.patch('routineChecks', ch.id, { outputUrl: o.url ?? null, outputName: o.name ?? null })
+}
+
+/**
+ * The next copy of a repeating task. Time booked for later periods moves to it
+ * (time left in the finished period is freed), and it is due on its first
+ * booked session when there is one.
+ */
+function spawnNextCopy(task: Task, routineId: string | null) {
+  const rec = task.recurrence === 'none' ? 'weekly' : task.recurrence
+  // The occurrence this copy stood for: its due date's period (done early or late), else now.
+  const donePeriod = periodKey(rec, task.dueDate ? parseYmd(task.dueDate) : new Date())
+  const nowMs = Date.now()
+  const later = store
+    .list('blocks')
+    .filter((b) => b.taskId === task.id && new Date(b.start).getTime() > nowMs && periodKey(rec, new Date(b.start)) > donePeriod)
+    .sort((a, b) => a.start.localeCompare(b.start))
+  const next = createTask({
+    title: task.title,
+    projectId: task.projectId,
+    workstreamId: task.workstreamId,
+    estimateHours: task.estimateHours,
+    priority: task.priority,
+    dueDate: later.length ? ymd(new Date(later[0].start)) : nextOccurrence(task.dueDate, rec),
+    recurrence: rec,
+    contactIds: task.contactIds,
+    notes: task.notes,
+    routineId,
+  })
+  // The next copy keeps what the output should be, not the finished file.
+  if (task.output && (task.output.expected || task.output.name)) {
+    store.patch('tasks', next.id, { output: { expected: task.output.expected ?? null, name: task.output.name ?? null } })
+  }
+  for (const b of later) store.patch('blocks', b.id, { taskId: next.id })
+  nextCopyHook?.(next.id)
+  return store.get('tasks', next.id) ?? next
+}
+
+/** Runs after a repeating task's next copy is made (the cadence planner keeps its sessions topped up). */
+let nextCopyHook: ((taskId: string) => void) | null = null
+export function setNextCopyHook(fn: (taskId: string) => void) {
+  nextCopyHook = fn
 }
 
 /**
@@ -284,32 +350,43 @@ export function toggleDone(task: Task, opts: { routinePeriod?: string | null } =
       completedAt: done ? now() : null,
     })
     if (done) {
-      // Free the time this task still had booked in the future.
+      const routine = task.routineId ? store.get('routineItems', task.routineId) : undefined
+      if (routine) {
+        const period = opts.routinePeriod ?? taskRoutinePeriod(task, routine.cadence)
+        if (opts.routinePeriod !== null) tickRoutine(routine.id, period, task.estimateHours || null)
+        recordOutput(routine.id, opts.routinePeriod === null ? taskRoutinePeriod(task, routine.cadence) : period, task)
+      }
+      if (task.recurrence !== 'none') spawnNextCopy(task, routine?.id ?? null)
+      // Free the time this task still had booked in the future (later periods moved on above).
       const nowIso = now()
       for (const b of store.list('blocks')) {
         if (b.taskId === task.id && b.start > nowIso) store.remove('blocks', b.id)
       }
-      const routine = task.routineId ? store.get('routineItems', task.routineId) : undefined
-      if (routine && opts.routinePeriod !== null) {
-        tickRoutine(routine.id, opts.routinePeriod ?? taskRoutinePeriod(task, routine.cadence), task.estimateHours || null)
-      }
-      if (task.recurrence !== 'none') {
-        createTask({
-          title: task.title,
-          projectId: task.projectId,
-          workstreamId: task.workstreamId,
-          estimateHours: task.estimateHours,
-          priority: task.priority,
-          dueDate: nextOccurrence(task.dueDate, task.recurrence),
-          recurrence: task.recurrence,
-          contactIds: task.contactIds,
-          notes: task.notes,
-          routineId: routine?.id ?? null,
-        })
-      }
     }
     logActivity(task.projectId, task.id, `${done ? 'Completed' : 'Reopened'} “${task.title}”`)
   })
+}
+
+/** Done occurrences of a routine, newest first, with the task copy that did each one when known. */
+export function routineHistory(routineId: string) {
+  const r = store.get('routineItems', routineId)
+  const tasks = store.list('tasks').filter((t) => t.routineId === routineId && t.status === 'done' && t.completedAt)
+  const used = new Set<string>()
+  const pickTask = (period: string, day: string) => {
+    const byDue = r ? tasks.find((t) => !used.has(t.id) && t.dueDate && periodKey(r.cadence, parseYmd(t.dueDate)) === period) : undefined
+    const t = byDue ?? tasks.find((x) => !used.has(x.id) && !x.dueDate && x.completedAt!.slice(0, 10) === day)
+    if (t) used.add(t.id)
+    return t
+  }
+  return store
+    .list('routineChecks')
+    .filter((c) => c.itemId === routineId && (!c.status || c.status === 'done' || c.status === 'skipped'))
+    .sort((a, b) => b.period.localeCompare(a.period))
+    .map((c) => {
+      const at = c.completedAt ?? c.updatedAt
+      const task = pickTask(c.period, at.slice(0, 10))
+      return { check: c, at, task }
+    })
 }
 
 export function moveTask(taskId: string, workstreamId: string, beforeTaskId?: string | null) {

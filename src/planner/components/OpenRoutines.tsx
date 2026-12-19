@@ -6,7 +6,7 @@ import { formatHours } from '../dates'
 import { RoutineDialog } from './RoutineDialog'
 import type { RoutineItem } from '../types'
 
-const CAD_ORDER = { daily: 0, weekly: 1, monthly: 2, yearly: 3 } as const
+const CAD_ORDER = { daily: 0, weekly: 1, monthly: 2, quarterly: 3, yearly: 4 } as const
 
 /** Routines still to do: this period not done yet, or an earlier one left open. */
 export function openRoutines(): { item: RoutineItem; open: number; current: boolean }[] {
@@ -75,7 +75,7 @@ export function OpenRoutinesCard({ personalOnly = false }: { personalOnly?: bool
   )
 }
 
-const CAD_LETTER = { daily: 'D', weekly: 'W', monthly: 'M', yearly: 'Y' } as const
+const CAD_LETTER = { daily: 'D', weekly: 'W', monthly: 'M', quarterly: 'Q', yearly: 'Y' } as const
 
 /** A project's open routines on its Home tile. The tile is a button, so rows are spans with button roles. */
 export function CardOpenRoutines({ projectId, color }: { projectId: string; color: string }) {

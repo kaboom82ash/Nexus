@@ -24,6 +24,9 @@ import {
 import { scheduleSoon } from '../scheduleOps'
 import { bookSlot, slotLabel } from '../slots'
 import { SlotPlanner } from './SlotPlanner'
+import { TaskOutputCard, hasOutputFile } from './TaskOutput'
+import { TaskRoutineCard } from './TaskRoutine'
+import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
 import { InlineText, Segmented, errorText, useAsync, useNav } from '../ui'
 import { fileIcon } from '../files'
@@ -445,6 +448,8 @@ export function TaskPanel({ taskId }: { taskId: string }) {
   const [sub, setSub] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [when, setWhen] = useState(() => localStorage.getItem('nexus.planner.panelWhen') === '1')
+  const [outOpen, setOutOpen] = useState(() => localStorage.getItem('nexus.planner.panelOutput') !== '0')
+  const [routOpen, setRoutOpen] = useState(() => localStorage.getItem('nexus.planner.panelRoutine'))
   if (!task) return null
   const set = (changes: Partial<Task>, label = 'Updated task') => store.patch('tasks', task.id, changes, label)
   const ws = p.get('workstreams', task.workstreamId)
@@ -548,6 +553,7 @@ export function TaskPanel({ taskId }: { taskId: string }) {
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
               <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
               <option value="yearly">Yearly</option>
             </select>
           </label>
@@ -624,6 +630,29 @@ export function TaskPanel({ taskId }: { taskId: string }) {
             )}
           </>
         )}
+
+        <button className="panel-sub panel-sub--toggle" onClick={() => {
+            localStorage.setItem('nexus.planner.panelOutput', outOpen ? '0' : '1')
+            setOutOpen(!outOpen)
+          }} aria-expanded={outOpen}>
+          📤 Output{task.output?.name ? `: ${task.output.name}` : ''} {hasOutputFile(task.output) && <span className="badge">attached</span>} <span className="dim">{outOpen ? '▾' : '▸'}</span>
+        </button>
+        {outOpen && <TaskOutputCard task={task} />}
+
+        {(() => {
+          const isOpen = routOpen == null ? task.recurrence !== 'none' : routOpen === '1'
+          return (
+            <>
+              <button className="panel-sub panel-sub--toggle" onClick={() => {
+                  localStorage.setItem('nexus.planner.panelRoutine', isOpen ? '0' : '1')
+                  setRoutOpen(isOpen ? '0' : '1')
+                }} aria-expanded={isOpen}>
+                🔁 Routine{task.recurrence !== 'none' ? `: ${CADENCE_LABEL[task.recurrence]}` : ''} <span className="dim">{isOpen ? '▾' : '▸'}</span>
+              </button>
+              {isOpen && <TaskRoutineCard task={task} />}
+            </>
+          )
+        })()}
 
         <div className="panel-sub">Checklist</div>
         {task.subtasks.map((s) => (

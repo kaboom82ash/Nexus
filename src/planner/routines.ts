@@ -4,10 +4,10 @@ import { createTask, ensureWorkstream, logActivity, taskRoutinePeriod, toggleDon
 import type { Cadence, RoutineCheck, RoutineItem, RoutineStatus, Task } from './types'
 
 /** How many recent periods a routine's ring covers. */
-export const RING_WINDOW: Record<Cadence, number> = { daily: 7, weekly: 4, monthly: 3, yearly: 1 }
-export const RING_WINDOW_LABEL: Record<Cadence, string> = { daily: 'last 7 work days', weekly: 'last 4 weeks', monthly: 'last 3 months', yearly: 'this year' }
+export const RING_WINDOW: Record<Cadence, number> = { daily: 7, weekly: 4, monthly: 3, quarterly: 4, yearly: 1 }
+export const RING_WINDOW_LABEL: Record<Cadence, string> = { daily: 'last 7 work days', weekly: 'last 4 weeks', monthly: 'last 3 months', quarterly: 'last 4 quarters', yearly: 'this year' }
 /** How far back a missed occurrence stays open before it drops off. */
-const CARRY_WINDOW: Record<Cadence, number> = { daily: 14, weekly: 8, monthly: 6, yearly: 2 }
+const CARRY_WINDOW: Record<Cadence, number> = { daily: 14, weekly: 8, monthly: 6, quarterly: 4, yearly: 2 }
 
 export type OccurrenceState = 'todo' | RoutineStatus
 
@@ -17,7 +17,7 @@ export function stepBack(d: Date, cadence: Cadence): Date {
   const x = new Date(d)
   x.setDate(1)
   if (cadence === 'yearly') x.setFullYear(x.getFullYear() - 1)
-  else x.setMonth(x.getMonth() - 1)
+  else x.setMonth(x.getMonth() - (cadence === 'quarterly' ? 3 : 1))
   return x
 }
 
@@ -37,6 +37,7 @@ export function periodLabel(cadence: Cadence, date: Date): string {
     return `Week of ${mon.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`
   }
   if (cadence === 'yearly') return String(date.getFullYear())
+  if (cadence === 'quarterly') return `Q${Math.floor(date.getMonth() / 3) + 1} ${date.getFullYear()}`
   return date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
 }
 
@@ -156,7 +157,7 @@ export function markRoutineDone(item: RoutineItem, extra: Partial<RoutineCheck> 
 }
 
 export function projectRoutines(projectId: string): RoutineItem[] {
-  const order: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2, yearly: 3 }
+  const order: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2, quarterly: 3, yearly: 4 }
   return store
     .list('routineItems')
     .filter((i) => i.projectId === projectId)
@@ -165,7 +166,7 @@ export function projectRoutines(projectId: string): RoutineItem[] {
 
 /** Routines that belong to a workstream, daily first. */
 export function workstreamRoutines(wsId: string): RoutineItem[] {
-  const order: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2, yearly: 3 }
+  const order: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2, quarterly: 3, yearly: 4 }
   return store
     .list('routineItems')
     .filter((i) => i.workstreamId === wsId)
@@ -194,6 +195,7 @@ export function perWeek(cadence: Cadence): number {
   if (cadence === 'daily') return store.settings.workDays.length
   if (cadence === 'weekly') return 1
   if (cadence === 'yearly') return 1 / 52
+  if (cadence === 'quarterly') return 4 / 52
   return 12 / 52
 }
 
@@ -242,3 +244,16 @@ export function createFollowUpTask(item: RoutineItem, period: string, projectId:
 }
 
 export const todayYmd = () => ymd(new Date())
+
+/** Label for a stored period key: "Thu 17 Dec", "Week 51, 2026", "December 2026", "Q4 2026", "2026". */
+export function periodKeyLabel(key: string): string {
+  let m = key.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  m = key.match(/^(\d{4})-W(\d{2})$/)
+  if (m) return `Week ${+m[2]}, ${m[1]}`
+  m = key.match(/^(\d{4})-Q(\d)$/)
+  if (m) return `Q${m[2]} ${m[1]}`
+  m = key.match(/^(\d{4})-(\d{2})$/)
+  if (m) return new Date(+m[1], +m[2] - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+  return key
+}

@@ -6,8 +6,39 @@
 
 export type Priority = 'high' | 'med' | 'low'
 export type TaskStatus = 'todo' | 'doing' | 'waiting' | 'done'
-export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
-export type Cadence = 'daily' | 'weekly' | 'monthly' | 'yearly'
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+export type Cadence = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+export const CADENCE_ORDER: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2, quarterly: 3, yearly: 4 }
+export const CADENCE_LABEL: Record<Cadence, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' }
+export const CADENCE_LETTER: Record<Cadence, string> = { daily: 'D', weekly: 'W', monthly: 'M', quarterly: 'Q', yearly: 'Y' }
+export const CADENCES: Cadence[] = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly']
+
+/** The file a task's outcome goes into. Only a reference is kept, never the contents. */
+export interface TaskOutput {
+  /** What done looks like, e.g. "Signed Q4 report (PDF)". */
+  expected?: string | null
+  /** File name, e.g. "Q4 report.pdf". */
+  name?: string | null
+  /** Web link (Drive, OneDrive, any URL). */
+  url?: string | null
+  /** A file in one of the project's folders: the folder source and the file's path or id there. */
+  sourceId?: string | null
+  ref?: string | null
+  mime?: string | null
+  attachedAt?: string | null
+}
+
+/** When a routine is worked on, used to book its sessions ahead. */
+export interface CadenceSchedule {
+  /** HH:MM */
+  time: string
+  /** 0 = Sunday … 6 = Saturday; null = first work day of the period. */
+  weekday?: number | null
+  /** Monthly and quarterly: which one in the period (1–4), or -1 for the last. */
+  ordinal?: number | null
+  /** How many occurrences to keep booked ahead. */
+  count: number
+}
 
 interface Base {
   id: string
@@ -81,6 +112,8 @@ export interface Task extends Base {
   lastWorkedAt?: string | null
   /** A repeating task is tracked as this routine; each copy of the task points to it. */
   routineId?: string | null
+  /** The output file for this task's outcome. */
+  output?: TaskOutput | null
 }
 
 export interface Contact extends Base {
@@ -156,6 +189,8 @@ export interface RoutineItem extends Base {
   workstreamId?: string | null
   /** The open task of a repeating task this routine tracks. */
   taskId?: string | null
+  /** When it is worked on, for booking sessions ahead at its cadence. */
+  schedule?: CadenceSchedule | null
   title: string
   sortOrder: number
 }

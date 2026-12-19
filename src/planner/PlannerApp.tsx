@@ -18,6 +18,7 @@ import { WorkstreamView } from './views/Workstream'
 import { WsRoutineRing } from './components/RoutineRings'
 import { wsColor } from './components/WsStyle'
 import { WsMailIcon } from './components/WsMail'
+import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
 

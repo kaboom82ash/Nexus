@@ -6,8 +6,8 @@ import { RoutineDialog } from './RoutineDialog'
 import { RING_WINDOW_LABEL, projectRoutines, routineProgress, toggleRoutineNow, workstreamRoutineProgress, workstreamRoutines } from '../routines'
 import type { RoutineItem } from '../types'
 
-const CAD_SHORT = { daily: 'D', weekly: 'W', monthly: 'M', yearly: 'Y' } as const
-const CAD_NAME = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' } as const
+const CAD_SHORT = { daily: 'D', weekly: 'W', monthly: 'M', quarterly: 'Q', yearly: 'Y' } as const
+const CAD_NAME = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' } as const
 
 /** One ring: filled share = ticks in the recent window; a check in the middle when this period is done. */
 export function RoutineRing({ item, color, size = 46, onClick, readOnly }: { item: RoutineItem; color: string; size?: number; onClick?: () => void; readOnly?: boolean }) {
@@ -139,7 +139,7 @@ export function WsRoutineRing({ wsId, color, size = 26, onClick }: { wsId: strin
   )
 }
 
-const CADENCES = ['daily', 'weekly', 'monthly', 'yearly'] as const
+const CADENCES = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'] as const
 
 /** A workstream's routines as rings, with a quick way to add one. */
 export function WsRoutineRings({ wsId, color }: { wsId: string; color: string }) {
