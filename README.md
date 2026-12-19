@@ -165,6 +165,23 @@ finds a lapsed token joins that same request rather than starting its own, so
 opening the calendar after a break no longer sets off a separate Google window
 per scope.
 
+**Stay signed in through the server (optional).** Planner → Settings → Google &
+Microsoft → “🔐 Keep me signed in” signs in to Google once with the
+authorization-code flow. The one-time code goes to the `google-token` Supabase
+Edge Function (`supabase/functions/google-token`), which swaps it for a
+refresh token and keeps it encrypted (AES-GCM) in `google_grants`, a table the
+browser cannot read (row level security on, no policies, no grants). From then
+on Gmail, Calendar and Drive tokens come from that function, so no Google
+window appears, on any device signed in to planner sync. “Stop” revokes the
+key at Google and deletes it. Setup, once:
+
+1. Supabase → Edge Functions → Secrets: add `GOOGLE_CLIENT_SECRET`, the client
+   secret of the same OAuth client whose Client ID is in Nexus settings. Paste
+   it there directly, never into chat or the app.
+2. Google Cloud → OAuth consent screen: set the app to “In production”. Apps in
+   “Testing” get refresh tokens that Google expires after 7 days.
+3. Sign in to planner sync, then press “Keep me signed in”.
+
 Google reports the access it actually GRANTED, which is not always the scope
 string that was asked for: where a broader grant already covers the request,
 the response names the broader scope — `gmail.modify` answers a
@@ -680,7 +697,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0021) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0022) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

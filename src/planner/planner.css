@@ -8289,3 +8289,9 @@ button.wsring {
 .thist__stats b {
   font-size: 18px;
 }
+
+/* Stay signed in to Google (server sign-in) */
+.gstay{border:1px solid var(--border,#e5e7eb);border-radius:14px;padding:12px 14px;margin:10px 0;background:rgba(99,102,241,.05)}
+.gstay__head{display:flex;gap:10px;align-items:flex-start}
+.gstay__icon{font-size:20px;line-height:1.2}
+.gstay__actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}

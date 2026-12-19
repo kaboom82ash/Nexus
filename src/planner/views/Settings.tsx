@@ -22,6 +22,7 @@ import { DOW_SHORT } from '../dates'
 import { CLAUDE_MODEL, hasClaudeKey, setClaudeKey } from '../claude'
 import { Card, errorText, useAsync, useNav } from '../ui'
 import { isMockMode } from '../../lib/gmail'
+import { keepSignedIn, refreshServerStatus, stopServerSignIn, useServerSignIn } from '../googleServer'
 import { COLLECTIONS, type PlannerData } from '../types'
 
 function applyImport(result: ImportResult, picked: Set<string>, includeRoutine: boolean) {
@@ -300,6 +301,62 @@ function SupabaseCard() {
   )
 }
 
+function StayGoogleSignedIn() {
+  const mark = useServerSignIn()
+  const sync = useSyncStatus()
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const signedIn = !!sync.email
+  const run = (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true)
+    setMsg('')
+    fn()
+      .then(() => setMsg(done))
+      .catch((e) => setMsg(errorText(e)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <div className="gstay">
+      <div className="gstay__head">
+        <span className="gstay__icon" aria-hidden>
+          {mark ? '🟢' : '⚪'}
+        </span>
+        <div>
+          <b>Stay signed in to Google</b>
+          <div className="settings__hint">
+            {mark
+              ? `On — Gmail, Calendar and Drive renew through your planner server, with no Google window. Since ${new Date(mark.at).toLocaleDateString()}.`
+              : 'Off — the browser goes back to Google about once an hour. Turn this on to sign in once and stay signed in on every device.'}
+          </div>
+        </div>
+      </div>
+      <div className="gstay__actions">
+        {mark ? (
+          <>
+            <button className="btn" disabled={busy} onClick={() => run(() => refreshServerStatus(), 'Checked.')}>
+              Check
+            </button>
+            <button className="btn" disabled={busy} onClick={() => run(() => stopServerSignIn(), 'Stopped. Google was told to forget the key.')}>
+              Stop
+            </button>
+          </>
+        ) : (
+          <button
+            className="btn btn--primary"
+            disabled={busy || !signedIn}
+            title={signedIn ? '' : 'Sign in to sync first'}
+            onClick={() => run(() => keepSignedIn(), 'Done — you will stay signed in.')}
+          >
+            🔐 Keep me signed in
+          </button>
+        )}
+      </div>
+      {!signedIn && !mark && <p className="settings__hint">Sign in to the planner’s sync above first — the key is kept with your account.</p>}
+      {msg && <p className="settings__hint" role="status">{msg}</p>}
+    </div>
+  )
+}
+
 function ConnectionsCard() {
   const [ms, setMs] = useState(getMicrosoftClientId())
   const account = useAsync(() => oneDriveAccount(), [ms])
@@ -311,6 +368,7 @@ function ConnectionsCard() {
         <code>gmail.readonly</code>, <code>calendar.readonly</code>, <code>drive.readonly</code> (and <code>calendar.events</code> if you want to
         add sessions to your calendar). Each one is asked for the first time you use it.
       </p>
+      {!isMockMode() && <StayGoogleSignedIn />}
       <label className="field">
         <span>
           <b>OneDrive</b> — Microsoft app (client) ID

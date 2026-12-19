@@ -100,6 +100,13 @@ interface GoogleGsi {
         error_callback?: (err: TokenError) => void
       }) => TokenClient
       revoke: (token: string, done?: () => void) => void
+      initCodeClient?: (config: {
+        client_id: string
+        scope: string
+        ux_mode: 'popup'
+        callback: (resp: { code?: string; error?: string; error_description?: string }) => void
+        error_callback?: (err: TokenError) => void
+      }) => { requestCode: () => void }
     }
   }
 }
@@ -119,7 +126,7 @@ declare global {
 
 let gisPromise: Promise<GoogleGsi> | null = null
 
-function loadGis(): Promise<GoogleGsi> {
+export function loadGis(): Promise<GoogleGsi> {
   if (window.google?.accounts?.oauth2) return Promise.resolve(window.google)
   if (gisPromise) return gisPromise
   gisPromise = new Promise((resolve, reject) => {
@@ -463,6 +470,82 @@ function currentValidToken(): string | null {
 const silentInflight: Record<string, Promise<string> | undefined> = {}
 const interactiveInflight: Record<string, Promise<string> | undefined> = {}
 
+// ---------------------------------------------------------------------------
+// Server sign-in ("Stay signed in"). When the app has handed Google a one-time
+// code to its own server (a Supabase Edge Function holding a refresh token),
+// fresh access tokens come from there: no Google window, ever. Everything
+// below falls back to the browser-only path when the server cannot help.
+// ---------------------------------------------------------------------------
+export interface ServerTokenReply {
+  access_token: string
+  expires_in: number
+  scope: string
+}
+export interface GoogleServerSource {
+  /** Signed in to the server, and it holds a Google grant for this user. */
+  ready(): boolean
+  /** Scopes the server grant covers (space separated). */
+  scopes(): string
+  /** A fresh access token, or null when the server no longer holds a grant. */
+  refresh(): Promise<ServerTokenReply | null>
+}
+let serverSource: GoogleServerSource | null = null
+let serverInflight: Promise<boolean> | null = null
+
+export function setGoogleServerSource(src: GoogleServerSource | null): void {
+  serverSource = src
+}
+
+/** Whether the server grant answers for every part of `scope`. */
+function serverCovers(scope: string): boolean {
+  if (!serverSource || !serverSource.ready()) return false
+  const granted = serverSource.scopes().split(' ').filter(Boolean)
+  return scope
+    .split(' ')
+    .filter(Boolean)
+    .every((part) => granted.some((g) => scopeCovers(g, part)))
+}
+
+/** File a token the server handed back under every scope it covers. */
+export function fileServerToken(r: ServerTokenReply): void {
+  const expiresAt = Date.now() + (r.expires_in || 3600) * 1000
+  const granted = (r.scope || '').split(' ').filter(Boolean)
+  const fresh = granted.some((g) => !hasScopeGrant(g))
+  for (const g of granted) {
+    setScopeToken(g, { token: r.access_token, expiresAt })
+    clearSilentFailure(g)
+    clearPromptLog(g)
+    delete authErrors[g]
+  }
+  // Only a scope this device did not hold before is news to the widgets; a
+  // routine renewal must not broadcast, or loads would re-trigger in a loop.
+  if (fresh && typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('nexus:google-token'))
+    if (granted.some((g) => scopeCovers(g, GMAIL_SCOPE))) window.dispatchEvent(new Event('nexus:gmail-token'))
+  }
+}
+
+/** One server renewal at a time; callers arriving meanwhile share it. */
+function renewFromServer(): Promise<boolean> {
+  if (serverInflight) return serverInflight
+  const src = serverSource
+  if (!src || !src.ready()) return Promise.resolve(false)
+  const p = (async () => {
+    try {
+      const r = await src.refresh()
+      if (!r || !r.access_token) return false
+      fileServerToken(r)
+      return true
+    } catch {
+      return false
+    } finally {
+      serverInflight = null
+    }
+  })()
+  serverInflight = p
+  return p
+}
+
 async function requestToken(
   scope: string,
   interactive: boolean,
@@ -473,6 +556,15 @@ async function requestToken(
   if (!force) {
     const existing = validScopeToken(scope)
     if (existing) return existing
+  }
+
+  // The server grant covers it: one quiet request to our own server, no
+  // Google window, silent or not. Falls through if the server cannot help.
+  if (serverCovers(scope)) {
+    const ok = await renewFromServer()
+    const parts = scope.split(' ').filter(Boolean)
+    const got = parts.map((s) => validScopeToken(s))
+    if (ok && got.every((t) => t !== null)) return got[0] as string
   }
 
   if (interactive) {
@@ -556,6 +648,10 @@ function renewTogether(extra: string[] = [], force = false): Promise<boolean> {
   if (!want.length) return Promise.resolve(false)
   const combined = want.join(' ')
   const p = (async () => {
+    if (serverCovers(combined) && (await renewFromServer())) {
+      renewInflight = null
+      return true
+    }
     try {
       await acquireToken(combined, false)
       return true
@@ -829,6 +925,11 @@ export async function connect(): Promise<void> {
  * permits silent auth). Idempotent; safe to call repeatedly.
  */
 let keepAliveStarted = false
+let kickTick: (() => void) | null = null
+/** Run the keep-alive check now (e.g. right after the server grant appears). */
+export function kickGoogleKeepAlive(): void {
+  kickTick?.()
+}
 function startKeepAlive(): void {
   if (keepAliveStarted) return
   if (typeof document === 'undefined' || typeof window === 'undefined') return
@@ -836,6 +937,17 @@ function startKeepAlive(): void {
 
   const tick = () => {
     if (isMockMode()) return
+    // Server sign-in: top up from our own server ahead of expiry (or at once
+    // on a device that holds no token yet). Never shows anything.
+    if (serverSource?.ready()) {
+      const held = serverSource
+        .scopes()
+        .split(' ')
+        .filter(Boolean)
+        .map((s) => (tokens[s] ? tokens[s].expiresAt : 0))
+      if (!held.length || Math.min(...held) - Date.now() < RENEW_AHEAD_MS) void renewFromServer()
+      return
+    }
     // Every scope granted so far (Gmail, Calendar, Drive…) is renewed together,
     // silently, about 10 minutes before the first one expires. Nothing is
     // asked of the user; a grant Google refuses is left alone (see
@@ -844,6 +956,7 @@ function startKeepAlive(): void {
     void renewTogether()
   }
 
+  kickTick = tick
   // Check every 45s, and whenever the tab/window regains focus or the network
   // returns — the more often we top up, the less the session can lapse.
   setInterval(tick, 45_000)

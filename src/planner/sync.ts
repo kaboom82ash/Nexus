@@ -162,6 +162,16 @@ const collectionByTable = Object.fromEntries(
 
 // ---- pull / push ------------------------------------------------------------
 let session: Session | null = null
+/** The signed-in user's Supabase access token, for calling Edge Functions. */
+export function currentAccessToken(): string | null {
+  return session?.access_token ?? null
+}
+const signedInListeners = new Set<() => void>()
+/** Called each time a Supabase session becomes available. */
+export function onSupabaseSignedIn(fn: () => void): () => void {
+  signedInListeners.add(fn)
+  return () => signedInListeners.delete(fn)
+}
 let flushing = false
 let flushAgain = false
 
@@ -278,6 +288,7 @@ function stopRealtime() {
 // ---- lifecycle ------------------------------------------------------------------
 async function onSignedIn(c: SupabaseClient, s: Session) {
   session = s
+  for (const fn of signedInListeners) fn()
   setStatus({ state: 'syncing', email: s.user.email ?? null, message: '' })
   try {
     const synced = localStorage.getItem(SYNCED_USER_KEY)
