@@ -16,6 +16,8 @@ import { formatHours } from '../dates'
 import { InlineText, useNav } from '../ui'
 import { TASK_MIME, TaskRow } from './TaskRow'
 import type { Task, Workstream } from '../types'
+import { WsColorPicker, WsStar, wsColor } from './WsStyle'
+import { WsRoutineRing } from './RoutineRings'
 import { WsMailIcon } from './WsMail'
 
 /** Inline "+ Add task" row: Enter adds and keeps focus; pasting many lines adds many. */
@@ -78,10 +80,13 @@ export function WorkstreamColumn({
   const tasks = all.filter((t) => (showDone || t.status !== 'done') && (!filter || filter(t)))
   const openHours = all.filter((t) => t.status !== 'done').reduce((s, t) => s + t.estimateHours, 0)
   const doneCount = all.filter((t) => t.status === 'done').length
+  const projectColor = p.get('projects', workstream.projectId)?.color ?? '#6366f1'
+  const color = wsColor(workstream, projectColor)
 
   return (
     <div
-      className="wscol"
+      className={`wscol ${workstream.starred ? 'is-starred' : ''} ${workstream.color ? 'is-colored' : ''}`}
+      style={{ ['--wsc' as string]: color }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(TASK_MIME) || e.dataTransfer.types.includes('application/x-nexus-ws')) {
           e.preventDefault()
@@ -119,6 +124,8 @@ export function WorkstreamColumn({
         }}
         title="Drag to reorder or onto another project"
       >
+        <WsStar ws={workstream} />
+        <WsRoutineRing wsId={workstream.id} color={color} size={24} onClick={() => nav.go({ name: 'workstream', id: workstream.id })} />
         <InlineText
           className="wscol__name"
           value={workstream.name}
@@ -138,6 +145,9 @@ export function WorkstreamColumn({
         </button>
         {menu && (
           <div className="pmenu" onMouseLeave={() => setMenu(false)}>
+            <div className="pmenu__label">Tile colour</div>
+            <WsColorPicker ws={workstream} projectColor={projectColor} />
+            <div className="pmenu__sep" />
             <div className="pmenu__label">Move to project</div>
             {sortedProjects()
               .filter((x) => x.id !== workstream.projectId)

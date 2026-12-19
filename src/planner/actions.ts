@@ -1,7 +1,8 @@
 import { store, newId } from './store'
-import { addDays, parseYmd, todayStr, ymd } from './dates'
+import { addDays, parseYmd, periodKey, todayStr, ymd } from './dates'
 import {
   PROJECT_COLORS,
+  type Cadence,
   type Contact,
   type Project,
   type Task,
@@ -30,7 +31,7 @@ export function workstreamsOf(projectId: string): Workstream[] {
   return store
     .list('workstreams')
     .filter((w) => w.projectId === projectId)
-    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .sort((a, b) => Number(!!b.starred) - Number(!!a.starred) || a.sortOrder - b.sortOrder)
 }
 
 export function tasksOf(filter: (t: Task) => boolean): Task[] {
@@ -150,6 +151,8 @@ export interface NewTaskInput {
   status?: Task['status']
   starred?: boolean
   completedAt?: string | null
+  /** The routine a repeating task belongs to (set when the next copy is made). */
+  routineId?: string | null
 }
 
 export function createTask(input: NewTaskInput): Task {
@@ -178,8 +181,13 @@ export function createTask(input: NewTaskInput): Task {
       sortOrder: siblings.length ? Math.max(...siblings.map((s) => s.sortOrder)) + 1 : 0,
       createdAt: now(),
       completedAt: input.completedAt ?? null,
+      routineId: input.routineId ?? null,
     })
     logActivity(t.projectId, t.id, `Created “${t.title}”`)
+    if (t.recurrence !== 'none') {
+      if (t.routineId && store.get('routineItems', t.routineId)) store.patch('routineItems', t.routineId, { taskId: t.id })
+      else return linkTaskRoutine(t)
+    }
     return t
   })
 }
@@ -189,11 +197,86 @@ function nextOccurrence(date: string | null, rec: Task['recurrence']): string {
   if (rec === 'daily') return ymd(addDays(base, 1))
   if (rec === 'weekly') return ymd(addDays(base, 7))
   const d = new Date(base)
-  d.setMonth(d.getMonth() + 1)
+  if (rec === 'yearly') d.setFullYear(d.getFullYear() + 1)
+  else d.setMonth(d.getMonth() + 1)
   return ymd(d)
 }
 
-export function toggleDone(task: Task) {
+/** Give a repeating task its routine (same title, workstream, cadence and hours). Returns the task as saved. */
+export function linkTaskRoutine(task: Task): Task {
+  if (task.recurrence === 'none') return task
+  return store.transact(`Tracking “${task.title}” as a routine`, () => {
+    const existing = task.routineId ? store.get('routineItems', task.routineId) : undefined
+    if (existing) {
+      store.patch('routineItems', existing.id, { cadence: task.recurrence as Cadence, taskId: task.id, workstreamId: task.workstreamId, projectId: task.projectId })
+      return store.get('tasks', task.id) ?? task
+    }
+    const siblings = store.list('routineItems').filter((r) => r.projectId === task.projectId)
+    const r = store.put('routineItems', {
+      id: newId(),
+      updatedAt: now(),
+      projectId: task.projectId,
+      workstreamId: task.workstreamId,
+      taskId: task.id,
+      cadence: task.recurrence as Cadence,
+      section: 'core',
+      title: task.title,
+      estimateHours: task.estimateHours || null,
+      startDate: task.dueDate && task.dueDate < todayStr() ? task.dueDate : todayStr(),
+      sortOrder: siblings.length,
+    })
+    return store.patch('tasks', task.id, { routineId: r.id }) ?? task
+  })
+}
+
+/**
+ * Turn repeating on, change it or turn it off. On: the task gets a routine.
+ * Off: the routine goes too, unless it already has a history, then it stays as a plain routine.
+ */
+export function setTaskRepeat(task: Task, rec: Task['recurrence']) {
+  store.transact(rec === 'none' ? `“${task.title}” no longer repeats` : `“${task.title}” repeats ${rec}`, () => {
+    const saved = store.patch('tasks', task.id, { recurrence: rec })
+    if (rec !== 'none') {
+      if (saved) linkTaskRoutine(saved)
+      return
+    }
+    const r = task.routineId ? store.get('routineItems', task.routineId) : undefined
+    if (!r) return
+    const hasHistory = store.list('routineChecks').some((c) => c.itemId === r.id)
+    for (const t of store.list('tasks')) if (t.routineId === r.id) store.patch('tasks', t.id, { routineId: null })
+    if (hasHistory) store.patch('routineItems', r.id, { taskId: null })
+    else store.remove('routineItems', r.id)
+  })
+}
+
+/** The period a repeating task's tick counts for: its due date's period when that has come, else now. */
+export function taskRoutinePeriod(task: Task, cadence: Cadence): string {
+  const today = todayStr()
+  const d = task.dueDate && task.dueDate <= today ? parseYmd(task.dueDate) : new Date()
+  return periodKey(cadence, d)
+}
+
+/** Tick a routine's period as done (no-op when it already is). */
+function tickRoutine(routineId: string, period: string, hours: number | null) {
+  const r = store.get('routineItems', routineId)
+  if (!r) return
+  const ch = store.list('routineChecks').find((c) => c.itemId === routineId && c.period === period)
+  if (ch && (!ch.status || ch.status === 'done')) return
+  store.put('routineChecks', {
+    ...(ch ?? { id: newId(), itemId: routineId, period }),
+    updatedAt: now(),
+    status: 'done',
+    hours: ch?.hours ?? hours ?? r.estimateHours ?? null,
+    completedAt: now(),
+  })
+}
+
+/**
+ * Complete or reopen a task. A repeating task also ticks its routine for the
+ * period (pass routinePeriod null when the routine was already ticked) and
+ * gets its next copy.
+ */
+export function toggleDone(task: Task, opts: { routinePeriod?: string | null } = {}) {
   const done = task.status !== 'done'
   store.transact(done ? `Completed “${task.title}”` : `Reopened “${task.title}”`, () => {
     store.patch('tasks', task.id, {
@@ -206,6 +289,10 @@ export function toggleDone(task: Task) {
       for (const b of store.list('blocks')) {
         if (b.taskId === task.id && b.start > nowIso) store.remove('blocks', b.id)
       }
+      const routine = task.routineId ? store.get('routineItems', task.routineId) : undefined
+      if (routine && opts.routinePeriod !== null) {
+        tickRoutine(routine.id, opts.routinePeriod ?? taskRoutinePeriod(task, routine.cadence), task.estimateHours || null)
+      }
       if (task.recurrence !== 'none') {
         createTask({
           title: task.title,
@@ -217,6 +304,7 @@ export function toggleDone(task: Task) {
           recurrence: task.recurrence,
           contactIds: task.contactIds,
           notes: task.notes,
+          routineId: routine?.id ?? null,
         })
       }
     }
@@ -236,6 +324,10 @@ export function moveTask(taskId: string, workstreamId: string, beforeTaskId?: st
   else sortOrder = (siblings[idx - 1].sortOrder + siblings[idx].sortOrder) / 2
   store.transact(`Moved “${task.title}”`, () => {
     store.patch('tasks', taskId, { workstreamId, projectId: ws.projectId, sortOrder })
+    // A repeating task's routine follows it.
+    if (task.routineId && store.get('routineItems', task.routineId)?.taskId === taskId) {
+      store.patch('routineItems', task.routineId, { workstreamId, projectId: ws.projectId })
+    }
     // Links that belong to the task follow it to the new project.
     if (ws.projectId !== task.projectId) {
       for (const l of store.list('links')) {
@@ -268,6 +360,7 @@ export function deleteTask(taskId: string) {
   store.transact(`Deleted “${t.title}”`, () => {
     for (const b of store.list('blocks')) if (b.taskId === taskId) store.remove('blocks', b.id)
     for (const l of store.list('links')) if (l.taskId === taskId) store.remove('links', l.id)
+    for (const r of store.list('routineItems')) if (r.taskId === taskId) store.patch('routineItems', r.id, { taskId: null })
     store.remove('tasks', taskId)
   })
 }
@@ -278,6 +371,8 @@ export function deleteWorkstream(id: string) {
   store.transact(`Deleted workstream “${ws.name}”`, () => {
     for (const t of store.list('tasks')) if (t.workstreamId === id) deleteTask(t.id)
     for (const s of store.list('routineSessions')) if (s.workstreamId === id) store.remove('routineSessions', s.id)
+    // Routines stay with the project.
+    for (const r of store.list('routineItems')) if (r.workstreamId === id) store.patch('routineItems', r.id, { workstreamId: null, taskId: null })
     // Bookmarks stay with the project.
     for (const b of store.list('bookmarks')) if (b.workstreamId === id) store.put('bookmarks', { ...b, workstreamId: null })
     for (const w of store.list('workstreams')) if (w.links?.some((l) => l.id === id)) store.put('workstreams', { ...w, links: w.links.filter((l) => l.id !== id) })

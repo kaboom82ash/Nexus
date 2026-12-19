@@ -6,7 +6,7 @@
 
 export type Priority = 'high' | 'med' | 'low'
 export type TaskStatus = 'todo' | 'doing' | 'waiting' | 'done'
-export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly'
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
 export type Cadence = 'daily' | 'weekly' | 'monthly' | 'yearly'
 
 interface Base {
@@ -46,6 +46,10 @@ export interface Workstream extends Base {
   sortOrder: number
   /** Links to other workstreams (any project). The other side is worked out, not stored twice. */
   links?: WsLink[] | null
+  /** Tile colour; null = the project's colour. */
+  color?: string | null
+  /** Starred workstreams sort first. */
+  starred?: boolean | null
 }
 
 export interface Subtask {
@@ -75,6 +79,8 @@ export interface Task extends Base {
   completedAt: string | null
   /** Last time real work happened: status, checklist or notes changed, or something was linked. */
   lastWorkedAt?: string | null
+  /** A repeating task is tracked as this routine; each copy of the task points to it. */
+  routineId?: string | null
 }
 
 export interface Contact extends Base {
@@ -146,6 +152,10 @@ export interface RoutineItem extends Base {
   worksheet?: Worksheet | null
   /** YYYY-MM-DD the routine started; missed periods before it are not counted. */
   startDate?: string | null
+  /** The workstream this routine belongs to (its ring shows on the workstream). */
+  workstreamId?: string | null
+  /** The open task of a repeating task this routine tracks. */
+  taskId?: string | null
   title: string
   sortOrder: number
 }

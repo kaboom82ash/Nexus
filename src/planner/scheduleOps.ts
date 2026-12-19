@@ -210,7 +210,7 @@ export interface PlotResult {
 }
 
 /** Free time on one day, best pool first for this task: its workstream's slot, its project's sessions, then open work hours. */
-function dayPools(day: Date, busy: Interval[], projectId: string, workstreamId: string): Interval[][] {
+export function dayPools(day: Date, busy: Interval[], projectId: string, workstreamId: string): Interval[][] {
   const settings = store.settings
   const all = sessionIntervals(store.list('routineSessions'), startOfDay(day), 1)
   const iv = (x: { start: number; end: number }) => ({ start: x.start, end: x.end })

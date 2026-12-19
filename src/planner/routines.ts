@@ -1,6 +1,6 @@
 import { store, newId } from './store'
 import { addDays, parseYmd, periodKey, ymd } from './dates'
-import { createTask, ensureWorkstream, logActivity } from './actions'
+import { createTask, ensureWorkstream, logActivity, taskRoutinePeriod, toggleDone } from './actions'
 import type { Cadence, RoutineCheck, RoutineItem, RoutineStatus, Task } from './types'
 
 /** How many recent periods a routine's ring covers. */
@@ -125,7 +125,13 @@ export function setOccurrence(item: RoutineItem, period: string, changes: Partia
 
 export function completeOccurrence(item: RoutineItem, period = periodKey(item.cadence), extra: Partial<RoutineCheck> = {}) {
   const existing = checkFor(item.id, period)
-  return setOccurrence(item, period, { hours: existing?.hours ?? item.estimateHours ?? null, ...extra, status: 'done' })
+  return store.transact(`Done: ${item.title}`, () => {
+    const saved = setOccurrence(item, period, { hours: existing?.hours ?? item.estimateHours ?? null, ...extra, status: 'done' })
+    // A routine that tracks a repeating task completes that task's open copy too.
+    const task = item.taskId ? store.get('tasks', item.taskId) : undefined
+    if (task && task.status !== 'done' && taskRoutinePeriod(task, item.cadence) === period) toggleDone(task, { routinePeriod: null })
+    return saved
+  })
 }
 
 /** Quick tick for the current period (rings, checklists). */
@@ -155,6 +161,32 @@ export function projectRoutines(projectId: string): RoutineItem[] {
     .list('routineItems')
     .filter((i) => i.projectId === projectId)
     .sort((a, b) => order[a.cadence] - order[b.cadence] || a.sortOrder - b.sortOrder)
+}
+
+/** Routines that belong to a workstream, daily first. */
+export function workstreamRoutines(wsId: string): RoutineItem[] {
+  const order: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2, yearly: 3 }
+  return store
+    .list('routineItems')
+    .filter((i) => i.workstreamId === wsId)
+    .sort((a, b) => order[a.cadence] - order[b.cadence] || a.sortOrder - b.sortOrder)
+}
+
+/** One summary for a workstream's routines: share done recently, how many are due now. */
+export function workstreamRoutineProgress(wsId: string, now = new Date()) {
+  const items = workstreamRoutines(wsId)
+  let done = 0
+  let of = 0
+  let due = 0
+  let missed = 0
+  for (const i of items) {
+    const p = routineProgress(i, now)
+    done += p.done
+    of += p.of
+    if (!p.current) due++
+    missed += p.missed
+  }
+  return { items, done, of, due, missed }
 }
 
 /** How many occurrences a cadence has in an average week. */

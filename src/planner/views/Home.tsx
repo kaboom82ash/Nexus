@@ -13,6 +13,8 @@ import { startOfWeek, addDays } from '../dates'
 import { Card, Empty, ProgressBar, ProgressRing, useNav } from '../ui'
 import { isConnected, isMockMode } from '../../lib/gmail'
 import { useSyncStatus } from '../sync'
+import { WsRoutineRing } from '../components/RoutineRings'
+import { wsColor } from '../components/WsStyle'
 import { WsMailIcon } from '../components/WsMail'
 
 function nextSession(projectId: string): Date | null {
@@ -229,7 +231,8 @@ export function Home() {
                   return (
                     <span
                       key={w.id}
-                      className="pcard__stream"
+                      className={`pcard__stream ${w.color ? 'is-colored' : ''}`}
+                      style={w.color ? { ['--wsc' as string]: w.color } : undefined}
                       role="link"
                       title={`${w.name}: ${fw.light === 'none' ? 'no open tasks' : `last worked ${agoText(fw.lastAt)}${fw.task ? ` (${fw.task.title})` : ''}`}`}
                       onClick={(e) => {
@@ -238,9 +241,11 @@ export function Home() {
                       }}
                     >
                       <i className={`light light--${fw.light}`} />
+                      <WsRoutineRing wsId={w.id} color={wsColor(w, pr.color)} size={20} />
                       <span className="pcard__streambar">
-                        <span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: pr.color }} />
+                        <span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: wsColor(w, pr.color) }} />
                       </span>
+                      {w.starred && <span className="pcard__star" aria-label="Starred">★</span>}
                       {w.name}
                       <WsMailIcon wsId={w.id} />
                     </span>

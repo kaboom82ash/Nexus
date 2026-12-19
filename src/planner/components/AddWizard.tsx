@@ -2,8 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { usePlanner } from '../store'
 import { createProject, createTask, createWorkstream, sortedProjects, workstreamsOf } from '../actions'
 import { formatDate, formatHours, parseHumanDate } from '../dates'
-import type { Priority } from '../types'
+import type { Priority, Recurrence } from '../types'
+import { SlotPlanner } from './SlotPlanner'
+import { bookSlot, slotLabel, type SlotSuggestion } from '../slots'
 import { useNav } from '../ui'
+import { WsRoutineRing } from './RoutineRings'
+import { wsColor } from './WsStyle'
 
 type Step = 1 | 2 | 3 | 4
 
@@ -21,6 +25,14 @@ const PRIORITIES: { value: Priority; label: string; icon: string }[] = [
   { value: 'low', label: 'Low', icon: '⚪' },
 ]
 const LAST_KEY = 'nexus.planner.wizardLast'
+const WHEN_KEY = 'nexus.planner.wizardWhen'
+const REPEATS: { value: Recurrence; label: string }[] = [
+  { value: 'none', label: 'Once' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'yearly', label: 'Yearly' },
+]
 
 /**
  * Adding work as a short process: pick a project, pick a workstream, then
@@ -54,6 +66,9 @@ export function AddWizard({
   const [due, setDue] = useState<string | null>(null)
   const [priority, setPriority] = useState<Priority>(last.priority ?? 'med')
   const [thisWeek, setThisWeek] = useState(false)
+  const [repeat, setRepeat] = useState<Recurrence>('none')
+  const [slot, setSlot] = useState<SlotSuggestion | null>(null)
+  const [showWhen, setShowWhen] = useState(() => localStorage.getItem(WHEN_KEY) !== '0')
   const [added, setAdded] = useState<string[]>([])
   const titleRef = useRef<HTMLInputElement>(null)
 
@@ -90,10 +105,13 @@ export function AddWizard({
   const addTask = () => {
     const t = title.trim()
     if (!t || !projectId || !workstreamId) return
-    createTask({ title: t, projectId, workstreamId, estimateHours: estimate, priority, dueDate: due, thisWeek })
+    const task = createTask({ title: t, projectId, workstreamId, estimateHours: estimate, priority, dueDate: due, thisWeek, recurrence: repeat })
+    if (slot) bookSlot(task.id, slot)
     localStorage.setItem(LAST_KEY, JSON.stringify({ estimate, priority }))
-    setAdded((a) => [t, ...a])
+    setAdded((a) => [`${t}${slot ? ` · ${slotLabel(slot)}` : ''}${repeat !== 'none' ? ` · repeats ${repeat}` : ''}`, ...a])
     setTitle('')
+    setSlot(null)
+    setRepeat('none')
     titleRef.current?.focus()
   }
 
@@ -168,11 +186,16 @@ export function AddWizard({
                 <button
                   key={w.id}
                   className={`wiz__tile ${w.id === workstreamId ? 'is-on' : ''}`}
-                  style={{ ['--c' as string]: project.color }}
+                  style={{ ['--c' as string]: wsColor(w, project.color) }}
                   onClick={() => pickWorkstream(w.id)}
                 >
-                  <span className="wiz__icon">🧭</span>
-                  <span className="wiz__name">{w.name}</span>
+                  <span className="wiz__icon wiz__icon--ring">
+                    <WsRoutineRing wsId={w.id} color={wsColor(w, project.color)} size={34} />
+                  </span>
+                  <span className="wiz__name">
+                    {w.starred && <span className="wiz__star">★ </span>}
+                    {w.name}
+                  </span>
                   <span className="wiz__sub">
                     {all.length - done} open{all.length ? ` · ${done}/${all.length} done` : ''}
                   </span>
@@ -259,6 +282,34 @@ export function AddWizard({
                 ⭐ Do this week
               </button>
             </div>
+          </div>
+          <div className="wiz__group">
+            <div className="wiz__glabel">🔁 Repeats?</div>
+            <div className="wiz__chips">
+              {REPEATS.map((r) => (
+                <button key={r.value} onMouseDown={keepFocus} className={`wiz__chip ${repeat === r.value ? 'is-on' : ''}`} onClick={() => setRepeat(r.value)}>
+                  {r.label}
+                </button>
+              ))}
+            </div>
+            {repeat !== 'none' && <div className="small dim wiz__hint">Tracked as a {repeat} routine with a ring on {workstream.name}. Ticking the task or the ring ticks both.</div>}
+          </div>
+          <div className="wiz__group">
+            <button
+              type="button"
+              className="wiz__glabel wiz__glabel--toggle"
+              onMouseDown={keepFocus}
+              onClick={() => {
+                localStorage.setItem(WHEN_KEY, showWhen ? '0' : '1')
+                setShowWhen(!showWhen)
+              }}
+              aria-expanded={showWhen}
+            >
+              🗓 When will you work on it? {slot ? <b className="wiz__picked">{slotLabel(slot)}</b> : <span className="dim">(optional)</span>} <span className="dim">{showWhen ? '▾' : '▸'}</span>
+            </button>
+            {showWhen && (
+              <SlotPlanner projectId={project.id} workstreamId={workstream.id} hours={estimate} dueDate={due} value={slot} onPick={setSlot} color={wsColor(workstream, project.color)} />
+            )}
           </div>
           <div className="wiz__nav">
             <button className="btn btn--lg" onClick={() => setStep(workstreamsOf(project.id).length > 1 ? 2 : 1)}>

@@ -136,7 +136,7 @@ export function parseQuickAdd(input: string, known: KnownNames, now = new Date()
         }
       } else if (ch === '#') {
         const t = tok.toLowerCase()
-        if (t === 'daily' || t === 'weekly' || t === 'monthly') {
+        if (t === 'daily' || t === 'weekly' || t === 'monthly' || t === 'yearly') {
           out.recurrence = t
           used = true
         }

@@ -3,8 +3,10 @@ import { store, newId, usePlanner } from '../store'
 import {
   deleteTask,
   ensureContact,
+  linkTaskRoutine,
   logActivity, touchTask,
   moveTask,
+  setTaskRepeat,
   sortedProjects,
   toggleDone,
   workstreamsOf,
@@ -20,6 +22,9 @@ import {
   type ThreadSummary,
 } from '../google'
 import { scheduleSoon } from '../scheduleOps'
+import { bookSlot, slotLabel } from '../slots'
+import { SlotPlanner } from './SlotPlanner'
+import { wsColor } from './WsStyle'
 import { InlineText, Segmented, errorText, useAsync, useNav } from '../ui'
 import { fileIcon } from '../files'
 import { ProjectFiles } from './ProjectFiles'
@@ -439,8 +444,11 @@ export function TaskPanel({ taskId }: { taskId: string }) {
   const [tab, setTab] = useState<Tab>('emails')
   const [sub, setSub] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
+  const [when, setWhen] = useState(() => localStorage.getItem('nexus.planner.panelWhen') === '1')
   if (!task) return null
   const set = (changes: Partial<Task>, label = 'Updated task') => store.patch('tasks', task.id, changes, label)
+  const ws = p.get('workstreams', task.workstreamId)
+  const repeatRoutine = task.routineId ? p.get('routineItems', task.routineId) : undefined
   const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
   const counts = {
     emails: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email').length,
@@ -454,7 +462,13 @@ export function TaskPanel({ taskId }: { taskId: string }) {
         <button className={`tcheck ${task.status === 'done' ? 'is-on' : ''}`} onClick={() => toggleDone(task)}>
           {task.status === 'done' ? '✓' : ''}
         </button>
-        <InlineText className="tpanel__title" value={task.title} onSave={(v) => v && set({ title: v }, 'Renamed task')} />
+        <InlineText className="tpanel__title" value={task.title} onSave={(v) => {
+            if (!v) return
+            store.transact('Renamed task', () => {
+              set({ title: v }, 'Renamed task')
+              if (repeatRoutine && repeatRoutine.taskId === task.id) store.patch('routineItems', repeatRoutine.id, { title: v })
+            })
+          }} />
         <button className="icon-btn" title="Close (Esc)" onClick={() => nav.openTask(null)}>
           ✕
         </button>
@@ -529,13 +543,27 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           </label>
           <label>
             Repeats
-            <select value={task.recurrence} onChange={(e) => set({ recurrence: e.target.value as Task['recurrence'] })}>
+            <select value={task.recurrence} onChange={(e) => setTaskRepeat(task, e.target.value as Task['recurrence'])}>
               <option value="none">No</option>
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
               <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
             </select>
           </label>
+          {task.recurrence !== 'none' && (
+            <div className="tp__repeat small">
+              {repeatRoutine ? (
+                <>
+                  🔁 Tracked as a {repeatRoutine.cadence} routine{ws ? ` on ${ws.name}` : ''}. Ticking the task or its ring ticks both.
+                </>
+              ) : (
+                <button className="btn btn--sm" onClick={() => linkTaskRoutine(task)}>
+                  🔁 Track as a routine
+                </button>
+              )}
+            </div>
+          )}
         </div>
         <div className="row wrap">
           <button className={`btn btn--sm ${task.thisWeek ? 'btn--primary' : ''}`} onClick={() => set({ thisWeek: !task.thisWeek })}>
@@ -567,6 +595,35 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           </button>
         </div>
         {msg && <p className="settings__hint">{msg}</p>}
+
+        {task.status !== 'done' && (
+          <>
+            <button className="panel-sub panel-sub--toggle" onClick={() => {
+                localStorage.setItem('nexus.planner.panelWhen', when ? '0' : '1')
+                setWhen(!when)
+              }} aria-expanded={when}>
+              🗓 When it fits: next 4 weeks <span className="dim">{when ? '▾' : '▸'}</span>
+            </button>
+            {when && (
+              <>
+                <SlotPlanner
+                  projectId={task.projectId}
+                  workstreamId={task.workstreamId}
+                  hours={task.estimateHours}
+                  dueDate={task.dueDate}
+                  taskId={task.id}
+                  color={ws ? wsColor(ws) : undefined}
+                  onPick={(s) => {
+                    if (!s) return
+                    bookSlot(task.id, s, true)
+                    setMsg(`Booked ${slotLabel(s)}. Its other future time was freed.`)
+                  }}
+                />
+                <p className="settings__hint">Picking a slot books it on the calendar and moves any time this task already had there.</p>
+              </>
+            )}
+          </>
+        )}
 
         <div className="panel-sub">Checklist</div>
         {task.subtasks.map((s) => (

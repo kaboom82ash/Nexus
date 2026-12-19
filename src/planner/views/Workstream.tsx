@@ -13,6 +13,8 @@ import { WsMailIcon, WsMailList, useMailVersion, wsFreshCount } from '../compone
 import { WorkLog, workLogEntries } from '../components/WorkLog'
 import { useTileDrag } from '../components/TileDrag'
 import { Quicklinks } from '../components/ProjectHeader'
+import { WsColorPicker, WsStar, wsColor } from '../components/WsStyle'
+import { WsRoutineRings } from '../components/RoutineRings'
 import { blockingPrereqs, wsRelations } from '../actions'
 
 const WS_TILES = ['tasks', 'worklog', 'emails', 'slots', 'links', 'bookmarks'] as const
@@ -62,6 +64,7 @@ export function WorkstreamView({ id }: { id: string }) {
   const [showDone, setShowDone] = useState(false)
   const [layout, setLayout] = useState(loadWsLayout)
   const [pickTiles, setPickTiles] = useState(false)
+  const [pickColor, setPickColor] = useState(false)
   useMailVersion()
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
@@ -71,6 +74,7 @@ export function WorkstreamView({ id }: { id: string }) {
   const ws = p.get('workstreams', id)
   const pr = ws && p.get('projects', ws.projectId)
   if (!ws || !pr) return <Empty title="This workstream no longer exists" />
+  const color = wsColor(ws, pr.color)
 
   const tasks = p.list('tasks').filter((t) => t.workstreamId === id).sort(compareTasks)
   const open = tasks.filter((t) => t.status !== 'done')
@@ -191,15 +195,16 @@ export function WorkstreamView({ id }: { id: string }) {
   }
 
   return (
-    <div className="view view--ws">
-      <div className="wshead" style={{ borderColor: pr.color }}>
+    <div className="view view--ws" style={{ ['--wsc' as string]: color }}>
+      <div className="wshead" style={{ borderColor: color }}>
         <div className="wshead__crumbs">
           <button className="linkbtn" onClick={() => nav.go({ name: 'project', id: pr.id })}>
             <ProjectDot project={pr} /> {pr.name}
           </button>
           <span className="dim">›</span>
         </div>
-        <h2>
+        <h2 className="wshead__title">
+          <WsStar ws={ws} />
           <InlineText value={ws.name} onSave={(v) => v && store.patch('workstreams', id, { name: v }, 'Renamed workstream')} />
         </h2>
         <BlockedBadge wsId={id} />
@@ -215,7 +220,17 @@ export function WorkstreamView({ id }: { id: string }) {
             ' · no time slot yet'
           )}
         </div>
-        <ProgressBar value={tasks.length ? done.length / tasks.length : 0} color={pr.color} />
+        <ProgressBar value={tasks.length ? done.length / tasks.length : 0} color={color} />
+        <div className="wshead__routines">
+          <span className="wshead__rlabel small dim">Routines</span>
+          <WsRoutineRings wsId={id} color={color} />
+        </div>
+        {pickColor && (
+          <div className="wshead__colors">
+            <span className="small dim">Tile colour</span>
+            <WsColorPicker ws={ws} projectColor={pr.color} />
+          </div>
+        )}
         <div className="row wshead__actions">
           <button
             className="btn btn--sm"
@@ -229,6 +244,9 @@ export function WorkstreamView({ id }: { id: string }) {
           </button>
           <button className="btn btn--sm" onClick={() => nav.quickAdd({ projectId: pr.id, workstreamId: id })}>
             + Quick add
+          </button>
+          <button className={`btn btn--sm ${pickColor ? 'btn--primary' : ''}`} onClick={() => setPickColor(!pickColor)} title="Colour this workstream's tiles">
+            🎨 Colour
           </button>
           <button className={`btn btn--sm ${pickTiles ? 'btn--primary' : ''}`} onClick={() => setPickTiles(!pickTiles)} title="Choose which tiles show; drag a tile by ⠿ to move it">
             ⚙ Tiles

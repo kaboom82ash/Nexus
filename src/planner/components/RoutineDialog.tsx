@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { store, usePlanner } from '../store'
-import { sortedProjects } from '../actions'
+import { sortedProjects, workstreamsOf } from '../actions'
 import { formatHours, todayStr } from '../dates'
 import { InlineText, Segmented, useNav } from '../ui'
 import { RoutinePromptDialog } from './RoutinePrompt'
@@ -157,6 +157,7 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet }: { item: Routine
 /** A routine's own page: settings, open occurrences and history. */
 export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: () => void }) {
   const p = usePlanner()
+  const nav = useNav()
   const item = p.get('routineItems', itemId)
   const [promptFor, setPromptFor] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
@@ -164,6 +165,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
   const [setup, setSetup] = useState(false)
   if (!item) return null
   const project = item.projectId ? p.get('projects', item.projectId) : undefined
+  const linkedTask = item.taskId ? p.get('tasks', item.taskId) : undefined
   const open = openOccurrences(item)
   const from = startPeriod(item)
   const history = recentOccurrences(item, RING_WINDOW[item.cadence] * (showAll ? 6 : 2)).filter(
@@ -201,6 +203,33 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
         </div>
 
         <div className="rdlg__settings">
+          {project && (
+            <label className="occ__field">
+              <span>Workstream</span>
+              <select
+                value={item.workstreamId ?? ''}
+                onChange={(e) => patch({ workstreamId: e.target.value || null }, 'Moved routine to a workstream')}
+                disabled={!!linkedTask}
+                title={linkedTask ? 'Follows its repeating task' : 'Its ring shows on this workstream'}
+              >
+                <option value="">Whole project</option>
+                {workstreamsOf(project.id).map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {linkedTask && (
+            <div className="occ__field">
+              <span>Repeating task</span>
+              <button className="btn btn--sm btn--ghost" onClick={() => { onClose(); nav.openTask(linkedTask.id) }} title="Ticking either one ticks both">
+                🔁 {linkedTask.title}
+                {linkedTask.dueDate ? ` · due ${linkedTask.dueDate}` : ''}
+              </button>
+            </div>
+          )}
           <label className="occ__field">
             <span>Hours each time</span>
             <input

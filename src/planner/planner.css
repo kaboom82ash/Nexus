@@ -5858,3 +5858,348 @@ summary.pmail__head {
 .wstiles__pick .chip {
   cursor: pointer;
 }
+
+/* workstream colour, star and routine ring */
+.wscol {
+  border-top: 3px solid var(--wsc, var(--border));
+}
+.wscol.is-colored {
+  background: color-mix(in srgb, var(--wsc) 7%, var(--bg-elev-2));
+}
+.wsstar {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.wsstar:hover,
+.wsstar.is-on {
+  color: #f5b301;
+}
+.wsring {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  line-height: 0;
+}
+button.wsring {
+  cursor: pointer;
+}
+.wsring__txt {
+  font-size: 9px;
+  font-weight: 800;
+  fill: var(--text-dim, currentColor);
+}
+.wsring.is-due .wsring__txt {
+  fill: var(--warn);
+}
+.wsring.is-done .wsring__txt {
+  fill: var(--ok);
+}
+.wsrings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.wsrings .wsring__txt {
+  font-size: 13px;
+}
+.wsrings__add {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.wsrings__add input {
+  min-width: 200px;
+}
+.wshead__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.wshead__title .wsstar {
+  font-size: 22px;
+}
+.wshead__routines {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 4px;
+  flex-wrap: wrap;
+}
+.wshead__colors {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  flex-wrap: wrap;
+}
+.view--ws .ptile {
+  border-top: 3px solid var(--wsc);
+}
+.wscolors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 0;
+}
+.wscolors__sw {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fff;
+}
+.wscolors__sw.is-on {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--bg-elev);
+}
+.wscolors__custom input {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.pcard__stream.is-colored {
+  box-shadow: inset 3px 0 0 var(--wsc);
+  padding-left: 6px;
+}
+.pcard__star,
+.pnav__star,
+.wiz__star {
+  color: #f5b301;
+}
+.pcard__stream .wsring,
+.pnav__wsitem .wsring {
+  margin-right: 2px;
+}
+.wiz__icon--ring {
+  line-height: 0;
+}
+.wiz__hint {
+  margin-top: 6px;
+}
+.wiz__glabel--toggle {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+.wiz__picked {
+  color: var(--accent);
+  margin-left: 4px;
+}
+.tp__repeat {
+  grid-column: 1 / -1;
+  padding: 4px 0;
+}
+.panel-sub--toggle {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* four-week slot planner */
+.slotp {
+  --c: var(--accent);
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+.slotp__grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.slotp__dow {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  text-align: center;
+}
+.slotp__day {
+  position: relative;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  cursor: pointer;
+  padding: 3px 4px;
+  text-align: left;
+  overflow: hidden;
+  color: var(--text);
+}
+.slotp__day:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+.slotp__day.is-off {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text-faint) 10%, transparent) 5px 7px);
+}
+.slotp__num {
+  font-size: 11px;
+  font-weight: 700;
+}
+.slotp__bar {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  top: 4px;
+  width: 5px;
+  border-radius: 3px;
+  background: var(--bg-elev-2);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.slotp__bar span {
+  display: block;
+  width: 100%;
+  background: var(--ok);
+}
+.slotp__day.is-busy .slotp__bar span {
+  background: var(--warn);
+}
+.slotp__day.is-full .slotp__bar span {
+  background: var(--danger, #ef4444);
+}
+.slotp__ws {
+  position: absolute;
+  left: 4px;
+  right: 12px;
+  bottom: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--c);
+}
+.slotp__task {
+  position: absolute;
+  left: 4px;
+  bottom: 11px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-elev);
+}
+.slotp__duemark {
+  position: absolute;
+  right: 11px;
+  top: 2px;
+  font-size: 11px;
+  color: var(--danger, #ef4444);
+}
+.slotp__day.is-today {
+  border-color: var(--text-dim, var(--text));
+}
+.slotp__day.is-suggested {
+  border-color: color-mix(in srgb, var(--c) 55%, var(--border));
+}
+.slotp__day.is-from {
+  outline: 2px dashed var(--c);
+  outline-offset: -2px;
+}
+.slotp__day.is-picked {
+  background: color-mix(in srgb, var(--c) 22%, var(--bg-elev));
+  border-color: var(--c);
+}
+.slotp__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.slotp__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.slotp__key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--ok);
+}
+.slotp__key.is-busy {
+  background: var(--warn);
+}
+.slotp__key.is-full {
+  background: var(--danger, #ef4444);
+}
+.slotp__key--ws {
+  background: var(--c);
+  height: 4px;
+}
+.slotp__key--task {
+  background: var(--accent);
+  border-radius: 50%;
+}
+.slotp__slabel {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-dim, var(--text));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.slotp__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.slotchip {
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.slotchip:hover {
+  border-color: var(--c);
+}
+.slotchip--ws,
+.slotchip--project {
+  border-color: color-mix(in srgb, var(--c) 50%, var(--border));
+}
+.slotchip.is-on {
+  background: var(--c);
+  border-color: var(--c);
+  color: #fff;
+}
+.slotchip__part {
+  opacity: 0.75;
+}
+@media (max-width: 760px) {
+  .slotp__day {
+    height: 36px;
+  }
+  .slotchip {
+    padding: 8px 12px;
+  }
+}

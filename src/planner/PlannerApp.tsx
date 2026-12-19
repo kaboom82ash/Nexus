@@ -15,6 +15,8 @@ import { Settings } from './views/Settings'
 import { Timeline } from './views/Timeline'
 import { Exchange } from './views/Exchange'
 import { WorkstreamView } from './views/Workstream'
+import { WsRoutineRing } from './components/RoutineRings'
+import { wsColor } from './components/WsStyle'
 import { WsMailIcon } from './components/WsMail'
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -298,10 +300,14 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                           onClick={() => go({ name: 'workstream', id: w.id })}
                           title={`${w.name}: ${done} of ${all.length} done — next: ${all.filter((t) => t.status !== 'done').sort(compareTasks)[0]?.title ?? 'nothing'}`}
                         >
-                          <span className={`pnav__wscheck ${complete ? 'is-on' : ''}`} style={{ borderColor: pr.color, background: complete ? pr.color : undefined }}>
+                          <span className={`pnav__wscheck ${complete ? 'is-on' : ''}`} style={{ borderColor: wsColor(w, pr.color), background: complete ? wsColor(w, pr.color) : undefined }}>
                             {complete ? '✓' : ''}
                           </span>
-                          <span className="pnav__pname">{w.name}</span>
+                          <span className="pnav__pname">
+                            {w.starred && <span className="pnav__star" aria-label="Starred">★ </span>}
+                            {w.name}
+                          </span>
+                          <WsRoutineRing wsId={w.id} color={wsColor(w, pr.color)} size={18} />
                           <WsMailIcon wsId={w.id} />
                           <span className="pnav__count">{all.length ? `${done}/${all.length}` : ''}</span>
                         </button>
