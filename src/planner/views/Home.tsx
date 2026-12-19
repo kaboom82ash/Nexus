@@ -14,6 +14,7 @@ import { Card, Empty, ProgressBar, ProgressRing, useNav } from '../ui'
 import { isConnected, isMockMode } from '../../lib/gmail'
 import { useSyncStatus } from '../sync'
 import { WsRoutineRing } from '../components/RoutineRings'
+import { TimeByProject } from '../components/TimeByProject'
 import { wsColor } from '../components/WsStyle'
 import { WsMailIcon } from '../components/WsMail'
 
@@ -304,6 +305,7 @@ export function Home() {
           </label>
         </div>
       </div>
+      <TimeByProject />
       <Launchpad />
       <Onboarding />
       {projects.length === 0 ? (

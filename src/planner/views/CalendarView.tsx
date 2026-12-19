@@ -15,13 +15,29 @@ import {
 } from '../dates'
 import { GoogleAuthNeeded, googleMock, type CalEvent } from '../google'
 import { replanWeek, weekEvents } from '../scheduleOps'
-import { getCalendars, isShown, setLayer, setShown, shownCalendarIds, useCalendarState } from '../calendars'
+import {
+  DEFAULT_PLANNER_COLORS,
+  PLANNER_COLOR_LABELS,
+  calColor,
+  getCalendars,
+  isShown,
+  linkedCalendars,
+  setBlockColorBy,
+  setCalColor,
+  setLayer,
+  setPlannerColor,
+  setProjectCalendars,
+  setShown,
+  shownCalendarIds,
+  useCalendarState,
+  type PlannerColorKey,
+} from '../calendars'
 import { CopyToGoogle } from '../components/CopyToGoogle'
 import { sessionIntervals, subtract, type Interval, type Shortfall } from '../scheduler'
 import { TASK_MIME } from '../components/TaskRow'
 import { EXCHANGE_PRESET_KEY } from './Exchange'
 import { SlotDialog, slotName, type SlotDraft } from '../components/SlotDialog'
-import { Card, ProjectDot, Segmented, errorText, useNav } from '../ui'
+import { Card, ProjectDot, Segmented, errorText, useNav, ColorSwatch } from '../ui'
 import type { RoutineSession, ScheduledBlock, Task } from '../types'
 
 const BLOCK_MIME = 'application/x-nexus-block'
@@ -128,16 +144,19 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
   const rangeStart = days[0]
   const rangeEnd = addDays(days[days.length - 1], 1)
 
+  // On a project dashboard, the project's linked calendars (when it has any) replace the Calendar page's set.
+  const homeProject = embedded && projectIds?.length ? projectIds[0] : null
+  const projCals = homeProject ? calState.projectCals[homeProject] ?? [] : []
   const loadEvents = async (interactive: boolean) => {
     setCalError(null)
     try {
-      setEvents(await weekEvents(weekStart, interactive))
+      setEvents(await weekEvents(weekStart, interactive, projCals.length ? projCals : undefined))
     } catch (e) {
       setCalError(e)
       setEvents([])
     }
   }
-  const shownKey = calendars ? shownCalendarIds(calendars).join(',') : ''
+  const shownKey = `${calendars ? shownCalendarIds(calendars).join(',') : ''}|${projCals.join(',')}|${JSON.stringify(calState.colors)}`
   useEffect(() => {
     void loadEvents(false)
   }, [weekStart.getTime(), shownKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -418,7 +437,7 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
         </p>
       )}
 
-      {embedded && <CalendarChips onConnect={() => void loadEvents(false)} />}
+      {embedded && <CalendarChips projectId={homeProject} onConnect={() => void loadEvents(false)} />}
       <div className={`cal-layout ${embedded ? 'cal-layout--embed' : ''}`}>
         <div className="cal-main">
           {mode === 'month' ? (
@@ -498,7 +517,13 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
                             <div
                               key={`s${i}`}
                               className={`cal-session ${pr ? '' : 'is-personal'} ${x.session.workstreamId ? 'is-ws' : ''} ${dim ? 'is-dim' : ''}`}
-                              style={{ top: top(x.start), height: height(x.start, x.end), background: pr ? `${pr.color}${x.session.workstreamId ? '33' : '1c'}` : undefined, borderColor: pr?.color }}
+                              style={{
+                                top: top(x.start),
+                                height: height(x.start, x.end),
+                                background: pr ? `${calState.plannerColors[x.session.workstreamId ? 'slots' : 'sessions']}${x.session.workstreamId ? '33' : '22'}` : undefined,
+                                borderColor: pr ? calState.plannerColors[x.session.workstreamId ? 'slots' : 'sessions'] : undefined,
+                                ['--pc' as string]: pr?.color,
+                              }}
                               title={`${slotName(x.session)} · ${formatTime(new Date(x.start))}–${formatTime(new Date(x.end))}`}
                             >
                               <button
@@ -537,18 +562,21 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
                           const pr = t && p.get('projects', t.projectId)
                           const overdue = t && t.dueDate && ymd(new Date(it.b.start)) > t.dueDate
                           const dimBlock = !focusMatch(t?.projectId, t?.workstreamId)
+                          const confirmed = !!it.b.gcalEventId && it.b.gcalStart === it.b.start && it.b.gcalEnd === it.b.end
+                          const byStatus = calState.blockColorBy === 'status'
+                          const bg = byStatus ? calState.plannerColors[confirmed ? 'confirmed' : 'planned'] : pr?.color ?? 'var(--accent)'
                           return (
                             <div
                               key={it.id}
-                              className={`cal-block ${it.end.valueOf() - it.start.valueOf() <= 45 * 60_000 ? 'is-short' : ''} ${isGeneral(it.b) ? 'is-general' : ''} ${t?.status === 'done' ? 'is-done' : ''} ${overdue ? 'is-late' : ''} ${dimBlock ? 'is-dim' : ''}`}
-                              style={{ ...style, background: pr?.color ?? 'var(--accent)' }}
+                              className={`cal-block ${byStatus ? 'is-status' : ''} ${confirmed ? 'is-confirmed' : ''} ${it.end.valueOf() - it.start.valueOf() <= 45 * 60_000 ? 'is-short' : ''} ${isGeneral(it.b) ? 'is-general' : ''} ${t?.status === 'done' ? 'is-done' : ''} ${overdue ? 'is-late' : ''} ${dimBlock ? 'is-dim' : ''}`}
+                              style={{ ...style, background: bg, ['--pc' as string]: pr?.color ?? 'var(--accent)' }}
                               draggable
                               onDragStart={(e) => {
                                 e.dataTransfer.setData(BLOCK_MIME, it.b.id)
                                 e.dataTransfer.effectAllowed = 'move'
                               }}
                               onClick={() => t && nav.openTask(t.id)}
-                              title={`${t?.title ?? ''}${t ? ` · ${p.get('workstreams', t.workstreamId)?.name ?? ''}` : ''}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
+                              title={`${t?.title ?? ''}${t ? ` · ${p.get('workstreams', t.workstreamId)?.name ?? ''}` : ''}${confirmed ? ' · on Google Calendar' : it.b.gcalEventId ? ' · moved since it was copied to Google' : ' · planned, not on Google Calendar yet'}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
                             >
                               <div className="cal-block__title">
                                 {it.b.gcalEventId ? (it.b.gcalStart === it.b.start && it.b.gcalEnd === it.b.end ? '✅ ' : '🔄 ') : it.b.pinned && '📌 '}
@@ -697,12 +725,13 @@ function MonthGrid({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: Date) =
 
 /** Google calendars and planner layers, each with an on/off tick. */
 /** Compact calendar toggles for embedded calendars: planner layers and every Google calendar as chips. */
-function CalendarChips({ onConnect }: { onConnect: () => void }) {
+function CalendarChips({ onConnect, projectId }: { onConnect: () => void; projectId?: string | null }) {
   const { state, calendars } = useCalendarState()
   const [err, setErr] = useState<unknown>(null)
   useEffect(() => {
     getCalendars(false).catch((e) => setErr(e))
   }, [])
+  const linked = projectId ? linkedCalendars(projectId) : []
   const chip = (key: string, label: string, color: string, on: boolean, set: (v: boolean) => void, title?: string) => (
     <label key={key} className={`calchip ${on ? 'is-on' : ''}`} title={title ?? (on ? `Hide ${label}` : `Show ${label}`)}>
       <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} />
@@ -710,16 +739,36 @@ function CalendarChips({ onConnect }: { onConnect: () => void }) {
       {label}
     </label>
   )
+  // On a project: ticking a calendar links it to this project; the dashboard then shows only linked calendars.
+  const onProject = (id: string, v: boolean) => {
+    if (!projectId || !calendars) return
+    const base = linked.length ? linked : calendars.filter(isShown).map((c) => c.id)
+    setProjectCalendars(projectId, v ? [...base, id] : base.filter((x) => x !== id))
+  }
   return (
     <div className="calchips" role="group" aria-label="Calendars to show">
-      {chip('blocks', 'Work blocks', 'var(--accent)', state.layers.blocks, (v) => setLayer('blocks', v))}
-      {chip('slots', 'Time slots', '#94a3b8', state.layers.slots, (v) => setLayer('slots', v))}
+      {chip('blocks', 'Work blocks', state.plannerColors.planned, state.layers.blocks, (v) => setLayer('blocks', v))}
+      {chip('slots', 'Time slots', state.plannerColors.slots, state.layers.slots, (v) => setLayer('slots', v))}
       {err instanceof GoogleAuthNeeded ? (
         <button className="btn btn--sm" onClick={() => void getCalendars(true, true).then(() => { setErr(null); onConnect() }, (e) => setErr(e))}>
           Connect Google Calendar
         </button>
+      ) : projectId ? (
+        <>
+          <span className="calchips__sep small dim" title="Ticking a calendar here links it to this project. Its dashboard then shows only its linked calendars.">
+            {linked.length ? '🔗 This project’s calendars:' : 'Same as the Calendar page · tick to link:'}
+          </span>
+          {calendars?.map((c) =>
+            chip(c.id, c.name, calColor(c), linked.length ? linked.includes(c.id) : isShown(c), (v) => onProject(c.id, v), `${c.name}: ${linked.includes(c.id) ? 'linked to this project, click to unlink' : 'click to link to this project'}`),
+          )}
+          {linked.length > 0 && (
+            <button className="btn btn--sm btn--ghost" onClick={() => setProjectCalendars(projectId, null)} title="Stop using linked calendars here">
+              ↺ Same as Calendar page
+            </button>
+          )}
+        </>
       ) : (
-        calendars?.map((c) => chip(c.id, c.name, c.color, isShown(c), (v) => setShown(c.id, v), `${c.name}${c.writable ? '' : ' (read-only)'}`))
+        calendars?.map((c) => chip(c.id, c.name, calColor(c), isShown(c), (v) => setShown(c.id, v), `${c.name}${c.writable ? '' : ' (read-only)'}`))
       )}
     </div>
   )
@@ -749,14 +798,35 @@ function CalendarsCard({ onConnect }: { onConnect: () => void }) {
       <div className="calcards__group">Planner</div>
       <label className="calrow">
         <input type="checkbox" checked={state.layers.blocks} onChange={(e) => setLayer('blocks', e.target.checked)} />
-        <span className="calrow__sw" style={{ background: 'var(--accent)' }} />
+        <span className="calrow__sw" style={{ background: state.plannerColors.planned }} />
         Planned work blocks
       </label>
       <label className="calrow">
         <input type="checkbox" checked={state.layers.slots} onChange={(e) => setLayer('slots', e.target.checked)} />
-        <span className="calrow__sw calrow__sw--slot" />
+        <span className="calrow__sw" style={{ background: state.plannerColors.slots }} />
         Time slots &amp; sessions
       </label>
+      <details className="calcolors">
+        <summary className="small">🎨 Colours</summary>
+        <div className="calrow small">
+          Colour blocks by
+          <select value={state.blockColorBy} onChange={(e) => setBlockColorBy(e.target.value as 'status' | 'project')}>
+            <option value="status">Status (planned / confirmed)</option>
+            <option value="project">Project</option>
+          </select>
+        </div>
+        {(Object.keys(PLANNER_COLOR_LABELS) as PlannerColorKey[]).map((k) => (
+          <label key={k} className="calrow small">
+            <ColorSwatch value={state.plannerColors[k]} onChange={(v) => setPlannerColor(k, v)} label={`Colour for ${PLANNER_COLOR_LABELS[k]}`} />
+            <span className="calrow__name">{PLANNER_COLOR_LABELS[k]}</span>
+            {state.plannerColors[k] !== DEFAULT_PLANNER_COLORS[k] && (
+              <button className="icon-btn" title="Back to the default" onClick={(e) => { e.preventDefault(); setPlannerColor(k, null) }}>
+                ↺
+              </button>
+            )}
+          </label>
+        ))}
+      </details>
       <div className="calcards__group">Google</div>
       {err instanceof GoogleAuthNeeded ? (
         <button
@@ -773,15 +843,54 @@ function CalendarsCard({ onConnect }: { onConnect: () => void }) {
         <p className="small dim">Loading…</p>
       ) : (
         calendars.map((c) => (
-          <label key={c.id} className="calrow" title={c.id}>
-            <input type="checkbox" checked={isShown(c)} onChange={(e) => setShown(c.id, e.target.checked)} />
-            <span className="calrow__sw" style={{ background: c.color }} />
+          <div key={c.id} className="calrow" title={c.name}>
+            <input type="checkbox" checked={isShown(c)} onChange={(e) => setShown(c.id, e.target.checked)} aria-label={`Show ${c.name}`} />
+            <ColorSwatch value={calColor(c)} onChange={(v) => setCalColor(c.id, v)} label={`Colour for ${c.name} (change it here only)`} />
             <span className="calrow__name">{c.name}</span>
+            {state.colors[c.id] && (
+              <button className="icon-btn" title="Back to Google's colour" onClick={() => setCalColor(c.id, null)}>
+                ↺
+              </button>
+            )}
             {!c.writable && <span className="small dim" title="Read-only">🔒</span>}
-          </label>
+            <ProjectLinkPicker calId={c.id} />
+          </div>
         ))
       )}
       <p className="small dim calcards__hint">Ticked calendars are shown and “Plan my week” works around their events.</p>
     </Card>
+  )
+}
+
+/** Link a calendar to projects, so their dashboards show it. */
+function ProjectLinkPicker({ calId }: { calId: string }) {
+  const p = usePlanner()
+  const { state } = useCalendarState()
+  const linkedTo = Object.entries(state.projectCals).filter(([, ids]) => ids.includes(calId)).map(([pid]) => pid)
+  const [open, setOpen] = useState(false)
+  const toggle = (pid: string) => {
+    const cur = state.projectCals[pid] ?? []
+    const next = cur.includes(calId) ? cur.filter((x) => x !== calId) : [...cur, calId]
+    setProjectCalendars(pid, next.length ? next : null)
+  }
+  return (
+    <>
+      <button className="btn btn--sm btn--ghost calrow__linkbtn" onClick={() => setOpen(!open)} title="Link to projects: their dashboards show this calendar" aria-expanded={open}>
+        🔗{linkedTo.length ? ` ${linkedTo.length}` : ''}
+      </button>
+      {open && (
+        <span className="calrow__projects">
+          <span className="small dim">Show on these project dashboards:</span>
+          {p
+            .list('projects')
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map((pr) => (
+              <label key={pr.id} className="small">
+                <input type="checkbox" checked={linkedTo.includes(pr.id)} onChange={() => toggle(pr.id)} /> {pr.icon} {pr.name}
+              </label>
+            ))}
+        </span>
+      )}
+    </>
   )
 }

@@ -300,3 +300,12 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[]): {
 export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
+
+/** A colour picker that shows its colour as a swatch (the native input sits invisibly on top). */
+export function ColorSwatch({ value, onChange, label, className = '' }: { value: string; onChange: (v: string) => void; label: string; className?: string }) {
+  return (
+    <label className={`cswatch ${className}`} style={{ background: value }} title={label} onClick={(e) => e.stopPropagation()}>
+      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />
+    </label>
+  )
+}

@@ -401,6 +401,40 @@ this device straight away; the setup steps below are optional.
   task from any thread with **+ Task**, or ✕ to untag. A tag stores only a link
   to the thread, never the email itself. On a parent project this covers the
   whole family.
+- **Repeating tasks are routines too.** Set a task to repeat (daily, weekly,
+  monthly or yearly) in the add wizard, the task panel or with `#weekly` when
+  typing. It gets a routine on its workstream: ticking the task ticks that
+  period's ring and makes the next copy, and ticking the ring completes the open
+  copy. Turning repeat off removes the routine, or keeps it as a plain routine
+  if it already has history.
+- **Routine rings per workstream.** Each workstream shows one ring for its
+  routines (sidebar, Home tiles, board columns, the add wizard); the number in
+  the middle is how many are still due this period. A workstream with no
+  routines shows an empty dashed ring. The workstream page lists each routine's
+  ring and has **+ Routine**; any routine can be moved to a workstream in its
+  dialog.
+- **Workstream colour and star.** Click ☆ on a board column or the workstream
+  page to star it: starred workstreams sort first everywhere. Pick a tile colour
+  from the column's ⋯ menu or **🎨 Colour** on the workstream page.
+- **When it fits.** Setting up a task (the add wizard and the task panel) shows
+  the next four weeks: how full each day is, the workstream's slot days, the
+  due date and the task's own bookings. Suggested slots come from the
+  workstream's time slots (or the project's sessions), then the next free time
+  in work hours. Click a day to suggest from that day. Picking a slot books a
+  pinned block; in the task panel it moves the task's other future time there.
+- **Calendar colours.** On the Calendar page, click a calendar's swatch to
+  recolour it (on this device). Under **🎨 Colours**, planned work blocks are
+  neon yellow and turn neon green once copied to Google Calendar and still at
+  the same time; time slots and sessions have their own colours. Change any of
+  them, or colour blocks by project instead.
+- **Calendars per project.** Click 🔗 beside a calendar to show it on chosen
+  project dashboards, or tick calendars in a dashboard's Calendar tile. A
+  project with linked calendars shows only those; **↺ Same as Calendar page**
+  goes back. These links stay on this device.
+- **Where time went (Home).** A stacked bar per weekday shows hours by
+  project, from work you logged and routine hours ticked off (optionally past
+  calendar blocks too). Hover a bar for the detail, step back a week with ‹, or
+  switch to a table.
 - **Move tiles.** Drag a tile by its ⠿ grip to put it somewhere else on the
   project dashboard or a workstream page. The order is remembered.
 - **Counts on the quick buttons.** The icon bar under the header shows how
@@ -462,7 +496,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0012) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0013) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

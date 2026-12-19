@@ -1,4 +1,5 @@
 import { store } from '../store'
+import { ColorSwatch } from '../ui'
 import { PROJECT_COLORS, type Workstream } from '../types'
 
 /** A workstream's tile colour: its own, else its project's. */
@@ -61,15 +62,7 @@ export function WsColorPicker({ ws, projectColor }: { ws: Workstream; projectCol
           }}
         />
       ))}
-      <label className="wscolors__custom" title="Any colour">
-        <input
-          type="color"
-          value={ws.color || projectColor}
-          onChange={(e) => set(e.target.value)}
-          onClick={(e) => e.stopPropagation()}
-          aria-label="Pick any colour"
-        />
-      </label>
+      <ColorSwatch className="wscolors__custom" value={ws.color || projectColor} onChange={(v) => set(v)} label="Any colour" />
     </div>
   )
 }

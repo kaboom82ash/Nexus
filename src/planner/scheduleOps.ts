@@ -1,22 +1,32 @@
 import { store, newId } from './store'
 import { addDays, atMinutes, startOfDay, startOfWeek, timeToMinutes } from './dates'
 import { listEvents, type CalEvent } from './google'
-import { getCalendars, shownCalendarIds } from './calendars'
+import { calColor, getCalendars, shownCalendarIds } from './calendars'
 import { planWeek, sessionIntervals, subtract, type Interval, type PlanResult } from './scheduler'
 import { logActivity, sortedProjects, workstreamsOf } from './actions'
 
 /** Calendar events per week (Monday ISO date → events from the shown calendars), shared by views. */
 const eventCache = new Map<string, CalEvent[]>()
 let lastKey = new Map<string, string>()
+/** Events of an explicit set of calendars (a project's linked calendars), by week and calendar set. */
+const setCache = new Map<string, CalEvent[]>()
 
-export async function weekEvents(weekStart: Date, interactive = false): Promise<CalEvent[]> {
+/**
+ * A week's events. Without calIds: the calendars shown on the Calendar page
+ * (what planning works around). With calIds: exactly those calendars.
+ */
+export async function weekEvents(weekStart: Date, interactive = false, calIds?: string[]): Promise<CalEvent[]> {
   const cals = await getCalendars(interactive)
-  const ids = shownCalendarIds(cals)
+  const ids = calIds ? cals.filter((c) => calIds.includes(c.id)).map((c) => c.id).sort() : shownCalendarIds(cals)
   const key = weekStart.toISOString()
   const full = `${key}|${ids.join(',')}`
-  const cached = eventCache.get(key)
-  if (cached && !interactive && lastKey.get(key) === full) return cached
-  const colour = new Map(cals.map((c) => [c.id, c.color]))
+  if (calIds) {
+    const hit = setCache.get(full)
+    if (hit && !interactive) return hit.map((e) => ({ ...e, color: recolor(cals, e.calendarId) }))
+  } else {
+    const cached = eventCache.get(key)
+    if (cached && !interactive && lastKey.get(key) === full) return cached.map((e) => ({ ...e, color: recolor(cals, e.calendarId) }))
+  }
   const lists = await Promise.all(ids.map((id) => listEvents(weekStart, addDays(weekStart, 7), interactive, undefined, id)))
   // The same meeting can sit on several calendars: keep one copy.
   const seen = new Set<string>()
@@ -26,13 +36,21 @@ export async function weekEvents(weekStart: Date, interactive = false): Promise<
       const k = `${e.title}|${e.start}|${e.end}`
       if (seen.has(k)) continue
       seen.add(k)
-      events.push({ ...e, calendarId: ids[i], color: colour.get(ids[i]) })
+      events.push({ ...e, calendarId: ids[i], color: recolor(cals, ids[i]) })
     }
   }
   events.sort((a, b) => a.start.localeCompare(b.start))
-  eventCache.set(key, events)
-  lastKey = new Map(lastKey).set(key, full)
+  if (calIds) setCache.set(full, events)
+  else {
+    eventCache.set(key, events)
+    lastKey = new Map(lastKey).set(key, full)
+  }
   return events
+}
+
+function recolor(cals: { id: string; color: string }[], id?: string): string | undefined {
+  const c = cals.find((x) => x.id === id)
+  return c ? calColor(c) : undefined
 }
 
 export function cachedWeekEvents(weekStart: Date): CalEvent[] {

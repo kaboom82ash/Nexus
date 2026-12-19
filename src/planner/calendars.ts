@@ -9,21 +9,53 @@ import { listCalendars, type CalendarInfo } from './google'
  */
 export type PlannerLayer = 'blocks' | 'slots'
 
+/** Colours of the planner's own items on the calendar. */
+export type PlannerColorKey = 'planned' | 'confirmed' | 'slots' | 'sessions'
+export const DEFAULT_PLANNER_COLORS: Record<PlannerColorKey, string> = {
+  planned: '#f5ff3b', // neon yellow: planned, not yet on Google Calendar
+  confirmed: '#39ff14', // neon green: copied to Google Calendar and still in step
+  slots: '#f5ff3b',
+  sessions: '#f5ff3b',
+}
+export const PLANNER_COLOR_LABELS: Record<PlannerColorKey, string> = {
+  planned: 'Planned work blocks',
+  confirmed: 'Confirmed on Google Calendar',
+  slots: 'Workstream time slots',
+  sessions: 'Project work sessions',
+}
+
 interface State {
   shown: Record<string, boolean>
   layers: Record<PlannerLayer, boolean>
   /** Calendar the "Copy to Google Calendar" dialog last used. */
   copyTarget: string | null
+  /** Colour chosen here for a Google calendar (id → colour); unset = Google's colour. */
+  colors: Record<string, string>
+  /** Colours of planned blocks, confirmed blocks, slots and sessions. */
+  plannerColors: Record<PlannerColorKey, string>
+  /** Colour blocks by status (yellow planned, green confirmed) or by project. */
+  blockColorBy: 'status' | 'project'
+  /** Calendars linked to a project: its dashboard shows these (project id → calendar ids). */
+  projectCals: Record<string, string[]>
 }
 
 const KEY = 'nexus.planner.calendars.v1'
 
 function load(): State {
+  let raw: Partial<State> = {}
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    return { shown: raw.shown ?? {}, layers: { blocks: true, slots: true, ...(raw.layers ?? {}) }, copyTarget: raw.copyTarget ?? null }
+    raw = JSON.parse(localStorage.getItem(KEY) ?? '{}')
   } catch {
-    return { shown: {}, layers: { blocks: true, slots: true }, copyTarget: null }
+    /* start fresh */
+  }
+  return {
+    shown: raw.shown ?? {},
+    layers: { blocks: true, slots: true, ...(raw.layers ?? {}) },
+    copyTarget: raw.copyTarget ?? null,
+    colors: raw.colors ?? {},
+    plannerColors: { ...DEFAULT_PLANNER_COLORS, ...(raw.plannerColors ?? {}) },
+    blockColorBy: raw.blockColorBy === 'project' ? 'project' : 'status',
+    projectCals: raw.projectCals ?? {},
   }
 }
 
@@ -100,4 +132,51 @@ export function shownCalendarIds(list: CalendarInfo[]): string[] {
     .filter(isShown)
     .map((c) => c.id)
     .sort()
+}
+
+/** A Google calendar's colour: the one picked here, else Google's. */
+export function calColor(c: { id: string; color: string }): string {
+  return state.colors[c.id] ?? c.color
+}
+
+export function setCalColor(id: string, color: string | null) {
+  const colors = { ...state.colors }
+  if (color) colors[id] = color
+  else delete colors[id]
+  save({ ...state, colors })
+}
+
+export function plannerColor(key: PlannerColorKey): string {
+  return state.plannerColors[key]
+}
+
+export function setPlannerColor(key: PlannerColorKey, color: string | null) {
+  save({ ...state, plannerColors: { ...state.plannerColors, [key]: color ?? DEFAULT_PLANNER_COLORS[key] } })
+}
+
+export function setBlockColorBy(by: 'status' | 'project') {
+  save({ ...state, blockColorBy: by })
+}
+
+export function blockColorBy(): 'status' | 'project' {
+  return state.blockColorBy
+}
+
+/** Calendars linked to a project, or [] when it follows the Calendar page. */
+export function linkedCalendars(projectId: string): string[] {
+  return state.projectCals[projectId] ?? []
+}
+
+export function setProjectCalendars(projectId: string, ids: string[] | null) {
+  const projectCals = { ...state.projectCals }
+  if (ids) projectCals[projectId] = [...new Set(ids)].sort()
+  else delete projectCals[projectId]
+  save({ ...state, projectCals })
+}
+
+/** Projects a calendar is linked to. */
+export function projectsOfCalendar(calId: string): string[] {
+  return Object.entries(state.projectCals)
+    .filter(([, ids]) => ids.includes(calId))
+    .map(([pid]) => pid)
 }
