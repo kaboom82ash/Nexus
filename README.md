@@ -431,6 +431,26 @@ this device straight away; the setup steps below are optional.
   is due on its first session. The routine books ahead again to keep the chosen
   number of sessions. **🗓 Schedule next free slot** and **When it fits** still
   chart one-off time.
+- **Open slots on a day.** In **When it fits**, click a day to list every open
+  time that day that is exactly as long as the task (rounded up to 15 minutes),
+  from the workstream's slots, the project's slots and free work time. Click one
+  to book it; **back to suggestions** returns to the next free slots.
+- **Task tabs.** The task panel shows related items in tabs, each with a count:
+  🔗 Links (web links, plus the workstream's and project's bookmarks), ✉️
+  Emails, 📎 Files, ⛓ Dependencies, 👤 People, 📆 Calendar and 🕘 Activity. The
+  last tab used is remembered.
+- **Task dependencies.** In the Dependencies tab, pick the tasks this one waits
+  on. A task with open prerequisites shows **⛔ waits on N** on its row. The tab
+  also lists tasks waiting on this one and the workstream's own links. Loops are
+  refused.
+- **Link a file from anywhere.** Wherever a file is linked (a task's Files tab,
+  its Output, the workstream's Files tile) choose a project folder, **This
+  computer** (Chrome or Edge; the file opens again on that computer only),
+  Google Drive, OneDrive or a web link. Only the reference is stored.
+- **Workstream files.** The workstream page has a **📂 Files & folders** tile:
+  files linked to the workstream, files on its tasks, **📎 Link a file**, and
+  **📂 Project folders** to connect or browse the project's local, Drive or
+  OneDrive folders. Tile icons on the workstream page are larger and coloured.
 - **Routine rings per workstream.** Each workstream shows one ring for its
   routines (sidebar, Home tiles, board columns, the add wizard); the number in
   the middle is how many are still due this period. A workstream with no
@@ -520,7 +540,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0015) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0016) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

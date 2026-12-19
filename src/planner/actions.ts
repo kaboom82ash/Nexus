@@ -438,6 +438,7 @@ export function deleteTask(taskId: string) {
     for (const b of store.list('blocks')) if (b.taskId === taskId) store.remove('blocks', b.id)
     for (const l of store.list('links')) if (l.taskId === taskId) store.remove('links', l.id)
     for (const r of store.list('routineItems')) if (r.taskId === taskId) store.patch('routineItems', r.id, { taskId: null })
+    for (const o of store.list('tasks')) if (o.dependsOn?.includes(taskId)) store.patch('tasks', o.id, { dependsOn: o.dependsOn.filter((x) => x !== taskId) })
     store.remove('tasks', taskId)
   })
 }
@@ -657,4 +658,48 @@ export function unlinkWorkstreams(id: string, otherId: string, quiet = false) {
   }
   if (quiet) run()
   else store.transact('Removed workstream link', run)
+}
+
+// ---- Task dependencies ------------------------------------------------------------
+
+/** Tasks this task waits on. */
+export function taskPrereqs(task: Task): Task[] {
+  return (task.dependsOn ?? []).map((id) => store.get('tasks', id)).filter((t): t is Task => !!t)
+}
+
+/** Tasks waiting on this one. */
+export function taskDependents(taskId: string): Task[] {
+  return store.list('tasks').filter((t) => t.dependsOn?.includes(taskId))
+}
+
+/** Prerequisites not done yet. */
+export function openPrereqs(task: Task): Task[] {
+  return taskPrereqs(task).filter((t) => t.status !== 'done')
+}
+
+/** Would `taskId` waiting on `prereqId` close a loop? */
+function dependsTransitively(fromId: string, targetId: string, seen = new Set<string>()): boolean {
+  if (fromId === targetId) return true
+  if (seen.has(fromId)) return false
+  seen.add(fromId)
+  const t = store.get('tasks', fromId)
+  return (t?.dependsOn ?? []).some((id) => dependsTransitively(id, targetId, seen))
+}
+
+/** Make `taskId` wait on `prereqId`. Returns an error message, or null when done. */
+export function addTaskDependency(taskId: string, prereqId: string): string | null {
+  const t = store.get('tasks', taskId)
+  const pre = store.get('tasks', prereqId)
+  if (!t || !pre) return 'That task no longer exists.'
+  if (taskId === prereqId) return 'A task cannot wait on itself.'
+  if (t.dependsOn?.includes(prereqId)) return null
+  if (dependsTransitively(prereqId, taskId)) return `“${pre.title}” already waits on this task, so that would make a loop.`
+  store.patch('tasks', taskId, { dependsOn: [...(t.dependsOn ?? []), prereqId] }, `“${t.title}” waits on “${pre.title}”`)
+  return null
+}
+
+export function removeTaskDependency(taskId: string, prereqId: string) {
+  const t = store.get('tasks', taskId)
+  if (!t?.dependsOn) return
+  store.patch('tasks', taskId, { dependsOn: t.dependsOn.filter((x) => x !== prereqId) }, 'Removed dependency')
 }

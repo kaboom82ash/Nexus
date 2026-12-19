@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { store, usePlanner } from '../store'
-import { fileIcon, localPreviewUrl, openLocal, readTextFile, type FileEntry } from '../files'
-import { ProjectFiles } from './ProjectFiles'
+import { fileIcon, localFileFromRef, localPreviewUrl, openLocal, openLocalFileRef, readTextFile, type FileEntry } from '../files'
+import { LinkFilePicker, type PickedFile } from './LinkFile'
 import { errorText } from '../ui'
 import type { FileSource, Task, TaskOutput } from '../types'
 
@@ -38,7 +38,8 @@ export function outputLabel(o: TaskOutput | null | undefined): string {
   return o.name || o.url || o.expected || ''
 }
 
-export const hasOutputFile = (o: TaskOutput | null | undefined) => !!(o && (o.url || (o.sourceId && o.ref)))
+export const hasOutputFile = (o: TaskOutput | null | undefined) => !!(o && (o.url || (o.ref && (o.sourceId || o.source))))
+const isDeviceRef = (o: TaskOutput) => !!o.ref && o.ref.startsWith('f:')
 
 type Preview =
   | { kind: 'frame'; url: string }
@@ -53,7 +54,8 @@ function OutputPreview({ output, src }: { output: TaskOutput; src: FileSource | 
 
   const remote = (): Preview => {
     const url = output.url ?? ''
-    if (src?.kind === 'gdrive' && output.ref && !output.ref.startsWith('mock')) return { kind: 'frame', url: `https://drive.google.com/file/d/${output.ref}/preview` }
+    const isDrive = src?.kind === 'gdrive' || output.source === 'gdrive'
+    if (isDrive && output.ref && !output.ref.startsWith('mock')) return { kind: 'frame', url: `https://drive.google.com/file/d/${output.ref}/preview` }
     const drive = drivePreviewUrl(url)
     if (drive) return { kind: 'frame', url: drive }
     if (IMG.test(url) || IMG.test(name)) return { kind: 'image', url }
@@ -62,10 +64,23 @@ function OutputPreview({ output, src }: { output: TaskOutput; src: FileSource | 
   }
 
   const loadLocal = async (interactive: boolean) => {
-    if (!src || !output.ref) return
+    if (!output.ref || (!src && !isDeviceRef(output))) return
     setBusy(true)
     try {
       const mime = guessMime(name, output.mime)
+      if (isDeviceRef(output)) {
+        // A file picked from this computer.
+        const file = await localFileFromRef(output.ref, interactive)
+        if (/^text\//.test(mime) || TEXT.test(name)) {
+          const text = await file.text()
+          setState({ kind: 'text', text: text.slice(0, TEXT_PREVIEW_CHARS), cut: text.length > TEXT_PREVIEW_CHARS })
+        } else if (/^(image\/|application\/pdf)/.test(mime)) {
+          const url = URL.createObjectURL(file)
+          setState(mime.startsWith('image/') ? { kind: 'image', url } : { kind: 'frame', url })
+        } else setState({ kind: 'none', why: 'Only images, PDFs and text files have a preview. Use Open.' })
+        return
+      }
+      if (!src) return
       if (/^text\//.test(mime) || TEXT.test(name)) {
         const text = await readTextFile(src, output.ref)
         setState({ kind: 'text', text: text.slice(0, TEXT_PREVIEW_CHARS), cut: text.length > TEXT_PREVIEW_CHARS })
@@ -83,10 +98,11 @@ function OutputPreview({ output, src }: { output: TaskOutput; src: FileSource | 
   }
 
   const key = `${output.url}|${output.sourceId}|${output.ref}`
+  const local = src?.kind === 'local' || isDeviceRef(output)
   useEffect(() => {
     setState(null)
-    if (output.url && !(src?.kind === 'local')) setState(remote())
-    else if (src?.kind === 'local') void loadLocal(false) // works without a prompt when access was already given
+    if (local) void loadLocal(false) // works without a prompt when access was already given
+    else if (output.url || output.ref) setState(remote())
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => {
@@ -96,7 +112,7 @@ function OutputPreview({ output, src }: { output: TaskOutput; src: FileSource | 
   if (!state) {
     return (
       <div className="outprev outprev--empty">
-        {src?.kind === 'local' ? (
+        {local ? (
           <button className="btn btn--sm" disabled={busy} onClick={() => loadLocal(true)}>
             {busy ? 'Loading…' : '👁 Load preview'}
           </button>
@@ -121,39 +137,37 @@ function OutputPreview({ output, src }: { output: TaskOutput; src: FileSource | 
 export function TaskOutputCard({ task }: { task: Task }) {
   const p = usePlanner()
   const o = task.output ?? {}
-  const [mode, setMode] = useState<'none' | 'link' | 'folder'>('none')
-  const [link, setLink] = useState('')
+  const [picking, setPicking] = useState(false)
   const [showPrev, setShowPrev] = useState(true)
   const [err, setErr] = useState<string | null>(null)
   const src = o.sourceId ? p.get('fileSources', o.sourceId) : undefined
   const hasFile = hasOutputFile(o)
-  const hasFolders = p.list('fileSources').some((s) => s.projectId === task.projectId)
 
   const save = (next: TaskOutput | null, label: string) => {
     const clean = next && Object.values(next).some((v) => v != null && v !== '') ? next : null
     store.patch('tasks', task.id, { output: clean }, label)
   }
-  const attachLink = () => {
-    const url = link.trim()
-    if (!url) return
-    if (!/^https?:\/\//i.test(url)) {
-      setErr('Paste a full link starting with https://')
-      return
-    }
-    const guessed = decodeURIComponent(url.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '')
-    save({ ...o, url, sourceId: null, ref: null, mime: null, name: o.name || (/\.\w{2,5}$/.test(guessed) ? guessed : o.name ?? null), attachedAt: new Date().toISOString() }, 'Attached output file')
-    setLink('')
-    setMode('none')
-    setErr(null)
-  }
-  const pick = (f: FileEntry, s: FileSource) => {
-    save({ ...o, name: f.name, url: s.kind === 'local' ? null : f.url, sourceId: s.id, ref: f.ref, mime: f.mimeType || null, attachedAt: new Date().toISOString() }, 'Attached output file')
-    setMode('none')
+  const pick = (f: PickedFile) => {
+    save(
+      {
+        ...o,
+        name: f.title,
+        url: f.url || null,
+        source: f.source,
+        sourceId: f.meta.sourceId ? String(f.meta.sourceId) : null,
+        ref: f.source === 'web' ? null : f.externalId,
+        mime: f.meta.mimeType ? String(f.meta.mimeType) : null,
+        attachedAt: new Date().toISOString(),
+      },
+      'Attached output file',
+    )
+    setPicking(false)
   }
   const open = async () => {
     setErr(null)
     try {
-      if (src?.kind === 'local' && o.ref) {
+      if (o.ref && isDeviceRef(o)) await openLocalFileRef(o.ref)
+      else if (src?.kind === 'local' && o.ref) {
         await openLocal(src, { key: o.ref, source: 'local', sourceId: src.id, name: o.name ?? '', ref: o.ref, mimeType: o.mime ?? '', size: null, modified: null, url: null, isFolder: false })
       } else if (o.url) window.open(o.url, '_blank', 'noopener')
     } catch (e) {
@@ -189,7 +203,7 @@ export function TaskOutputCard({ task }: { task: Task }) {
             {o.name || o.url}
             <span className="dim small">
               {' '}
-              · {src ? `in ${src.label || src.kind}` : 'link'}
+              · {src ? `in ${src.label || src.kind}` : o.source === 'local' ? 'on this computer' : o.source === 'gdrive' ? 'Google Drive' : o.source === 'onedrive' ? 'OneDrive' : 'link'}
               {o.attachedAt ? ` · attached ${new Date(o.attachedAt).toLocaleDateString()}` : ''}
             </span>
           </span>
@@ -199,41 +213,21 @@ export function TaskOutputCard({ task }: { task: Task }) {
           <button className="btn btn--sm" onClick={() => setShowPrev(!showPrev)} aria-expanded={showPrev}>
             {showPrev ? 'Hide preview' : '👁 Preview'}
           </button>
-          <button className="icon-btn" title="Remove the file (keeps the name and outcome)" onClick={() => save({ ...o, url: null, sourceId: null, ref: null, mime: null, attachedAt: null }, 'Removed output file')}>
+          <button className="icon-btn" title="Remove the file (keeps the name and outcome)" onClick={() => save({ ...o, url: null, source: null, sourceId: null, ref: null, mime: null, attachedAt: null }, 'Removed output file')}>
             ✕
           </button>
         </div>
       ) : (
         <div className="row wrap">
           <span className="dim small">{o.name ? `“${o.name}” is not attached yet.` : 'No file attached yet.'}</span>
-          <button className={`btn btn--sm ${mode === 'link' ? 'btn--primary' : ''}`} onClick={() => setMode(mode === 'link' ? 'none' : 'link')}>
-            🔗 Paste a link
-          </button>
-          <button className={`btn btn--sm ${mode === 'folder' ? 'btn--primary' : ''}`} onClick={() => setMode(mode === 'folder' ? 'none' : 'folder')} disabled={!hasFolders} title={hasFolders ? '' : 'Connect a folder on the project dashboard first'}>
-            📁 Pick from project folders
+          <button className={`btn btn--sm ${picking ? 'btn--primary' : ''}`} onClick={() => setPicking(!picking)}>
+            📎 Attach the file
           </button>
         </div>
       )}
-
-      {mode === 'link' && !hasFile && (
-        <div className="row">
-          <input
-            autoFocus
-            className="grow"
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && attachLink()}
-            placeholder="https://docs.google.com/… or any file link"
-          />
-          <button className="btn btn--sm btn--primary" onClick={attachLink}>
-            Attach
-          </button>
-        </div>
-      )}
-      {mode === 'folder' && !hasFile && (
+      {picking && !hasFile && (
         <div className="tout__picker">
-          <p className="settings__hint">Click a file to make it this task’s output.</p>
-          <ProjectFiles projectId={task.projectId} compact onPick={pick} />
+          <LinkFilePicker projectId={task.projectId} onPick={pick} />
         </div>
       )}
       {err && <p className="widget__error">{err}</p>}

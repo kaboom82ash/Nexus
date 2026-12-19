@@ -159,3 +159,28 @@ export function bookSlot(taskId: string, slot: SlotSuggestion, replace = false) 
     })
   })
 }
+
+/**
+ * Every open slot on one day exactly as long as the task: back-to-back slots
+ * through each gap (on 15-minute marks), in the workstream's own time, the
+ * project's sessions and open work hours. Gaps shorter than the task give none.
+ */
+export function daySlots(opts: { projectId: string; workstreamId: string; hours: number; taskId?: string; day: Date }): SlotSuggestion[] {
+  const Q = 15 * 60_000
+  const need = Math.ceil((Math.max(0.25, opts.hours || 0.5) * HOUR) / Q) * Q
+  const date = startOfDay(opts.day)
+  const dayStart = date.getTime()
+  const floor = Math.ceil(Date.now() / Q) * Q
+  const busy = [...busyOn(date, opts.taskId), { start: dayStart, end: Math.max(dayStart, floor) }]
+  const pools = dayPools(date, busy, opts.projectId, opts.workstreamId)
+  const kinds: SlotKind[] = ['ws', 'project', 'free']
+  const out: SlotSuggestion[] = []
+  pools.forEach((pool, i) => {
+    for (const iv of pool) {
+      for (let s = Math.ceil(iv.start / Q) * Q; s + need <= iv.end; s += need) {
+        if (!out.some((o) => o.start < s + need && o.end > s)) out.push({ start: s, end: s + need, kind: kinds[i] })
+      }
+    }
+  })
+  return out.sort((a, b) => a.start - b.start)
+}

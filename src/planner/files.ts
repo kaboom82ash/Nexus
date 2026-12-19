@@ -47,6 +47,7 @@ declare global {
   interface Window {
     nexusDesktop?: DesktopBridge
     showDirectoryPicker?: (opts?: { id?: string; mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
+    showOpenFilePicker?: (opts?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>
   }
 }
 
@@ -106,6 +107,40 @@ type PermHandle = FileSystemDirectoryHandle & {
   queryPermission?: (o: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
   requestPermission?: (o: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>
   values?: () => AsyncIterable<FileSystemHandle>
+}
+
+// ---- Single files on this computer ----------------------------------------------
+export const canPickLocalFile = () => typeof window !== 'undefined' && typeof window.showOpenFilePicker === 'function'
+
+/** Ask for one file and keep its handle on this device. The ref ("f:…") is what gets saved. */
+export async function pickLocalFile(): Promise<{ ref: string; name: string; mime: string; size: number } | null> {
+  if (!window.showOpenFilePicker) throw new Error('This browser cannot link files on this computer. Use Chrome or Edge.')
+  const [handle] = await window.showOpenFilePicker({ multiple: false })
+  if (!handle) return null
+  const file = await handle.getFile()
+  const ref = `f:${crypto.randomUUID()}`
+  await idbPut(ref, handle)
+  return { ref, name: file.name, mime: file.type, size: file.size }
+}
+
+/** The file behind a saved "f:…" ref (asks for access again when needed and interactive). */
+export async function localFileFromRef(ref: string, interactive: boolean): Promise<File> {
+  const h = (await getHandle(ref, interactive)) as unknown as FileSystemFileHandle
+  return h.getFile()
+}
+
+/** Open a linked file from this computer in a new tab (or download it when popups are blocked). */
+export async function openLocalFileRef(ref: string) {
+  const file = await localFileFromRef(ref, true)
+  const url = URL.createObjectURL(file)
+  const win = window.open(url, '_blank')
+  if (!win) {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = file.name
+    a.click()
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export class FolderPermissionNeeded extends Error {

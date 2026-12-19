@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react'
 import { usePlanner } from '../store'
 import { addDays, formatHours, startOfDay, startOfWeek, ymd } from '../dates'
 import { weekEvents } from '../scheduleOps'
-import { fourWeekLoad, slotLabel, suggestSlots, type SlotSuggestion } from '../slots'
+import { daySlots, fourWeekLoad, slotLabel, suggestSlots, type SlotSuggestion } from '../slots'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const timeRange = (s: SlotSuggestion) => {
+  const t = (n: number) => new Date(n).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return `${t(s.start)}–${t(s.end)}`
+}
 
 /** Load the shown calendars for the four weeks so busy time counts (quietly; no sign-in prompt). */
 function useFourWeekEvents() {
@@ -52,9 +56,10 @@ export function SlotPlanner({
   const today = ymd(new Date())
   const days = fourWeekLoad(workstreamId, taskId)
   const fromDate = from ? startOfDay(new Date(`${from}T00:00`)) : undefined
-  const { planned, free } = suggestSlots({ projectId, workstreamId, hours, taskId, from: fromDate })
+  const { planned, free } = suggestSlots({ projectId, workstreamId, hours, taskId })
+  const dayOpen = fromDate ? daySlots({ projectId, workstreamId, hours, taskId, day: fromDate }) : []
   const pickedDay = value ? ymd(new Date(value.start)) : null
-  const suggestDays = new Set([...planned, ...free].map((s) => ymd(new Date(s.start))))
+  const suggestDays = new Set(fromDate ? [] : [...planned, ...free].map((s) => ymd(new Date(s.start))))
 
   const chip = (s: SlotSuggestion) => {
     const on = !!value && value.start === s.start && value.end === s.end
@@ -68,7 +73,7 @@ export function SlotPlanner({
         onClick={() => onPick(on ? null : s)}
         title={short ? `Only ${formatHours((s.end - s.start) / 3_600_000)} free here of ${formatHours(hours)}` : 'Book this time'}
       >
-        {s.kind === 'ws' ? '🧭' : s.kind === 'project' ? '📁' : '🟢'} {slotLabel(s)}
+        {s.kind === 'ws' ? '🧭' : s.kind === 'project' ? '📁' : '🟢'} {fromDate ? timeRange(s) : slotLabel(s)}
         {short && <span className="slotchip__part"> · part</span>}
       </button>
     )
@@ -102,7 +107,7 @@ export function SlotPlanner({
             d.wsSlotH ? `${formatHours(d.wsSlotH)} of this workstream's time` : '',
             d.taskH ? `${formatHours(d.taskH)} of this task booked` : '',
             d.key === dueDate ? 'Due' : '',
-            past ? '' : 'Click to suggest from this day',
+            past ? '' : 'Click to see every open slot this day',
           ]
             .filter(Boolean)
             .join('\n')
@@ -139,19 +144,37 @@ export function SlotPlanner({
         {dueDate && <span>⚑ due</span>}
       </div>
       <div className="slotp__sugg">
-        <div className="slotp__slabel">
-          {from ? `Suggested from ${new Date(`${from}T00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Suggested slots'}
-          {from && (
-            <button type="button" className="linkbtn small" onMouseDown={(e) => e.preventDefault()} onClick={() => setFrom(null)}>
-              from today
-            </button>
-          )}
-        </div>
-        <div className="slotp__chips">
-          {planned.length ? planned.map(chip) : <span className="small dim">No workstream time slot set; showing open time below.</span>}
-        </div>
-        <div className="slotp__slabel">Next free time</div>
-        <div className="slotp__chips">{free.length ? free.map(chip) : <span className="small dim">No free time in work hours over the next 4 weeks.</span>}</div>
+        {fromDate ? (
+          <>
+            <div className="slotp__slabel">
+              Open slots on {fromDate.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })} · {formatHours(hours || 0.5)} each
+              <button type="button" className="linkbtn small" onMouseDown={(e) => e.preventDefault()} onClick={() => setFrom(null)}>
+                back to suggestions
+              </button>
+            </div>
+            <div className="slotp__chips slotp__chips--day">
+              {dayOpen.length ? (
+                dayOpen.map(chip)
+              ) : (
+                <span className="small dim">No open gap of {formatHours(hours || 0.5)} that day. Pick another day.</span>
+              )}
+            </div>
+            <div className="slotp__legend small dim">
+              <span>🧭 workstream time</span>
+              <span>📁 project session</span>
+              <span>🟢 open work hours</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="slotp__slabel">Suggested slots <span className="dim">· click a day for all its open times</span></div>
+            <div className="slotp__chips">
+              {planned.length ? planned.map(chip) : <span className="small dim">No workstream time slot set; showing open time below.</span>}
+            </div>
+            <div className="slotp__slabel">Next free time</div>
+            <div className="slotp__chips">{free.length ? free.map(chip) : <span className="small dim">No free time in work hours over the next 4 weeks.</span>}</div>
+          </>
+        )}
       </div>
     </div>
   )

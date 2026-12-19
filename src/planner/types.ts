@@ -24,6 +24,8 @@ export interface TaskOutput {
   /** A file in one of the project's folders: the folder source and the file's path or id there. */
   sourceId?: string | null
   ref?: string | null
+  /** Where the file lives: 'local' (a project folder, or this computer when ref starts with "f:"), 'gdrive', 'onedrive' or 'web'. */
+  source?: LinkSource | null
   mime?: string | null
   attachedAt?: string | null
 }
@@ -114,6 +116,8 @@ export interface Task extends Base {
   routineId?: string | null
   /** The output file for this task's outcome. */
   output?: TaskOutput | null
+  /** Tasks this one waits on (prerequisites). */
+  dependsOn?: string[] | null
 }
 
 export interface Contact extends Base {

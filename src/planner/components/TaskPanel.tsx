@@ -1,8 +1,14 @@
 import { useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import {
+  addTaskDependency,
   deleteTask,
   ensureContact,
+  openPrereqs,
+  removeTaskDependency,
+  taskDependents,
+  taskPrereqs,
+  wsRelations,
   linkTaskRoutine,
   logActivity, touchTask,
   moveTask,
@@ -13,7 +19,6 @@ import {
 } from '../actions'
 import { formatHours } from '../dates'
 import {
-  driveSearch,
   googleMock,
   GoogleAuthNeeded,
   relatedEvents,
@@ -29,11 +34,12 @@ import { TaskRoutineCard } from './TaskRoutine'
 import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
 import { InlineText, Segmented, errorText, useAsync, useNav } from '../ui'
-import { fileIcon } from '../files'
-import { ProjectFiles } from './ProjectFiles'
+import { fileIcon, openLocal, openLocalFileRef } from '../files'
+import { LinkFilePicker, webLink, type PickedFile } from './LinkFile'
 import type { LinkedItem, Task } from '../types'
 
-type Tab = 'emails' | 'contacts' | 'files' | 'calendar' | 'activity'
+type Tab = 'links' | 'emails' | 'files' | 'deps' | 'contacts' | 'calendar' | 'activity'
+const TAB_KEY = 'nexus.planner.panelTab'
 
 export function composeUrl(to: string[], subject: string, body = ''): string {
   const u = new URL('https://mail.google.com/mail/')
@@ -80,19 +86,42 @@ function AuthHint({ error, retry, what }: { error: unknown; retry: () => void; w
   return <p className="widget__error">{errorText(error)}</p>
 }
 
+/** Open a linked file that has no web address: a file on this computer or in a connected folder. */
+async function openLinkedLocal(link: LinkedItem) {
+  if (link.externalId.startsWith('f:')) return openLocalFileRef(link.externalId)
+  const src = link.meta.sourceId ? store.get('fileSources', String(link.meta.sourceId)) : undefined
+  if (!src) throw new Error('The folder this file was in is no longer connected.')
+  await openLocal(src, { key: link.externalId, source: 'local', sourceId: src.id, name: link.title, ref: link.externalId, mimeType: String(link.meta.mimeType ?? ''), size: null, modified: null, url: null, isFolder: false })
+}
+
+const SOURCE_LABEL: Record<string, string> = { local: 'This computer', gdrive: 'Google Drive', onedrive: 'OneDrive', web: 'Web', gmail: 'Gmail', calendar: 'Calendar' }
+
 export function LinkRow({ link, onRemove }: { link: LinkedItem; onRemove?: () => void }) {
+  const [err, setErr] = useState<string | null>(null)
   const icon =
     link.kind === 'email' ? '✉️' : link.kind === 'event' ? '📆' : link.kind === 'url' ? '🔗' : fileIcon(link.title, false)
   const sub =
     link.kind === 'email'
       ? `${(link.meta.from as string) ?? ''} · ${link.meta.date ? new Date(link.meta.date as string).toLocaleDateString() : ''}`
-      : link.source
+      : link.source === 'local' && link.meta.sourceId
+        ? `Project folder${link.meta.size ? ` · ${Math.max(1, Math.round(Number(link.meta.size) / 1024))} KB` : ''}`
+        : SOURCE_LABEL[link.source] ?? link.source
   return (
     <div className="linkrow">
       <span className="linkrow__icon">{icon}</span>
-      <a className="linkrow__main" href={link.url || undefined} target="_blank" rel="noreferrer" onClick={(e) => !link.url && e.preventDefault()}>
+      <a
+        className="linkrow__main"
+        href={link.url || undefined}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e) => {
+          if (link.url) return
+          e.preventDefault()
+          if (link.source === 'local') openLinkedLocal(link).then(() => setErr(null), (x) => setErr(errorText(x)))
+        }}
+      >
         <div className="linkrow__title">{link.title}</div>
-        <div className="linkrow__sub">{sub}</div>
+        <div className="linkrow__sub">{err ?? sub}</div>
       </a>
       <button
         className={`icon-btn ${link.pinned ? 'is-on' : ''}`}
@@ -256,34 +285,31 @@ function ContactsTab({ task }: { task: Task }) {
   )
 }
 
+function linkToTask(task: Task, l: PickedFile, what = 'file') {
+  store.transact(`Linked “${l.title}”`, () => {
+    store.put('links', {
+      ...l,
+      id: newId(),
+      updatedAt: new Date().toISOString(),
+      taskId: task.id,
+      projectId: task.projectId,
+      pinned: false,
+    })
+    logActivity(task.projectId, task.id, `Linked ${what} “${l.title}”`)
+    touchTask(task.id)
+  })
+}
+
 function FilesTab({ task }: { task: Task }) {
   const p = usePlanner()
-  const links = p.list('links').filter((l) => l.taskId === task.id && (l.kind === 'file' || l.kind === 'url'))
+  const links = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'file')
   const attachments = p
     .list('links')
     .filter((l) => l.taskId === task.id && l.kind === 'email')
     .flatMap((l) => ((l.meta.attachments as { name: string }[]) ?? []).map((a) => ({ ...a, url: l.url, from: l.title })))
-  const [mode, setMode] = useState<'project' | 'drive' | 'url'>('project')
-  const [q, setQ] = useState('')
-  const [interactive, setInteractive] = useState(false)
-  const drive = useAsync(() => (mode === 'drive' ? driveSearch(q, false, interactive) : Promise.resolve([])), [mode, q, interactive])
-  const [url, setUrl] = useState('')
-  const addLink = (l: Omit<LinkedItem, 'id' | 'updatedAt' | 'taskId' | 'projectId' | 'pinned'>) =>
-    store.transact(`Linked “${l.title}”`, () => {
-      store.put('links', {
-        ...l,
-        id: newId(),
-        updatedAt: new Date().toISOString(),
-        taskId: task.id,
-        projectId: task.projectId,
-        pinned: false,
-      })
-      logActivity(task.projectId, task.id, `Linked file “${l.title}”`)
-      touchTask(task.id)
-    })
-
   return (
     <div>
+      {links.length === 0 && attachments.length === 0 && <p className="settings__hint">No files linked yet. Link one from a project folder, this computer, Google Drive or OneDrive.</p>}
       {links.map((l) => (
         <LinkRow key={l.id} link={l} onRemove={() => store.remove('links', l.id, 'Unlinked file')} />
       ))}
@@ -302,70 +328,149 @@ function FilesTab({ task }: { task: Task }) {
         </>
       )}
       <div className="panel-sub">Link a file</div>
-      <Segmented
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'project', label: 'Project files' },
-          { value: 'drive', label: 'Google Drive' },
-          { value: 'url', label: 'Web link' },
-        ]}
-      />
-      {mode === 'project' && (
-        <ProjectFiles
-          projectId={task.projectId}
-          compact
-          onPick={(f, src) =>
-            addLink({
-              kind: 'file',
-              source: f.source,
-              externalId: f.ref,
-              title: f.name,
-              url: f.url ?? '',
-              meta: { sourceId: src.id, size: f.size, modified: f.modified, mimeType: f.mimeType },
-            })
-          }
-        />
-      )}
-      {mode === 'drive' && (
+      <LinkFilePicker projectId={task.projectId} modes={['project', 'local', 'gdrive', 'onedrive', 'url']} onPick={(f) => linkToTask(task, { ...f, kind: 'file' })} />
+    </div>
+  )
+}
+
+function LinksTab({ task }: { task: Task }) {
+  const p = usePlanner()
+  const links = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'url')
+  const related = p
+    .list('bookmarks')
+    .filter((b) => b.workstreamId === task.workstreamId || (b.projectId === task.projectId && !b.workstreamId))
+    .sort((a, b) => Number(!!b.workstreamId) - Number(!!a.workstreamId) || a.sortOrder - b.sortOrder)
+  const [url, setUrl] = useState('')
+  const [title, setTitle] = useState('')
+  const add = () => {
+    if (!/^https?:\/\//i.test(url.trim())) return
+    linkToTask(task, { ...webLink(url.trim(), title.trim() || undefined), kind: 'url' }, 'link')
+    setUrl('')
+    setTitle('')
+  }
+  return (
+    <div>
+      {links.length === 0 && <p className="settings__hint">No links on this task yet.</p>}
+      {links.map((l) => (
+        <LinkRow key={l.id} link={l} onRemove={() => store.remove('links', l.id, 'Removed link')} />
+      ))}
+      <div className="panel-sub">Add a link</div>
+      <div className="row wrap">
+        <input className="grow" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <input placeholder="Name (optional)" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <button className="btn btn--sm btn--primary" disabled={!/^https?:\/\//i.test(url.trim())} onClick={add}>
+          Add
+        </button>
+      </div>
+      {related.length > 0 && (
         <>
-          <input
-            className="grow"
-            placeholder="Search Drive by name — Enter"
-            onKeyDown={(e) => e.key === 'Enter' && setQ((e.target as HTMLInputElement).value)}
-          />
-          <AuthHint error={drive.error} retry={() => setInteractive(true)} what="Google Drive" />
-          {drive.data?.map((f) => (
-            <div key={f.id} className="mailrow mailrow--compact">
-              <a className="mailrow__main" href={f.url} target="_blank" rel="noreferrer">
-                {fileIcon(f.name, f.isFolder)} {f.name}
-              </a>
-              <button
-                className="btn btn--sm"
-                onClick={() =>
-                  addLink({ kind: 'file', source: 'gdrive', externalId: f.id, title: f.name, url: f.url, meta: { mimeType: f.mimeType } })
-                }
-              >
-                Link
-              </button>
-            </div>
+          <div className="panel-sub">Bookmarks on its workstream and project</div>
+          {related.map((b) => (
+            <a key={b.id} className="linkrow" href={b.url} target="_blank" rel="noreferrer">
+              <span className="linkrow__icon">🔖</span>
+              <span className="linkrow__main">
+                <div className="linkrow__title">{b.title || b.url}</div>
+                <div className="linkrow__sub">{b.workstreamId ? 'Workstream bookmark' : 'Project bookmark'} · {b.url.replace(/^https?:\/\//, '').slice(0, 50)}</div>
+              </span>
+            </a>
           ))}
         </>
       )}
-      {mode === 'url' && (
-        <div className="row">
-          <input className="grow" placeholder="https://…" value={url} onChange={(e) => setUrl(e.target.value)} />
-          <button
-            className="btn btn--sm"
-            disabled={!/^https?:\/\//.test(url)}
-            onClick={() => {
-              addLink({ kind: 'url', source: 'web', externalId: url, title: url.replace(/^https?:\/\//, '').slice(0, 60), url, meta: {} })
-              setUrl('')
-            }}
-          >
-            Add
+    </div>
+  )
+}
+
+function DepsTab({ task }: { task: Task }) {
+  const p = usePlanner()
+  const nav = useNav()
+  const prereqs = taskPrereqs(task)
+  const dependents = taskDependents(task.id)
+  const ws = p.get('workstreams', task.workstreamId)
+  const rel = ws ? wsRelations(ws.id) : null
+  const [q, setQ] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const taken = new Set([task.id, ...(task.dependsOn ?? [])])
+  const term = q.trim().toLowerCase()
+  const candidates = term
+    ? p
+        .list('tasks')
+        .filter((t) => !taken.has(t.id) && t.title.toLowerCase().includes(term))
+        .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || Number(b.projectId === task.projectId) - Number(a.projectId === task.projectId))
+        .slice(0, 8)
+    : []
+  const row = (t: Task, onRemove?: () => void) => {
+    const w = p.get('workstreams', t.workstreamId)
+    const pr = p.get('projects', t.projectId)
+    return (
+      <div key={t.id} className={`deprow ${t.status === 'done' ? 'is-done' : ''}`}>
+        <span className="deprow__state">{t.status === 'done' ? '✅' : openPrereqs(t).length ? '⛔' : '⏳'}</span>
+        <button className="deprow__main" onClick={() => nav.openTask(t.id)}>
+          <div className="deprow__title">{t.title}</div>
+          <div className="dim small">
+            {[pr?.id !== task.projectId ? pr?.name : null, w?.name, t.status === 'done' ? 'done' : t.dueDate ? `due ${t.dueDate}` : 'open'].filter(Boolean).join(' · ')}
+          </div>
+        </button>
+        {onRemove && (
+          <button className="icon-btn" title="Remove dependency" onClick={onRemove}>
+            ✕
           </button>
-        </div>
+        )}
+      </div>
+    )
+  }
+  const open = prereqs.filter((t) => t.status !== 'done').length
+  return (
+    <div>
+      <div className="panel-sub">⏮ Waits on {prereqs.length ? `(${open} open)` : ''}</div>
+      {prereqs.length === 0 && <p className="dim small">Nothing. Add a task this one can only start after.</p>}
+      {open > 0 && <p className="settings__hint">⛔ Blocked until {open === 1 ? 'this is' : `these ${open} are`} done.</p>}
+      {prereqs.map((t) => row(t, () => removeTaskDependency(task.id, t.id)))}
+      <div className="deps__add">
+        <input className="grow" placeholder="+ Waits on… type a task name" value={q} onChange={(e) => setQ(e.target.value)} />
+        {candidates.length > 0 && (
+          <div className="pickerlist">
+            {candidates.map((t) => (
+              <button
+                key={t.id}
+                className="pickerlist__item"
+                onClick={() => {
+                  const e = addTaskDependency(task.id, t.id)
+                  setErr(e)
+                  if (!e) setQ('')
+                }}
+              >
+                {t.status === 'done' ? '✅' : '☐'} {t.title}
+                <span className="dim small"> · {p.get('workstreams', t.workstreamId)?.name ?? ''}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {err && <p className="widget__error">{err}</p>}
+      </div>
+      <div className="panel-sub">⏭ Waiting on this {dependents.length ? `(${dependents.length})` : ''}</div>
+      {dependents.length === 0 ? <p className="dim small">No task waits on this one.</p> : dependents.map((t) => row(t, () => removeTaskDependency(t.id, task.id)))}
+      {rel && (rel.prereqs.length > 0 || rel.posts.length > 0 || rel.related.length > 0) && (
+        <>
+          <div className="panel-sub">Workstream links</div>
+          {(
+            [
+              ['Before this workstream', rel.prereqs],
+              ['After this workstream', rel.posts],
+              ['Related', rel.related],
+            ] as const
+          ).map(([label, list]) =>
+            list.length ? (
+              <div key={label} className="row wrap small">
+                <span className="dim">{label}:</span>
+                {list.map((w) => (
+                  <button key={w.id} className="chip chip--btn" onClick={() => nav.go({ name: 'workstream', id: w.id })}>
+                    {w.name}
+                  </button>
+                ))}
+              </div>
+            ) : null,
+          )}
+        </>
       )}
     </div>
   )
@@ -444,7 +549,11 @@ export function TaskPanel({ taskId }: { taskId: string }) {
   const p = usePlanner()
   const nav = useNav()
   const task = p.get('tasks', taskId)
-  const [tab, setTab] = useState<Tab>('emails')
+  const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'links')
+  const setTab = (t: Tab) => {
+    localStorage.setItem(TAB_KEY, t)
+    setTabState(t)
+  }
   const [sub, setSub] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [when, setWhen] = useState(() => localStorage.getItem('nexus.planner.panelWhen') === '1')
@@ -457,7 +566,10 @@ export function TaskPanel({ taskId }: { taskId: string }) {
   const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
   const counts = {
     emails: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email').length,
-    files: p.list('links').filter((l) => l.taskId === task.id && (l.kind === 'file' || l.kind === 'url')).length,
+    files: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'file').length,
+    links: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'url').length,
+    deps: (task.dependsOn?.length ?? 0) + taskDependents(task.id).length,
+    blocked: openPrereqs(task).length,
     contacts: contacts.length,
   }
 
@@ -693,9 +805,11 @@ export function TaskPanel({ taskId }: { taskId: string }) {
         <div className="tabs">
           {(
             [
-              ['emails', `✉ Emails${counts.emails ? ` ${counts.emails}` : ''}`],
-              ['contacts', `👤 People${counts.contacts ? ` ${counts.contacts}` : ''}`],
+              ['links', `🔗 Links${counts.links ? ` ${counts.links}` : ''}`],
+              ['emails', `✉️ Emails${counts.emails ? ` ${counts.emails}` : ''}`],
               ['files', `📎 Files${counts.files ? ` ${counts.files}` : ''}`],
+              ['deps', `${counts.blocked ? '⛔' : '⛓'} Dependencies${counts.deps ? ` ${counts.deps}` : ''}`],
+              ['contacts', `👤 People${counts.contacts ? ` ${counts.contacts}` : ''}`],
               ['calendar', '📆 Calendar'],
               ['activity', '🕘 Activity'],
             ] as [Tab, string][]
@@ -706,7 +820,9 @@ export function TaskPanel({ taskId }: { taskId: string }) {
           ))}
         </div>
         <div className="tabs__body">
+          {tab === 'links' && <LinksTab task={task} />}
           {tab === 'emails' && <EmailsTab task={task} />}
+          {tab === 'deps' && <DepsTab task={task} />}
           {tab === 'contacts' && <ContactsTab task={task} />}
           {tab === 'files' && <FilesTab task={task} />}
           {tab === 'calendar' && <CalendarTab task={task} />}

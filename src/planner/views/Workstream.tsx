@@ -15,20 +15,24 @@ import { useTileDrag } from '../components/TileDrag'
 import { Quicklinks } from '../components/ProjectHeader'
 import { WsColorPicker, WsStar, wsColor } from '../components/WsStyle'
 import { WsRoutineRings } from '../components/RoutineRings'
+import { WsFiles } from '../components/WsFiles'
 import { blockingPrereqs, wsRelations } from '../actions'
 
-const WS_TILES = ['tasks', 'worklog', 'emails', 'slots', 'links', 'bookmarks'] as const
+const WS_TILES = ['tasks', 'worklog', 'emails', 'files', 'slots', 'links', 'bookmarks'] as const
 type WsTile = (typeof WS_TILES)[number]
 const WS_NAMES: Record<WsTile, string> = {
   tasks: 'Tasks',
   worklog: 'Work log',
   emails: 'Email',
+  files: 'Files & folders',
   slots: 'Time slots',
   links: 'Linked workstreams',
   bookmarks: 'Bookmarks & web',
 }
-const WS_ICONS: Record<WsTile, string> = { tasks: '☑', worklog: '✎', emails: '✉️', slots: '⏱', links: '⛓', bookmarks: '🔗' }
-const WS_SPAN: Record<WsTile, 2 | 4> = { tasks: 2, worklog: 2, emails: 4, slots: 2, links: 2, bookmarks: 2 }
+const WS_ICONS: Record<WsTile, string> = { tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖' }
+/** Each tile's icon colour (the icon sits on a tinted round badge). */
+const WS_ICON_COLORS: Record<WsTile, string> = { tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4' }
+const WS_SPAN: Record<WsTile, 2 | 4> = { tasks: 2, worklog: 2, emails: 4, files: 2, slots: 2, links: 2, bookmarks: 2 }
 const WS_LAYOUT_KEY = 'nexus.planner.wsLayout.v1'
 interface WsLayout {
   order: WsTile[]
@@ -108,6 +112,12 @@ export function WorkstreamView({ id }: { id: string }) {
     slots: { count: p.list('routineSessions').filter((x) => x.workstreamId === id).length, countLabel: 'set' },
     links: { count: rel.prereqs.length + rel.posts.length + rel.related.length, alert: blockingPrereqs(id).length > 0, countLabel: 'linked' },
     bookmarks: { count: p.list('bookmarks').filter((b) => b.workstreamId === id).length, countLabel: 'saved' },
+    files: {
+      count:
+        p.list('links').filter((l) => !l.taskId && l.meta.workstreamId === id && (l.kind === 'file' || l.kind === 'url')).length +
+        p.list('links').filter((l) => l.taskId && taskIds.has(l.taskId) && l.kind === 'file').length,
+      countLabel: 'linked',
+    },
   }
   const extras = (k: WsTile) =>
     k === 'tasks' ? (
@@ -186,6 +196,8 @@ export function WorkstreamView({ id }: { id: string }) {
         return <WsLinks wsId={id} />
       case 'bookmarks':
         return <Bookmarks projectId={pr.id} workstreamId={id} />
+      case 'files':
+        return <WsFiles ws={ws} />
     }
   }
 
@@ -240,16 +252,16 @@ export function WorkstreamView({ id }: { id: string }) {
             }}
             title="Open the calendar with this workstream highlighted"
           >
-            📆 Show on calendar
+            <span className="wsbtn__icon">📆</span> Show on calendar
           </button>
           <button className="btn btn--sm" onClick={() => nav.quickAdd({ projectId: pr.id, workstreamId: id })}>
-            + Quick add
+            <span className="wsbtn__icon">➕</span> Quick add
           </button>
           <button className={`btn btn--sm ${pickColor ? 'btn--primary' : ''}`} onClick={() => setPickColor(!pickColor)} title="Colour this workstream's tiles">
-            🎨 Colour
+            <span className="wsbtn__icon">🎨</span> Colour
           </button>
           <button className={`btn btn--sm ${pickTiles ? 'btn--primary' : ''}`} onClick={() => setPickTiles(!pickTiles)} title="Choose which tiles show; drag a tile by ⠿ to move it">
-            ⚙ Tiles
+            <span className="wsbtn__icon">🧱</span> Tiles
           </button>
           <span className="grow" />
           <button
@@ -268,7 +280,7 @@ export function WorkstreamView({ id }: { id: string }) {
       <Quicklinks
         items={layout.order
           .filter((k) => !layout.hidden.includes(k))
-          .map((k) => ({ key: k, icon: WS_ICONS[k], label: WS_NAMES[k], ...counts[k] }))}
+          .map((k) => ({ key: k, icon: WS_ICONS[k], color: WS_ICON_COLORS[k], label: WS_NAMES[k], ...counts[k] }))}
         onGo={(k) => {
           if (layout.collapsed.includes(k as WsTile)) saveLayout({ ...layout, collapsed: layout.collapsed.filter((x) => x !== k) })
           requestAnimationFrame(() => document.getElementById(`wstile-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
@@ -284,7 +296,10 @@ export function WorkstreamView({ id }: { id: string }) {
                 checked={!layout.hidden.includes(k)}
                 onChange={() => saveLayout({ ...layout, hidden: layout.hidden.includes(k) ? layout.hidden.filter((x) => x !== k) : [...layout.hidden, k] })}
               />{' '}
-              {WS_ICONS[k]} {WS_NAMES[k]}
+              <span className="wsicon wsicon--sm" style={{ ['--qc' as string]: WS_ICON_COLORS[k] }} aria-hidden>
+                {WS_ICONS[k]}
+              </span>{' '}
+              {WS_NAMES[k]}
             </label>
           ))}
         </div>
@@ -311,7 +326,11 @@ export function WorkstreamView({ id }: { id: string }) {
                       onClick={() => saveLayout({ ...layout, collapsed: closed ? layout.collapsed.filter((x) => x !== k) : [...layout.collapsed, k] })}
                       aria-expanded={!closed}
                     >
-                      <span className="ptile__chev">{closed ? '▸' : '▾'}</span> {WS_ICONS[k]} {WS_NAMES[k]}
+                      <span className="ptile__chev">{closed ? '▸' : '▾'}</span>{' '}
+                      <span className="wsicon" style={{ ['--qc' as string]: WS_ICON_COLORS[k] }} aria-hidden>
+                        {WS_ICONS[k]}
+                      </span>{' '}
+                      {WS_NAMES[k]}
                       {counts[k]?.count ? <span className="dim small"> · {counts[k]!.count}</span> : null}
                     </button>
                   </>

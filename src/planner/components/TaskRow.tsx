@@ -1,6 +1,6 @@
 import { store, usePlanner } from '../store'
 import { formatDate, formatHours, todayStr } from '../dates'
-import { isOverdue, toggleDone } from '../actions'
+import { isOverdue, openPrereqs, toggleDone } from '../actions'
 import { InlineText, ProjectDot, useNav } from '../ui'
 import type { Task } from '../types'
 import { FILE_MIME } from './ProjectFiles'
@@ -56,6 +56,7 @@ export function TaskRow({
   const links = p.list('links').filter((l) => l.taskId === task.id).length
   const subDone = task.subtasks.filter((s) => s.done).length
   const followUpDue = task.followUpDate && task.followUpDate <= todayStr() && !done
+  const waiting = done ? 0 : openPrereqs(task).length
 
   return (
     <div
@@ -133,6 +134,7 @@ export function TaskRow({
           {task.status === 'waiting' && <span className="chip">⏸ waiting</span>}
           {task.status === 'doing' && <span className="chip chip--accent">▶ in progress</span>}
           {task.recurrence !== 'none' && <span className="chip">🔁 {task.recurrence}</span>}
+          {waiting > 0 && <span className="chip chip--warn" title={`Waits on ${waiting} unfinished task${waiting === 1 ? '' : 's'}`}>⛔ waits on {waiting}</span>}
           {task.output && (task.output.url || task.output.ref) && <span className="chip" title={`Output: ${task.output.name ?? task.output.url ?? ''}`}>📤 output</span>}
           {task.subtasks.length > 0 && <span className="chip">☑ {subDone}/{task.subtasks.length}</span>}
           {task.contactIds.length > 0 && <span className="chip">👤 {task.contactIds.length}</span>}

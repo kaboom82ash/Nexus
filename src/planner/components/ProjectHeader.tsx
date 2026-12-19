@@ -274,6 +274,8 @@ export function HeaderSummary({ ids, emailQuery }: { ids: string[]; emailQuery: 
 export interface QuickItem {
   key: string
   icon: string
+  /** Tints the icon's round badge. */
+  color?: string
   label: string
   /** A count shown as a badge; hidden when 0 or missing. */
   count?: number
@@ -290,7 +292,9 @@ export function Quicklinks({ items, onGo }: { items: QuickItem[]; onGo: (key: st
         const tip = it.count ? `${it.label}: ${it.count} ${it.countLabel ?? ''}`.trim() : it.label
         return (
           <button key={it.key} className="qlinks__btn" onClick={() => onGo(it.key)} title={tip} aria-label={tip}>
-            <span className="qlinks__icon">{it.icon}</span>
+            <span className={`qlinks__icon ${it.color ? 'qlinks__icon--tint' : ''}`} style={it.color ? { ['--qc' as string]: it.color } : undefined}>
+              {it.icon}
+            </span>
             <span className="qlinks__txt">{it.label}</span>
             {!!it.count && <span className={`qlinks__count ${it.alert ? 'is-alert' : ''}`}>{it.count > 99 ? '99+' : it.count}</span>}
           </button>
