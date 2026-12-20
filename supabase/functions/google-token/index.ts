@@ -23,14 +23,15 @@ function json(body: unknown, status = 200) {
   })
 }
 
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ''
-const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-const CLIENT_SECRET = Deno.env.get('GOOGLE_CLIENT_SECRET') ?? ''
-const PINNED_CLIENT_ID = Deno.env.get('GOOGLE_CLIENT_ID') ?? ''
+// Read on every request, not once at start-up: a warm function started before
+// the secret was saved would otherwise keep reporting it missing.
+const env = (k: string) => (Deno.env.get(k) ?? '').trim()
+const SUPABASE_URL = env('SUPABASE_URL')
+const SERVICE_KEY = env('SUPABASE_SERVICE_ROLE_KEY')
 
 // ---- encryption at rest (AES-GCM, key derived from a server-only secret) ----
 async function aesKey(): Promise<CryptoKey> {
-  const material = Deno.env.get('GOOGLE_TOKEN_KEY') || SERVICE_KEY + '|' + CLIENT_SECRET
+  const material = env('GOOGLE_TOKEN_KEY') || SERVICE_KEY + '|' + env('GOOGLE_CLIENT_SECRET')
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(material))
   return crypto.subtle.importKey('raw', hash, 'AES-GCM', false, ['encrypt', 'decrypt'])
 }
@@ -85,6 +86,8 @@ Deno.serve(async (req) => {
     /* empty body */
   }
   const action = body.action ?? 'refresh'
+  const CLIENT_SECRET = env('GOOGLE_CLIENT_SECRET')
+  const PINNED_CLIENT_ID = env('GOOGLE_CLIENT_ID')
 
   if (action === 'status') {
     const { data } = await admin.from('google_grants').select('scopes, updated_at').eq('user_id', userId).maybeSingle()
