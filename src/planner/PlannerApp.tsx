@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AssistantView } from './views/Assistant'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { usePlanner } from './store'
 import { PROJECT_MIME, compareTasks, projectTree, setProjectParent, workstreamsOf } from './actions'
 import { startSync, useSyncStatus } from './sync'
@@ -26,6 +27,8 @@ import { RunningTimerBar } from './components/Timer'
 import { Grip, WsSidePanel, usePane } from './components/Panes'
 import { EmojiAssist, WsIcon } from './components/Emoji'
 import { TriageView } from './views/Triage'
+import { AreaView } from './views/AreaView'
+import { areaGroups, setProjectArea } from './areas'
 import { ReviewView } from './views/Review'
 import { useTriage } from './triage'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
@@ -49,6 +52,7 @@ const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
   { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
   { view: { name: 'triage' }, icon: '📥', label: 'Triage' },
   { view: { name: 'review' }, icon: '🧭', label: 'Weekly review' },
+  { view: { name: 'assistant' }, icon: '✨', label: 'Assistant' },
   { view: { name: 'notifications' }, icon: '🔔', label: 'Notifications' },
   { view: { name: 'inbox' }, icon: '📧', label: 'Email' },
   { view: { name: 'bookmarks' }, icon: '🔖', label: 'Bookmarks' },
@@ -224,11 +228,17 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     case 'notifications':
       body = <NotificationsView />
       break
+    case 'area':
+      body = <AreaView key={(view as { id: string }).id} id={(view as { id: string }).id} />
+      break
     case 'triage':
       body = <TriageView />
       break
     case 'review':
       body = <ReviewView />
+      break
+    case 'assistant':
+      body = <AssistantView />
       break
     case 'inbox':
       body = <InboxView />
@@ -362,7 +372,35 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
           >
             Projects{dragProject && <span className="pnav__drophint"> · drop here for top level</span>}
           </div>
-          {projectTree((x) => x.status === 'active').map(({ project: pr, depth }) => {
+          {areaGroups(projectTree((x) => x.status === 'active')).map((g) => (
+            <Fragment key={g.key}>
+            {g.key !== 'all' && (
+              <div
+                className={`pnav__area ${dropOn === `area:${g.key}` ? 'is-drop' : ''} ${g.area && isActive({ name: 'area', id: g.area.id }) ? 'is-on' : ''}`}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(PROJECT_MIME)) return
+                  e.preventDefault()
+                  setDropOn(`area:${g.key}`)
+                }}
+                onDragLeave={() => setDropOn((d) => (d === `area:${g.key}` ? null : d))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const id = e.dataTransfer.getData(PROJECT_MIME)
+                  setDropOn(null)
+                  if (id) setProjectArea(id, g.area?.id ?? null)
+                }}
+              >
+                {g.area ? (
+                  <button className="pnav__arealink" onClick={() => go({ name: 'area', id: g.area!.id })} title={`Open the ${g.area.name} area`}>
+                    <span className="pnav__areadot" style={{ background: g.area.color }}>{g.area.icon}</span>
+                    {g.area.name}
+                  </button>
+                ) : (
+                  <span className="pnav__arealink is-none">No area</span>
+                )}
+              </div>
+            )}
+            {g.entries.map(({ project: pr, depth }) => {
             const isOpen = expanded.has(pr.id) || currentWs?.projectId === pr.id
             return (
               <div key={pr.id} className="pnav__group" style={depth ? { marginLeft: depth * 14 } : undefined}>
@@ -436,6 +474,8 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
               </div>
             )
           })}
+            </Fragment>
+          ))}
           <div className="pnav__foot">
             <SyncPill />
           </div>

@@ -1,3 +1,5 @@
+import { suggestWorkstream } from '../claudeHelpers'
+import { hasClaudeKey } from '../claude'
 import { useState } from 'react'
 import { newId, store, usePlanner } from '../store'
 import { createTask, ensureContact, ensureWorkstream, logActivity, projectTree, workstreamsOf } from '../actions'
@@ -7,7 +9,7 @@ import { linkThread } from '../components/TaskPanel'
 import { tagEmail } from '../components/ProjectEmails'
 import { wsTitle } from '../components/Emoji'
 import { agoText } from '../freshness'
-import { Empty, ProjectDot, useNav } from '../ui'
+import { Empty, ProjectDot, errorText, useNav } from '../ui'
 import {
   KIND_ICON,
   KIND_LABEL,
@@ -43,7 +45,7 @@ function titleOf(it: TriageItem): string {
 }
 
 /** Choose a project and workstream (or a new one). */
-function WhereTo({ projectId, workstreamId, onPick, onCancel, action, withWs = true, title }: {
+function WhereTo({ projectId, workstreamId, onPick, onCancel, action, withWs = true, title, email }: {
   projectId: string | null
   workstreamId?: string | null
   onPick: (projectId: string, workstreamId: string | null, title: string) => void
@@ -51,9 +53,13 @@ function WhereTo({ projectId, workstreamId, onPick, onCancel, action, withWs = t
   action: string
   withWs?: boolean
   title?: string
+  /** Lets Claude suggest the workstream for this email. */
+  email?: { subject: string; from: string; snippet: string }
 }) {
   usePlanner()
   const tree = projectTree()
+  const [hint, setHint] = useState<string | null>(null)
+  const [asking, setAsking] = useState(false)
   const [pid, setPid] = useState(projectId ?? tree[0]?.project.id ?? '')
   const streams = pid ? workstreamsOf(pid) : []
   const [wsId, setWsId] = useState<string>(workstreamId && streams.some((w) => w.id === workstreamId) ? workstreamId : streams[0]?.id ?? '')
@@ -95,10 +101,36 @@ function WhereTo({ projectId, workstreamId, onPick, onCancel, action, withWs = t
         <button className="btn btn--sm btn--primary" disabled={!ok} onClick={go}>
           {action}
         </button>
+        {email && withWs && hasClaudeKey() && (
+          <button
+            className="btn btn--sm"
+            disabled={asking}
+            title="Ask Claude which workstream this email belongs to (sends its sender, subject and snippet, and your project and workstream names)"
+            onClick={async () => {
+              setAsking(true)
+              setHint(null)
+              try {
+                const r = await suggestWorkstream(email)
+                if (r) {
+                  setPid(r.projectId)
+                  setWsId(r.workstreamId)
+                  setHint(`✨ ${r.reason}`)
+                } else setHint('✨ No workstream looks like a fit.')
+              } catch (e) {
+                setHint(errorText(e))
+              } finally {
+                setAsking(false)
+              }
+            }}
+          >
+            {asking ? '✨ Thinking…' : '✨ Suggest'}
+          </button>
+        )}
         <button className="btn btn--sm btn--ghost" onClick={onCancel}>
           Cancel
         </button>
       </div>
+      {hint && <div className="small dim tri__hint">{hint}</div>}
     </div>
   )
 }
@@ -276,7 +308,7 @@ function TriageRow({ it }: { it: TriageItem }) {
         </div>
         {mode === 'snooze' && <SnoozeMenu onPick={snooze} />}
         {mode === 'task' && (
-          <WhereTo projectId={it.projectId} workstreamId={it.kind === 'email' ? it.workstreamId : null} title={titleOf(it)} action="Create task" onPick={makeTask} onCancel={() => setMode(null)} />
+          <WhereTo projectId={it.projectId} workstreamId={it.kind === 'email' ? it.workstreamId : null} title={titleOf(it)} email={it.kind === 'email' ? { subject: it.thread.subject, from: it.thread.from, snippet: it.thread.snippet } : undefined} action="Create task" onPick={makeTask} onCancel={() => setMode(null)} />
         )}
         {mode === 'tag' && <WhereTo projectId={it.projectId} withWs={false} action={it.kind === 'digest' ? 'Keep' : 'Tag'} onPick={(pid) => tag(pid)} onCancel={() => setMode(null)} />}
       </div>

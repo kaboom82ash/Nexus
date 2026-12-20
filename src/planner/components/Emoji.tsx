@@ -171,6 +171,45 @@ export function wsTitle(ws: Pick<Workstream, 'icon' | 'name'>): string {
   return ws.icon ? `${ws.icon} ${ws.name}` : ws.name
 }
 
+/** Any emoji icon with a picker: shows the icon (or a faint face) and calls onPick (null = remove). */
+export function EmojiIconButton({ value, onPick, label, size = 'md' }: { value: string | null | undefined; onPick: (emoji: string | null) => void; label: string; size?: 'sm' | 'md' | 'lg' }) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null)
+  const set = (e: string | null) => {
+    onPick(e)
+    setAnchor(null)
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={`wsiconbtn wsiconbtn--${size} ${value ? '' : 'is-empty'}`}
+        title={value ? 'Change the icon' : 'Add an icon'}
+        aria-label={value ? `Change icon of ${label}` : `Add an icon to ${label}`}
+        onClick={(e) => {
+          e.stopPropagation()
+          setAnchor(anchor ? null : e.currentTarget.getBoundingClientRect())
+        }}
+      >
+        {value || '☺︎'}
+      </button>
+      {anchor && (
+        <Popover anchor={anchor} onClose={() => setAnchor(null)}>
+          <EmojiGrid
+            onPick={(e) => set(e)}
+            extra={
+              value ? (
+                <button type="button" className="emoji__clear" onClick={() => set(null)}>
+                  Remove icon
+                </button>
+              ) : null
+            }
+          />
+        </Popover>
+      )}
+    </>
+  )
+}
+
 /** Button that shows the icon (or ＋) and opens the picker to change it. */
 export function WsIconButton({ ws, size = 'md' }: { ws: Workstream; size?: 'sm' | 'md' | 'lg' }) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null)

@@ -1,3 +1,4 @@
+import { TemplatesCard } from '../components/Templates'
 import { useRef, useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import {
@@ -512,6 +513,7 @@ export function Settings() {
       <ConnectionsCard />
       <ClaudeCard />
       <SchedulingCard />
+      <TemplatesCard />
     </div>
   )
 }

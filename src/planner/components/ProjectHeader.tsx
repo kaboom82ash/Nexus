@@ -6,6 +6,83 @@ import { formatHours, todayStr } from '../dates'
 import { searchThreads } from '../google'
 import { errorText, useAsync, useNav } from '../ui'
 import { PROJECT_COLORS, type Project } from '../types'
+import { SaveTemplateRow } from './Templates'
+import { areaFromParent, createArea, setProjectArea, sortedAreas } from '../areas'
+
+/** Which area the project is in; a new area can be made here, or from a parent and its sub-projects. */
+function AreaRow({ project, hasKids }: { project: Project; hasKids: boolean }) {
+  usePlanner()
+  const nav = useNav()
+  const areas = sortedAreas()
+  const [naming, setNaming] = useState<string | null>(null)
+  return (
+    <div className="pstyle__row">
+      <span className="pstyle__label">Area</span>
+      <select
+        value={project.areaId ?? ''}
+        aria-label="Area"
+        onChange={(e) => {
+          if (e.target.value === '__new') setNaming('')
+          else setProjectArea(project.id, e.target.value || null)
+        }}
+      >
+        <option value="">No area</option>
+        {areas.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.icon ? `${a.icon} ` : ''}
+            {a.name}
+          </option>
+        ))}
+        <option value="__new">＋ New area…</option>
+      </select>
+      {naming !== null && (
+        <>
+          <input
+            autoFocus
+            placeholder="Area name, e.g. Work"
+            value={naming}
+            aria-label="New area name"
+            onChange={(e) => setNaming(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && naming.trim()) {
+                const a = createArea(naming.trim())
+                setProjectArea(project.id, a.id)
+                setNaming(null)
+              } else if (e.key === 'Escape') setNaming(null)
+            }}
+          />
+          <button
+            className="btn btn--sm btn--primary"
+            disabled={!naming.trim()}
+            onClick={() => {
+              const a = createArea(naming.trim())
+              setProjectArea(project.id, a.id)
+              setNaming(null)
+            }}
+          >
+            Add
+          </button>
+        </>
+      )}
+      {hasKids && (
+        <button
+          className="btn btn--sm"
+          title="Make an area with this project's name; it and its sub-projects move into it"
+          onClick={() => {
+            const a = areaFromParent(project.id)
+            if (a) {
+              nav.toast(`Made the area ${a.name}`)
+              nav.go({ name: 'area', id: a.id })
+            }
+          }}
+        >
+          🗂 Turn into an area
+        </button>
+      )}
+      <span className="small dim">Areas (Work, Family, Finances…) group projects and roll them up.</span>
+    </div>
+  )
+}
 
 /* ---------- Header picture ---------- */
 
@@ -97,6 +174,8 @@ export function StylePanel({ project, hasKids }: { project: Project; hasKids: bo
           )}
           {err && <span className="danger-text small">{err}</span>}
         </div>
+        <AreaRow project={project} hasKids={hasKids} />
+        <SaveTemplateRow project={project} />
         <label className="pstyle__row">
           <span className="pstyle__label">Parent project</span>
           <input

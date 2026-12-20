@@ -1,3 +1,4 @@
+import { AddRoutineFromTemplate } from '../components/Templates'
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react'
 import { store, newId, usePlanner } from '../store'
 import { sortedProjects, workstreamsOf } from '../actions'
@@ -165,6 +166,7 @@ export function ProjectRoutines({ projectId }: { projectId: string }) {
         </div>
       ))}
     </div>
+    <AddRoutineFromTemplate projectId={projectId} />
     </>
   )
 }

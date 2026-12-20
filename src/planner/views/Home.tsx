@@ -1,7 +1,8 @@
+import { NewFromTemplate } from '../components/Templates'
 import { routineHours } from '../routines'
 import { LIGHT_LABEL, agoText, projectFreshness, workstreamFreshness } from '../freshness'
 import { RoutineRings } from '../components/RoutineRings'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { store, usePlanner } from '../store'
 import { PROJECT_MIME, childProjects, createProject, descendants, projectStats, setProjectParent, sortedProjects, workstreamsOf } from '../actions'
 import { CardOpenRoutines, OpenRoutinesCard } from '../components/OpenRoutines'
@@ -19,6 +20,7 @@ import { wsColor } from '../components/WsStyle'
 import { WsMailIcon } from '../components/WsMail'
 import { WsIcon } from '../components/Emoji'
 import { useTriage } from '../triage'
+import { areaGroups, createArea, hoursByArea, setProjectArea } from '../areas'
 import { lastReviewAt } from './Review'
 
 /** "due" once a week has passed since the last review. */
@@ -284,6 +286,7 @@ export function Home() {
     .map((root) => ({ root, kids: descendants(root.id).filter((k) => visibleIds.has(k.id)) }))
     .filter((f) => f.kids.length > 0)
   const loners = projects.filter((x) => !families.some((f) => f.root.id === x.id))
+  const areaHours = hoursByArea()
 
   return (
     <div className="view">
@@ -313,6 +316,19 @@ export function Home() {
           >
             + Project
           </button>
+          <button
+            className="btn"
+            disabled={!name.trim()}
+            title="Make an area (Work, Family, Finances…) to group projects"
+            onClick={() => {
+              const a = createArea(name.trim())
+              setName('')
+              nav.go({ name: 'area', id: a.id })
+            }}
+          >
+            + Area
+          </button>
+          <NewFromTemplate name={name} onMade={() => setName('')} />
           <label className="small row">
             <input type="checkbox" checked={showPaused} onChange={(e) => setShowPaused(e.target.checked)} /> Show paused / done
           </label>
@@ -347,8 +363,14 @@ export function Home() {
             Drop here to make it a top-level project
           </div>
         )}
-          {loners.length > 0 && <div className="pgrid">{loners.map((pr) => card(pr, false))}</div>}
-          {families.map(({ root, kids }) => (
+          {areaGroups(projects.map((project) => ({ project }))).map((g) => {
+            const roots = new Set(g.entries.map((e) => e.project.id))
+            const myLoners = loners.filter((x) => roots.has(x.id))
+            const myFamilies = families.filter((f) => roots.has(f.root.id))
+            const body = (
+              <>
+          {myLoners.length > 0 && <div className="pgrid">{myLoners.map((pr) => card(pr, false))}</div>}
+          {myFamilies.map(({ root, kids }) => (
             <section key={root.id} className="pfam" style={{ ['--pc' as string]: root.color }}>
               <div className="pfam__head">
                 <span className="pfam__dot" style={{ background: root.color }} />
@@ -365,6 +387,54 @@ export function Home() {
               </div>
             </section>
           ))}
+              </>
+            )
+            if (g.key === 'all') return <Fragment key="all">{body}</Fragment>
+            const spent = g.area ? areaHours.get(g.area.id) ?? 0 : areaHours.get('') ?? 0
+            const target = g.area?.targetHours ?? 0
+            return (
+              <section
+                key={g.key}
+                className={`parea ${dropId === `area:${g.key}` ? 'is-drop' : ''}`}
+                style={g.area ? { ['--ac' as string]: g.area.color } : undefined}
+                onDragOver={(e) => {
+                  if (e.defaultPrevented || !e.dataTransfer.types.includes(PROJECT_MIME)) return
+                  e.preventDefault()
+                  setDropId(`area:${g.key}`)
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropId((d) => (d === `area:${g.key}` ? null : d))
+                }}
+                onDrop={(e) => {
+                  // Dropped on the area itself (not on a project card inside it).
+                  if (e.defaultPrevented) return
+                  e.preventDefault()
+                  const id = e.dataTransfer.getData(PROJECT_MIME) || dragId
+                  endDrag()
+                  if (id) setProjectArea(id, g.area?.id ?? null)
+                }}
+              >
+                <div className="parea__head">
+                  {g.area ? (
+                    <button className="parea__name linkbtn" onClick={() => nav.go({ name: 'area', id: g.area!.id })}>
+                      <span className="parea__icon">{g.area.icon || '🗂'}</span> {g.area.name}
+                    </button>
+                  ) : (
+                    <span className="parea__name is-none">No area</span>
+                  )}
+                  <span className="small dim">
+                    {g.entries.length} project{g.entries.length === 1 ? '' : 's'} · {Math.round(spent * 10) / 10}h this week{target ? ` of ${target}h` : ''}
+                  </span>
+                  {target > 0 && (
+                    <span className="parea__bar" aria-hidden>
+                      <span style={{ width: `${Math.min(100, (spent / target) * 100)}%` }} />
+                    </span>
+                  )}
+                </div>
+                {g.entries.length ? body : <div className="parea__empty small dim">Drag a project here, or pick this area in a project’s Style panel.</div>}
+              </section>
+            )
+          })}
         </>
       )}
       <div className="home-below">
@@ -443,6 +513,7 @@ function Launchpad() {
     { icon: '📋', title: 'Master list', sub: `${open.length} open tasks`, color: '#ec4899', on: () => nav.go({ name: 'master' }) },
     { icon: '📥', title: 'Triage', sub: triageCount ? `${triageCount} waiting` : 'all clear', color: '#0ea5e9', on: () => nav.go({ name: 'triage' }) },
     { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => nav.go({ name: 'review' }) },
+    { icon: '⏱', title: 'Next 90 minutes', sub: 'ask the assistant', color: '#f59e0b', on: () => nav.go({ name: 'assistant' }) },
     { icon: '✨', title: 'Plan my week', sub: 'fill your time slots', color: '#22c55e', on: () => nav.go({ name: 'calendar' }) },
     { icon: '▤', title: 'Timeline', sub: 'every workstream', color: '#06b6d4', on: () => nav.go({ name: 'timeline' }) },
   ]

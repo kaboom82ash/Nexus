@@ -66,6 +66,27 @@ export interface Project extends Base {
   headerImage?: string | null
   /** What to scan the inbox for (the Email tile's saved search). */
   mailCriteria?: MailCriteria | null
+  /** The area (Work, Family…) this project belongs to. */
+  areaId?: string | null
+}
+
+/** A top-level group of projects that only rolls them up. */
+export interface Area extends Base {
+  name: string
+  icon: string
+  color: string
+  sortOrder: number
+  /** Hours a week you intend to give this area; null = no target. */
+  targetHours?: number | null
+}
+
+/** A saved setup to stamp out again: a whole project, or one routine. */
+export interface Template extends Base {
+  kind: 'project' | 'routine'
+  name: string
+  icon: string
+  description: string
+  data: Record<string, unknown>
 }
 
 /** A project's saved inbox scan. Turned into a Gmail search; only the criteria are kept. */
@@ -366,11 +387,14 @@ export interface Collections {
   bookmarks: Bookmark
   feed: FeedItem
   reminders: Reminder
+  areas: Area
+  templates: Template
 }
 
 export type CollectionName = keyof Collections
 
 export const COLLECTIONS: CollectionName[] = [
+  'areas',
   'projects',
   'workstreams',
   'tasks',
@@ -385,6 +409,7 @@ export const COLLECTIONS: CollectionName[] = [
   'bookmarks',
   'feed',
   'reminders',
+  'templates',
 ]
 
 /** Supabase table for each collection. */
@@ -403,6 +428,8 @@ export const TABLES: Record<CollectionName, string> = {
   bookmarks: 'bookmarks',
   feed: 'feed_items',
   reminders: 'reminders',
+  areas: 'areas',
+  templates: 'templates',
 }
 
 export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }

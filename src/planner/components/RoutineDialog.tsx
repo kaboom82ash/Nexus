@@ -1,3 +1,4 @@
+import { SaveRoutineTemplate } from './Templates'
 import { useState } from 'react'
 import { Modal } from '../../components/Modal'
 import { store, usePlanner } from '../store'
@@ -329,6 +330,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
           )}
         </div>
         <div className="row rdlg__foot">
+          <SaveRoutineTemplate item={item} />
           <span className="grow" />
           <button
             className="btn btn--sm btn--danger"

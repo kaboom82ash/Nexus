@@ -783,6 +783,60 @@ your place if you stop:
 
 The Home tile shows when the last review was and says "due" after a week.
 
+### Areas
+
+Areas (Work, Family, Finances…) sit above projects and only group and roll
+them up. Make one with **+ Area** next to + Project on Home, or from a
+project's **Style & setup** panel (Area → New area…). A parent project with
+sub-projects can be turned into an area there too ("Turn into an area").
+Parent projects and nesting keep working as before.
+
+- Home groups the project tiles by area, with hours this week against the
+  area's weekly target. Drop a tile on an area's heading to move it there.
+- The menu groups projects under area headings; drop a project on a heading
+  to move it, or click the heading to open the area page.
+- The area page shows hours this week vs target, open and overdue tasks,
+  routines due, and each project's freshness light, open tasks, hours and
+  routine rings. Add a project into the area or move one in from there.
+
+### Templates
+
+- **Project templates:** in a project's **Style & setup** panel, choose
+  **📐 Save as template**. It keeps the workstreams (names, colours, icons),
+  routines (prompts and worksheets included), work sessions, email scan
+  (with its default workstream), Google Drive and OneDrive folder links,
+  and optionally the open tasks as a starter checklist. Folders on this
+  computer, history, logged time and linked emails are not copied.
+- **New from a template:** type a name and pick **📐 From template…** next
+  to + Project on Home or on an area page. Routines start tracking today.
+- **Routine templates:** open a routine and choose **📐 Save as template**;
+  add it to any project with **📐 Routine from template…** under its routine
+  grid.
+- Rename or delete templates in Settings → Templates.
+
+### Assistant (Claude)
+
+✨ **Assistant** in the menu (and the "Next 90 minutes" tile on Home) uses
+your Claude API key from Settings. Requests go from the browser straight to
+Anthropic; each helper says what it sends, and file contents or email bodies
+are only sent if you paste them.
+
+- **Next 90 minutes:** pick 30 minutes to 4 hours and an optional focus;
+  Claude reads today's calendar, planned blocks, open tasks and due routines
+  and lays out the time.
+- **Meeting → tasks:** pick a project, paste the notes or an Otter / OneNote
+  transcript (linked note pages are listed to open and copy from, since they
+  need your sign-in). Claude proposes action items, each in a workstream (or
+  a suggested new one), with priority, due date, hours and owner. Untick,
+  edit, then **Add tasks**.
+- **Status report:** a short On track / At risk report for a week, two weeks
+  or a month, written from the project's timeline. Save it to the timeline or
+  copy it.
+- **Meeting prep:** pick a contact; Claude briefs you from your tasks with
+  them, recent email subjects and snippets, and linked files.
+- **Which workstream?** In Triage, "＋ Task" on an email has **✨ Suggest**,
+  which picks the project and workstream it belongs to.
+
 ### Emoji
 
 - **In any text box:** click into a task title, note, quick add or any other
@@ -809,7 +863,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0024) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0025) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

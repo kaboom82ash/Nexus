@@ -17,11 +17,13 @@ export type View =
   | { name: 'notifications' }
   | { name: 'triage' }
   | { name: 'review' }
+  | { name: 'assistant' }
   | { name: 'inbox' }
   | { name: 'bookmarks' }
   | { name: 'files' }
   | { name: 'project'; id: string }
   | { name: 'workstream'; id: string }
+  | { name: 'area'; id: string }
 
 export interface Nav {
   view: View
