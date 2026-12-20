@@ -253,8 +253,8 @@ lands on that same account, so nothing is lost.
 ## Passcode gate (this device only)
 
 Used only after choosing *Use on this device only* on the sign-in screen, or
-when no Supabase project is configured.
-The passcode lock (`src/components/PasscodeGate.tsx`). Set
+when no Supabase project is configured. The passcode lock lives in
+`src/components/PasscodeGate.tsx`. Set
 `VITE_APP_PASSCODE_HASH` to gate every visitor with one passcode; leave it unset
 and each browser sets its own on first use, which locks the app on that device.
 
