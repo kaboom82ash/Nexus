@@ -739,6 +739,21 @@ this device straight away; the setup steps below are optional.
 - **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
   Call Back can be added to any dashboard tile.
 
+### Emoji
+
+- **In any text box:** click into a task title, note, quick add or any other
+  text field and a small 😊 appears at its right edge. It opens a picker
+  (Work, Money & home, Life & health, Status, Faces, and your recent picks)
+  and drops the emoji where your cursor is, without closing what you are
+  editing. Your device's own emoji keys work too: Windows key + . on
+  Windows, Ctrl + Cmd + Space on a Mac, the 🌐 or 😊 key on an iPad or phone
+  (on phones the 😊 button is hidden in favour of the keyboard's key).
+- **Workstream icons:** each workstream can carry an emoji. Click the faint
+  ☺︎ before its name on a project's board, or the big icon at the top of the
+  workstream page, then pick or search (for example "money", "rocket").
+  "Remove icon" clears it. The icon shows in the menu, the workstream panel,
+  Home tiles, task rows and the task pane's workstream list.
+
 ### Import your Evernote list
 
 In Evernote: *File → Export Note → HTML*. Then Planner → Settings → *Import
@@ -750,7 +765,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0023) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0024) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the

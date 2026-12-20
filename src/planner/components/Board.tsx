@@ -18,6 +18,7 @@ import { InlineText, useNav } from '../ui'
 import { TASK_MIME, TaskRow } from './TaskRow'
 import type { Priority, Task, Workstream } from '../types'
 import { WsColorPicker, wsColor } from './WsStyle'
+import { WsIconButton } from './Emoji'
 import { WsRoutineRing, WsRoutineRings } from './RoutineRings'
 import { SessionEditor } from '../views/Routines'
 import { sessionText } from './WorkTime'
@@ -138,6 +139,7 @@ export function WorkstreamColumn({
         title="Drag to reorder or onto another project"
       >
         <WsRoutineRing wsId={workstream.id} color={color} size={24} onClick={() => nav.go({ name: 'workstream', id: workstream.id })} />
+        <WsIconButton ws={workstream} size="sm" />
         <InlineText
           className="wscol__name"
           value={workstream.name}

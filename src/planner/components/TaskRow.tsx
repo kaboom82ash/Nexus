@@ -125,7 +125,7 @@ export function TaskRow({
           {showProject && project && (
             <span className="chip chip--project" onClick={(e) => { e.stopPropagation(); nav.go({ name: 'project', id: project.id }) }}>
               <ProjectDot project={project} size={8} /> {project.name}
-              {ws && ws.name !== 'General' ? ` / ${ws.name}` : ''}
+              {ws && ws.name !== 'General' ? ` / ${ws.icon ? ws.icon + ' ' : ''}${ws.name}` : ''}
             </span>
           )}
           {task.dueDate && (

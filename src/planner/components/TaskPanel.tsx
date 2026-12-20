@@ -33,6 +33,7 @@ import { TaskOutputCard, hasOutputFile } from './TaskOutput'
 import { TaskRoutineCard } from './TaskRoutine'
 import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
+import { wsTitle } from './Emoji'
 import { TimerButton, stopTimerUI } from './Timer'
 import { References, referencesFor } from './References'
 import { InlineText, ProgressBar, Segmented, errorText, useAsync, useNav } from '../ui'
@@ -622,7 +623,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
             <select value={task.workstreamId} onChange={(e) => moveTask(task.id, e.target.value)}>
               {workstreamsOf(task.projectId).map((w) => (
                 <option key={w.id} value={w.id}>
-                  {w.name}
+                  {wsTitle(w)}
                 </option>
               ))}
             </select>

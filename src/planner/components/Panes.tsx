@@ -5,6 +5,7 @@ import { useNav } from '../ui'
 import { wsColor } from './WsStyle'
 import { WsRoutineRing } from './RoutineRings'
 import { WsMailIcon } from './WsMail'
+import { WsIcon } from './Emoji'
 
 /**
  * Side panes that can be dragged wider or narrower and folded to a slim rail:
@@ -143,12 +144,14 @@ export function WsSidePanel({ projectId, pane }: { projectId: string; pane: Pane
         {list.map((w) => (
           <button
             key={w.id}
-            className={`wspane__dot ${current === w.id ? 'is-on' : ''}`}
-            style={{ background: wsColor(w, project?.color) }}
+            className={`wspane__dot ${current === w.id ? 'is-on' : ''} ${w.icon ? 'has-icon' : ''}`}
+            style={w.icon ? { borderColor: wsColor(w, project?.color) } : { background: wsColor(w, project?.color) }}
             title={w.name}
             aria-label={`Open ${w.name}`}
             onClick={() => nav.go({ name: 'workstream', id: w.id })}
-          />
+          >
+            {w.icon ?? null}
+          </button>
         ))}
       </aside>
     )
@@ -183,6 +186,7 @@ export function WsSidePanel({ projectId, pane }: { projectId: string; pane: Pane
                   {isOpen ? '▾' : '▸'}
                 </button>
                 <button className="wspane__name" onClick={() => nav.go({ name: 'workstream', id: w.id })}>
+                  <WsIcon ws={w} />
                   {w.name}
                 </button>
                 <WsRoutineRing wsId={w.id} color={color} size={18} />

@@ -24,6 +24,7 @@ import { BookmarksView, FilesView, InboxView } from './views/Hubs'
 import { dueReminders } from './reminders'
 import { RunningTimerBar } from './components/Timer'
 import { Grip, WsSidePanel, usePane } from './components/Panes'
+import { EmojiAssist, WsIcon } from './components/Emoji'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -407,6 +408,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                             {complete ? '✓' : ''}
                           </span>
                           <span className="pnav__pname">
+                            <WsIcon ws={w} />
                             {w.name}
                           </span>
                           <WsRoutineRing wsId={w.id} color={wsColor(w, pr.color)} size={18} />
@@ -435,6 +437,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
         </button>
         <main className="pmain">
           <RunningTimerBar />
+          <EmojiAssist />
           {body}
         </main>
         {taskId && taskPane.collapsed && (

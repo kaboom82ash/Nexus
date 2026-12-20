@@ -17,6 +17,7 @@ import { WsRoutineRing } from '../components/RoutineRings'
 import { TimeByProject } from '../components/TimeByProject'
 import { wsColor } from '../components/WsStyle'
 import { WsMailIcon } from '../components/WsMail'
+import { WsIcon } from '../components/Emoji'
 import { HomeNotices } from '../components/Notifications'
 import { DayCard } from '../components/DayFlow'
 
@@ -248,6 +249,7 @@ export function Home() {
                       <span className="pcard__streambar">
                         <span style={{ width: `${all.length ? (done / all.length) * 100 : 0}%`, background: wsColor(w, pr.color) }} />
                       </span>
+                      <WsIcon ws={w} />
                       {w.name}
                       <WsMailIcon wsId={w.id} />
                     </span>

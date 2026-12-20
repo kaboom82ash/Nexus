@@ -103,6 +103,8 @@ export interface Workstream extends Base {
   color?: string | null
   /** Starred workstreams sort first. */
   starred?: boolean | null
+  /** An emoji shown beside the name. */
+  icon?: string | null
 }
 
 export interface Subtask {

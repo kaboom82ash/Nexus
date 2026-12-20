@@ -20,6 +20,7 @@ import { WsRoutineRings } from '../components/RoutineRings'
 import { WsFiles } from '../components/WsFiles'
 import { WsTimeline, wsDeliverables } from '../components/WsTimeline'
 import { blockingPrereqs, wsRelations } from '../actions'
+import { WsIconButton } from '../components/Emoji'
 
 const WS_TILES = ['slots', 'timeline', 'tasks', 'worklog', 'emails', 'references', 'links', 'files', 'bookmarks'] as const
 type WsTile = (typeof WS_TILES)[number]
@@ -250,6 +251,7 @@ export function WorkstreamView({ id }: { id: string }) {
           </button>
           <span className="dim">›</span>
         </div>
+        <WsIconButton ws={ws} size="lg" />
         <h2 className="wshead__title">
           <InlineText value={ws.name} onSave={(v) => v && store.patch('workstreams', id, { name: v }, 'Renamed workstream')} />
         </h2>

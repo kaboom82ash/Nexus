@@ -8482,3 +8482,40 @@ body.is-resizing iframe { pointer-events: none; }
   .pgrip, .pnav__fold, .wspane, .pnav--rail { display: none !important; }
   .planner.has-panel .tpanel.tpanel--rail { width: 52px; }
 }
+
+/* ---- emoji: picker, text-box helper, workstream icons ---- */
+.emoji-pop { position: fixed; z-index: 1000; }
+.emoji {
+  width: 300px; max-width: calc(100vw - 16px);
+  background: var(--bg-elev, #fff); color: inherit;
+  border: 1px solid var(--border, #e3e6ee); border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .18);
+  padding: 8px; display: flex; flex-direction: column; gap: 6px;
+}
+.emoji__search { width: 100%; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border, #e3e6ee); font: inherit; }
+.emoji__tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border, #e3e6ee); padding-bottom: 4px; }
+.emoji__tab { flex: 1; border: 0; background: none; font-size: 18px; padding: 4px 0; border-radius: 8px; cursor: pointer; opacity: .55; }
+.emoji__tab.is-on, .emoji__tab:hover { opacity: 1; background: rgba(99, 102, 241, .1); }
+.emoji__grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 210px; overflow-y: auto; }
+.emoji__btn { border: 0; background: none; font-size: 22px; line-height: 1; padding: 5px 0; border-radius: 8px; cursor: pointer; }
+.emoji__btn:hover, .emoji__btn:focus-visible { background: rgba(99, 102, 241, .12); }
+.emoji__none { grid-column: 1 / -1; font-size: 13px; opacity: .7; padding: 8px 4px; }
+.emoji__clear { border: 0; background: none; color: #dc2626; font: inherit; font-size: 13px; cursor: pointer; align-self: flex-start; padding: 4px 6px; }
+.emoji-assist {
+  position: fixed; z-index: 999; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, .9); font-size: 14px; line-height: 1; padding: 0;
+  cursor: pointer; opacity: .6; box-shadow: 0 1px 3px rgba(15, 23, 42, .15);
+}
+.emoji-assist:hover, .emoji-assist.is-on { opacity: 1; }
+.wsicon { margin-right: 5px; font-size: 1.05em; line-height: 1; }
+.wsiconbtn {
+  border: 0; background: none; cursor: pointer; line-height: 1; border-radius: 10px; padding: 2px 3px; flex: none;
+}
+.wsiconbtn--sm { font-size: 18px; }
+.wsiconbtn--md { font-size: 22px; }
+.wsiconbtn--lg { font-size: 34px; padding: 4px 6px; }
+.wsiconbtn:hover { background: rgba(99, 102, 241, .1); }
+.wsiconbtn.is-empty { opacity: .35; filter: grayscale(1); }
+.wsiconbtn.is-empty:hover { opacity: .8; }
+.wspane__dot.has-icon { background: none; border: 2px solid; font-size: 15px; display: grid; place-items: center; line-height: 1; }
+@media (max-width: 700px) { .emoji-assist { display: none; } }
