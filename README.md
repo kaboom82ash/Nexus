@@ -739,6 +739,50 @@ this device straight away; the setup steps below are optional.
 - **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
   Call Back can be added to any dashboard tile.
 
+### Triage
+
+📥 **Triage** (in the menu under Home, and a tile on Home) is one list of
+everything new that needs a decision:
+
+- **Email** from the last 7 days that matches a project's saved inbox scan,
+  or comes from the people on a workstream's tasks, and isn't tagged to a
+  project or linked to a task yet. The searches run quietly in the
+  background, without a sign-in pop-up; press Refresh to look again.
+- **Digest** updates from sites you digest that you haven't read.
+- **Notifications** whose time has come.
+- **Follow-ups**: open tasks whose follow-up date has arrived.
+
+Each item has the same choices: **＋ Task** (pick the project and workstream;
+an email is linked to the new task, a digest item's page too), **🏷 Tag** to
+a project (a digest item is kept as a bookmark), **💤 Snooze** (3 hours,
+tomorrow or next week) or **✕ Dismiss**. A follow-up opens its task, offers
+**✍️ Draft nudge** (Gmail opens a draft to the task's contacts; nothing is
+sent until you press Send), and **Done** clears the follow-up date. Only
+which emails you dismissed or snoozed is kept (by Gmail id), and it syncs
+with your setup when you're signed in.
+
+### Weekly review
+
+🧭 **Weekly review** walks through six steps, one card at a time, and keeps
+your place if you stop:
+
+1. **Quiet workstreams**: not worked on in 30 days. Add a next step for this
+   week, or mark it fine as it is (it won't come up again for a week).
+2. **Overdue & waiting**: finish, move (tomorrow, next week, a date) or
+   undate overdue tasks; set follow-up dates or draft a nudge for things
+   you're waiting on.
+3. **Missed routines**: mark missed periods done late, or skip them.
+4. **Triage**: the triage list above.
+5. **Book next week**: each project's booked hours against its work
+   sessions, and **✨ Plan next week**, which fills next week's sessions and
+   slots around your calendar (blocks stay neon yellow until you copy them to
+   Google).
+6. **Status notes**: a short note per project drafted from its last 7 days
+   (done, routines, hours, next, waiting). Edit, then save: each note goes on
+   the project's timeline. Copy all puts them on the clipboard.
+
+The Home tile shows when the last review was and says "due" after a week.
+
 ### Emoji
 
 - **In any text box:** click into a task title, note, quick add or any other

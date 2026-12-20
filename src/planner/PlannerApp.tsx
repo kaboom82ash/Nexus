@@ -25,6 +25,9 @@ import { dueReminders } from './reminders'
 import { RunningTimerBar } from './components/Timer'
 import { Grip, WsSidePanel, usePane } from './components/Panes'
 import { EmojiAssist, WsIcon } from './components/Emoji'
+import { TriageView } from './views/Triage'
+import { ReviewView } from './views/Review'
+import { useTriage } from './triage'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -44,6 +47,8 @@ const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
   { view: { name: 'calendar' }, icon: '📆', label: 'Calendar' },
   { view: { name: 'timeline' }, icon: '▤', label: 'Timeline' },
   { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
+  { view: { name: 'triage' }, icon: '📥', label: 'Triage' },
+  { view: { name: 'review' }, icon: '🧭', label: 'Weekly review' },
   { view: { name: 'notifications' }, icon: '🔔', label: 'Notifications' },
   { view: { name: 'inbox' }, icon: '📧', label: 'Email' },
   { view: { name: 'bookmarks' }, icon: '🔖', label: 'Bookmarks' },
@@ -219,6 +224,12 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     case 'notifications':
       body = <NotificationsView />
       break
+    case 'triage':
+      body = <TriageView />
+      break
+    case 'review':
+      body = <ReviewView />
+      break
     case 'inbox':
       body = <InboxView />
       break
@@ -248,6 +259,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     v.name === view.name && (!('id' in v) || ('id' in view && v.id === view.id))
   const openTasks = p.list('tasks').filter((t) => t.status !== 'done')
   const dueCount = dueReminders(now).length
+  const triageCount = useTriage().items.length
 
   return (
     <NavContext.Provider value={nav}>
@@ -273,6 +285,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
               >
                 {it.icon}
                 {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__raildot" />}
+                {it.view.name === 'triage' && triageCount > 0 && <span className="pnav__raildot" />}
               </button>
             ))}
             <span className="pnav__railsep" />
@@ -318,6 +331,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                 <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
                   <span className="pnav__icon">{it.icon}</span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
+                  {it.view.name === 'triage' && triageCount > 0 && <span className="pnav__badge pnav__badge--quiet">{triageCount}</span>}
                 </button>
                 {pop && (
                   <button

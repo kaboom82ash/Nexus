@@ -18,6 +18,8 @@ export const SYNCED_KEYS = [
   'nexus.planner.layout.v1',
   'nexus.planner.wsLayout.v1',
   'nexus.microsoft.clientId',
+  'nexus.planner.triage.v1',
+  'nexus.planner.review.v1',
 ] as const
 
 const META_KEY = 'nexus.prefs.meta'

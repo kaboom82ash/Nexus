@@ -15,6 +15,8 @@ export type View =
   | { name: 'timeline' }
   | { name: 'exchange' }
   | { name: 'notifications' }
+  | { name: 'triage' }
+  | { name: 'review' }
   | { name: 'inbox' }
   | { name: 'bookmarks' }
   | { name: 'files' }

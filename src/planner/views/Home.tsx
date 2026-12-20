@@ -18,6 +18,16 @@ import { TimeByProject } from '../components/TimeByProject'
 import { wsColor } from '../components/WsStyle'
 import { WsMailIcon } from '../components/WsMail'
 import { WsIcon } from '../components/Emoji'
+import { useTriage } from '../triage'
+import { lastReviewAt } from './Review'
+
+/** "due" once a week has passed since the last review. */
+function reviewSub(): string {
+  const last = lastReviewAt()
+  if (!last) return 'not done yet'
+  const days = Math.floor((Date.now() - Date.parse(last)) / 86_400_000)
+  return days >= 7 ? `due · last ${days}d ago` : days === 0 ? 'done today' : `done ${days}d ago`
+}
 import { HomeNotices } from '../components/Notifications'
 import { DayCard } from '../components/DayFlow'
 
@@ -422,6 +432,7 @@ function Launchpad() {
   const p = usePlanner()
   const nav = useNav()
   const today = todayStr()
+  const triageCount = useTriage().items.length
   const open = p.list('tasks').filter((t) => t.status !== 'done')
   const dueNow = open.filter((t) => t.dueDate && t.dueDate <= today).length
   const week = open.filter((t) => t.thisWeek).length
@@ -430,6 +441,8 @@ function Launchpad() {
     { icon: '☀️', title: 'Today', sub: dueNow ? `${dueNow} due or overdue` : 'nothing due', color: '#f59e0b', on: () => nav.go({ name: 'today' }) },
     { icon: '🗓', title: 'This week', sub: week ? `${week} flagged` : 'what’s planned', color: '#a855f7', on: () => nav.go({ name: 'week' }) },
     { icon: '📋', title: 'Master list', sub: `${open.length} open tasks`, color: '#ec4899', on: () => nav.go({ name: 'master' }) },
+    { icon: '📥', title: 'Triage', sub: triageCount ? `${triageCount} waiting` : 'all clear', color: '#0ea5e9', on: () => nav.go({ name: 'triage' }) },
+    { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => nav.go({ name: 'review' }) },
     { icon: '✨', title: 'Plan my week', sub: 'fill your time slots', color: '#22c55e', on: () => nav.go({ name: 'calendar' }) },
     { icon: '▤', title: 'Timeline', sub: 'every workstream', color: '#06b6d4', on: () => nav.go({ name: 'timeline' }) },
   ]
