@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient, type Session } from '@supabase/supabase-js'
+import { type SupabaseClient, type Session } from '@supabase/supabase-js'
+import { getSupabase, looksLikeServiceKey, storeSupabaseConfig } from '../lib/supabase'
 import { useSyncExternalStore } from 'react'
 import { COLLECTIONS, TABLES, type CollectionName } from './types'
 import { store, type PendingOp } from './store'
@@ -10,8 +11,6 @@ import { store, type PendingOp } from './store'
  * in the browser. Never paste the service-role key here.
  */
 
-const URL_KEY = 'nexus.supabase.url'
-const KEY_KEY = 'nexus.supabase.anonKey'
 const SYNCED_USER_KEY = 'nexus.supabase.syncedUser'
 
 export type SyncState =
@@ -53,30 +52,7 @@ export function useSyncStatus(): Status {
 }
 
 // ---- configuration --------------------------------------------------------
-export function getSupabaseConfig(): { url: string; key: string } {
-  const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? ''
-  const envKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? ''
-  let url = envUrl.trim()
-  let key = envKey.trim()
-  try {
-    url = url || (localStorage.getItem(URL_KEY) ?? '').trim()
-    key = key || (localStorage.getItem(KEY_KEY) ?? '').trim()
-  } catch {
-    /* ignore */
-  }
-  return { url, key }
-}
-
-export function looksLikeServiceKey(key: string): boolean {
-  // Legacy JWT keys carry the role in their payload; new keys use a prefix.
-  if (key.startsWith('sb_secret_')) return true
-  try {
-    const payload = JSON.parse(atob(key.split('.')[1] ?? ''))
-    return payload?.role === 'service_role'
-  } catch {
-    return false
-  }
-}
+export { getSupabaseConfig, looksLikeServiceKey } from '../lib/supabase'
 
 export function setSupabaseConfig(url: string, key: string) {
   if (looksLikeServiceKey(key)) {
@@ -84,48 +60,16 @@ export function setSupabaseConfig(url: string, key: string) {
       'That is a secret (service-role) key. Use the anon / publishable key instead — the secret key must never be put in a web page.',
     )
   }
-  localStorage.setItem(URL_KEY, url.trim())
-  localStorage.setItem(KEY_KEY, key.trim())
-  client = null
+  storeSupabaseConfig(url, key)
   void startSync()
 }
 
-let client: SupabaseClient | null = null
 function getClient(): SupabaseClient | null {
-  const { url, key } = getSupabaseConfig()
-  if (!url || !key) return null
-  if (!client) {
-    client = createClient(url, key, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-    })
-  }
-  return client
+  return getSupabase()
 }
 
 // ---- auth -----------------------------------------------------------------
-function redirectUrl(): string {
-  return window.location.origin + window.location.pathname
-}
-
-export async function signInWithGoogle() {
-  const c = getClient()
-  if (!c) throw new Error('Add your Supabase URL and anon key first')
-  const { error } = await c.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: redirectUrl() },
-  })
-  if (error) throw error
-}
-
-export async function signInWithEmail(email: string) {
-  const c = getClient()
-  if (!c) throw new Error('Add your Supabase URL and anon key first')
-  const { error } = await c.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: redirectUrl() },
-  })
-  if (error) throw error
-}
+export { signInWithGoogle, signInWithEmail } from '../lib/supabase'
 
 export async function signOut() {
   const c = getClient()
@@ -281,6 +225,7 @@ function startRealtime(c: SupabaseClient) {
   channel.subscribe()
 }
 function stopRealtime() {
+  const client = getSupabase()
   if (channel && client) void client.removeChannel(channel)
   channel = null
 }

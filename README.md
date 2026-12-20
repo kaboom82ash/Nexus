@@ -209,9 +209,52 @@ unset secret renders as an empty string, an existing env var outranks the
 `.env` file in Vite, and the deployed site would silently fall back to sample
 data.
 
-## Passcode gate
+## Signing in (Google)
 
-The app sits behind a passcode (`src/components/PasscodeGate.tsx`). Set
+Nexus opens on **Sign in to Nexus** (`src/components/AuthGate.tsx`). *Continue
+with Google* signs in through Supabase Auth; an emailed sign-in link works too.
+The session renews itself, so you stay signed in, and the same sign-in syncs
+everything to your account:
+
+- **Planner data** (projects, workstreams, tasks, routines…) row by row, as
+  before.
+- **This device's setup** (`src/lib/prefsSync.ts`, table `user_prefs`):
+  dashboards and their tiles, planner settings, calendar choices and tile
+  layouts. A setting changed here uploads; one changed on another device comes
+  down when Nexus opens (or a bar offers to reload). A browser that has never
+  synced takes your account's copy, so a new device never overwrites your setup
+  with empty defaults. API keys, Google tokens, passcodes and the Supabase
+  connection are never sent.
+
+**Offline.** The public build ships `sw.js` (generated in `vite.config.ts`),
+which keeps the whole app on the device after the first visit, including in the
+installed app and the Electron shell. Pages come from the network first, so it
+never pins an old version; the stored copy is used only when there is no
+connection. A device that has signed in before opens offline from what it holds
+and syncs when it is back online.
+
+*Actions → Sign out* signs out on this device (its data stays). *Use on this
+device only, without an account* on the sign-in screen keeps the old passcode
+lock below, with nothing synced; *Actions → Sign in to sync across devices*
+leaves that mode.
+
+Setup, once, for Google sign-in (Supabase project NEXUS):
+
+1. Supabase → Authentication → Sign In / Providers → **Google**: turn it on and
+   enter the same Client ID as Nexus and its client secret.
+2. Supabase → Authentication → URL Configuration: Site URL
+   `https://kaboom82ash.github.io/Nexus/`, and add it under Redirect URLs.
+3. Google Cloud → the same OAuth client → Authorized redirect URIs: add
+   `https://oocqydpdefosizykvjxb.supabase.co/auth/v1/callback`.
+
+Signing in with Google using the same email as an existing email-link account
+lands on that same account, so nothing is lost.
+
+## Passcode gate (this device only)
+
+Used only after choosing *Use on this device only* on the sign-in screen, or
+when no Supabase project is configured.
+The passcode lock (`src/components/PasscodeGate.tsx`). Set
 `VITE_APP_PASSCODE_HASH` to gate every visitor with one passcode; leave it unset
 and each browser sets its own on first use, which locks the app on that device.
 
@@ -707,7 +750,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0022) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0023) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the
@@ -754,7 +797,8 @@ project as the Client ID.
 **Install from the browser (PWA).** Open the site in Chrome/Edge and click the
 **Install** icon in the address bar (or ⋮ menu → *Install Nexus*). It then opens
 in its **own window** — no browser chrome — with its **own icon** in the
-taskbar/dock/launcher, and works offline for the app shell.
+taskbar/dock/launcher. The whole app is kept on the device, so it opens
+without a connection and syncs when it is back online.
 
 **Native app with a system-tray icon (Electron).** For a true tray icon
 (show/hide, minimize-to-tray, quit), use the Electron shell in `desktop/`:

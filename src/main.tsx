@@ -1,7 +1,7 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import { PasscodeGate } from './components/PasscodeGate'
+import { AuthGate } from './components/AuthGate'
 import './index.css'
 import './planner/planner.css'
 
@@ -17,7 +17,7 @@ if (!rootEl) throw new Error('Root element #root not found')
 
 createRoot(rootEl).render(
   <StrictMode>
-    <PasscodeGate>
+    <AuthGate>
       {popout ? (
         <div className="app app--popout">
           <Suspense fallback={<main className="app__main">Loading…</main>}>
@@ -27,22 +27,29 @@ createRoot(rootEl).render(
       ) : (
         <App />
       )}
-    </PasscodeGate>
+    </AuthGate>
   </StrictMode>,
 )
 
-// Purge any previously-installed service worker + caches. An earlier SW could
-// pin stale app code or trap the app in a reload/refetch loop, so we remove it
-// entirely. (The PWA still installs on desktop from the manifest alone.)
+// Offline copy (public build only): `sw.js` keeps the app on this device so it
+// opens without a connection. It fetches pages from the network first, so it
+// cannot pin an old version. Anything left by an earlier, different worker is
+// removed.
 if ('serviceWorker' in navigator) {
+  const ours = (url: string) => url.endsWith('/sw.js')
   navigator.serviceWorker
     .getRegistrations()
-    .then((regs) => regs.forEach((r) => r.unregister()))
+    .then((regs) => regs.filter((r) => !ours(r.active?.scriptURL ?? r.installing?.scriptURL ?? r.waiting?.scriptURL ?? '')).forEach((r) => r.unregister()))
     .catch(() => {})
+  if (import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
+    })
+  }
 }
 if (typeof caches !== 'undefined') {
   caches
     .keys()
-    .then((keys) => keys.forEach((k) => caches.delete(k)))
+    .then((keys) => keys.filter((k) => !k.startsWith('nexus-offline-')).forEach((k) => caches.delete(k)))
     .catch(() => {})
 }

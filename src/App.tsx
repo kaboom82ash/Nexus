@@ -17,6 +17,8 @@ import { GoogleAuthBar } from './components/GoogleAuthBar'
 import { CategoryBar } from './components/CategoryBar'
 import { TabStrip } from './components/TabStrip'
 import { ActionsMenu } from './components/ActionsMenu'
+import { leaveLocalOnly } from './components/AuthGate'
+import { getSupabase } from './lib/supabase'
 import { GlobalSettings } from './components/GlobalSettings'
 import { AuthDiagnostics } from './components/AuthDiagnostics'
 import { WeeklyBriefing } from './components/WeeklyBriefing'
@@ -27,6 +29,14 @@ export default function App() {
   const [state, setState] = useState<DashboardState>(() => loadState())
   const [pickerIndex, setPickerIndex] = useState<number | null>(null)
   const [showGlobalSettings, setShowGlobalSettings] = useState(false)
+  const [account, setAccount] = useState<string | null>(null)
+  useEffect(() => {
+    const c = getSupabase()
+    if (!c) return
+    void c.auth.getSession().then(({ data }) => setAccount(data.session?.user.email ?? null))
+    const { data: sub } = c.auth.onAuthStateChange((_e, s) => setAccount(s?.user.email ?? null))
+    return () => sub.subscription.unsubscribe()
+  }, [])
   const [showDiagnostics, setShowDiagnostics] = useState(false)
   // Why Google sign-in last failed — a sentence, so it gets its own row.
   const [authProblem, setAuthProblem] = useState('')
@@ -225,6 +235,14 @@ export default function App() {
             onReload={() => setDigestReload((n) => n + 1)}
             onSettings={() => setShowGlobalSettings(true)}
             onDiagnostics={() => setShowDiagnostics(true)}
+            account={account}
+            onSignOut={() => {
+              if (confirm('Sign out of Nexus on this device? Your data stays here and in your account.')) void getSupabase()?.auth.signOut()
+            }}
+            onSignIn={() => {
+              leaveLocalOnly()
+              location.reload()
+            }}
             onPlannerExchange={() => {
               localStorage.setItem('nexus.planner.view', JSON.stringify({ name: 'exchange' }))
               switchMode('planner')

@@ -15,6 +15,10 @@ export interface ActionsMenuProps {
   onDiagnostics: () => void
   /** Opens the planner's Excel / PDF export and import. */
   onPlannerExchange?: () => void
+  /** Signed-in account (email), or null when using this device only. */
+  account?: string | null
+  onSignOut?: () => void
+  onSignIn?: () => void
 }
 
 function digestSync(): boolean {
@@ -37,6 +41,9 @@ export function ActionsMenu({
   onSettings,
   onDiagnostics,
   onPlannerExchange,
+  account,
+  onSignOut,
+  onSignIn,
 }: ActionsMenuProps) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
@@ -108,6 +115,18 @@ export function ActionsMenu({
           <button className="menu__item" role="menuitem" onClick={run(onSettings)}>
             ⚙ Settings
           </button>
+          <div className="menu__sep" />
+          {account && <div className="menu__note" title={account}>Signed in as {account}</div>}
+          {account && onSignOut && (
+            <button className="menu__item" role="menuitem" onClick={run(onSignOut)}>
+              ⎋ Sign out
+            </button>
+          )}
+          {!account && onSignIn && (
+            <button className="menu__item" role="menuitem" onClick={run(onSignIn)}>
+              🔑 Sign in to sync across devices
+            </button>
+          )}
         </div>
       )}
     </div>
