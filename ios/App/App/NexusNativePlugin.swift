@@ -44,7 +44,8 @@ class NexusNativePlugin: CAPPlugin, CAPBridgedPlugin {
             }
             call.resolve(["value": value])
         case errSecItemNotFound:
-            call.resolve()
+            // An empty object: a bare resolve() reaches JavaScript as undefined.
+            call.resolve([:])
         default:
             call.reject("Keychain read failed (\(status))")
         }
