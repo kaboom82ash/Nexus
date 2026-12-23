@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { defineWidget, type WidgetProps, type WidgetSettingsProps } from './types'
 import { runPrompt, isLlmMock, listAccountAgents } from '../lib/llm'
 import { makeId } from '../lib/id'
+import { useIsPhone } from '../lib/hooks'
 
 interface Agent {
   id: string
@@ -70,6 +71,7 @@ function AgentsBody({ config, title }: WidgetProps<AgentsConfig>) {
   const mounted = useRef(true)
   const abortRef = useRef<AbortController | null>(null)
   const mock = isLlmMock()
+  const phone = useIsPhone()
 
   useEffect(() => {
     mounted.current = true
@@ -158,7 +160,7 @@ function AgentsBody({ config, title }: WidgetProps<AgentsConfig>) {
         <textarea
           className="agents__input"
           rows={1}
-          placeholder="Prompt (⌘/Ctrl+Enter to send)"
+          placeholder={phone ? 'Prompt' : 'Prompt (⌘/Ctrl+Enter to send)'}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={onKeyDown}

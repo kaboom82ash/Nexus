@@ -14,11 +14,16 @@ import { DashboardGrid } from './components/DashboardGrid'
 import { WidgetPicker } from './components/WidgetPicker'
 import { GmailAuthBar } from './components/GmailAuthBar'
 import { GlobalSettings } from './components/GlobalSettings'
+import { isNative, shareTextFile } from './lib/native'
+import { useIsPhone } from './lib/hooks'
 
 export default function App() {
   const [state, setState] = useState<DashboardState>(() => loadState())
   const [pickerIndex, setPickerIndex] = useState<number | null>(null)
   const [showGlobalSettings, setShowGlobalSettings] = useState(false)
+  // Bumped when settings close, so the Gmail status re-reads the client ID.
+  const [settingsVersion, setSettingsVersion] = useState(0)
+  const phone = useIsPhone()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -120,6 +125,13 @@ export default function App() {
   // --- dashboard import / export -----------------------------------------
   const doExport = () => {
     const json = exportDashboard(state, new Date().toISOString())
+    if (isNative) {
+      // Web views can't download blobs.
+      shareTextFile('nexus-dashboard.json', json).catch((e) =>
+        alert(e instanceof Error ? e.message : 'Export failed'),
+      )
+      return
+    }
     const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -144,38 +156,49 @@ export default function App() {
     reader.readAsText(file)
   }
 
+  const openImport = () => fileInputRef.current?.click()
+
   const filledCount = activeTab.tiles.filter(Boolean).length
 
+  const tabBar = (
+    <TabBar
+      tabs={state.tabs}
+      activeTabId={state.activeTabId}
+      onSelect={selectTab}
+      onAdd={addTab}
+      onRemove={removeTab}
+      onRename={renameTab}
+      phone={phone}
+    />
+  )
+
   return (
-    <div className="app">
+    <div className={`app ${phone ? 'app--phone' : ''}`}>
       <header className="app__header">
         <div className="brand">
           <span className="brand__mark">◲</span>
           <span className="brand__name">Nexus</span>
         </div>
-        <TabBar
-          tabs={state.tabs}
-          activeTabId={state.activeTabId}
-          onSelect={selectTab}
-          onAdd={addTab}
-          onRemove={removeTab}
-          onRename={renameTab}
-        />
+        {!phone && tabBar}
         <div className="app__meta">
-          <GmailAuthBar />
-          <span className="app__count">
-            {filledCount}/{activeTab.tiles.length} tiles
-          </span>
-          <button className="btn btn--sm" onClick={doExport} title="Export dashboard">
-            Export
-          </button>
-          <button
-            className="btn btn--sm"
-            onClick={() => fileInputRef.current?.click()}
-            title="Import dashboard"
-          >
-            Import
-          </button>
+          <GmailAuthBar key={settingsVersion} />
+          {!phone && (
+            <>
+              <span className="app__count">
+                {filledCount}/{activeTab.tiles.length} tiles
+              </span>
+              <button className="btn btn--sm" onClick={doExport} title="Export dashboard">
+                Export
+              </button>
+              <button
+                className="btn btn--sm"
+                onClick={openImport}
+                title="Import dashboard"
+              >
+                Import
+              </button>
+            </>
+          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -200,8 +223,11 @@ export default function App() {
           onRemove={removeWidget}
           onUpdate={updateTile}
           onMove={moveWidget}
+          phone={phone}
         />
       </main>
+
+      {phone && <nav className="app__tabs">{tabBar}</nav>}
 
       {pickerIndex !== null && (
         <WidgetPicker
@@ -212,7 +238,13 @@ export default function App() {
       )}
 
       {showGlobalSettings && (
-        <GlobalSettings onClose={() => setShowGlobalSettings(false)} />
+        <GlobalSettings
+          onClose={() => {
+            setShowGlobalSettings(false)
+            setSettingsVersion((v) => v + 1)
+          }}
+          backup={phone ? { onExport: doExport, onImport: openImport } : undefined}
+        />
       )}
     </div>
   )

@@ -3,6 +3,7 @@ import { Modal } from './Modal'
 import type { WidgetDefinition } from '../widgets/types'
 import type { TileCustom, WidgetInstance } from '../lib/types'
 import { tileToExport } from '../lib/storage'
+import { isNative, shareTextFile } from '../lib/native'
 
 interface Props {
   instance: WidgetInstance
@@ -35,6 +36,7 @@ export function TileCustomizeModal({ instance, def, onSave, onClose }: Props) {
   const copyJson = async () => {
     const json = JSON.stringify(tileToExport({ ...instance, config, custom }), null, 2)
     try {
+      if (isNative) return await shareTextFile(`nexus-tile-${instance.type}.json`, json)
       await navigator.clipboard.writeText(json)
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
@@ -98,7 +100,7 @@ export function TileCustomizeModal({ instance, def, onSave, onClose }: Props) {
         <p className="settings__hint">
           Save this tile (type + settings) to reuse elsewhere.{' '}
           <button className="btn btn--sm" onClick={copyJson}>
-            {copied ? 'Copied ✓' : 'Copy tile JSON'}
+            {copied ? 'Copied ✓' : isNative ? 'Share tile JSON' : 'Copy tile JSON'}
           </button>
         </p>
 

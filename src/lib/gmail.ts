@@ -7,11 +7,19 @@
  *  - LIVE: a Google OAuth Client ID is configured (via VITE_GOOGLE_CLIENT_ID
  *    at build time, or saved in the UI at runtime). Uses Google Identity
  *    Services to get a `gmail.readonly` access token and calls the Gmail REST
- *    API directly from the browser — no backend required.
+ *    API directly from the browser — no backend required. In the iOS app,
+ *    tokens come from the native sign-in flow in nativeAuth.ts instead.
  */
+import { googleFetch, isNative } from './native'
+import { KEYS, kvGet, kvSet } from './kv'
+import {
+  clearRefreshTokens,
+  refreshNativeToken,
+  revokeNativeToken,
+  signInNative,
+} from './nativeAuth'
 
 const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
-const CLIENT_ID_KEY = 'nexus.google.clientId'
 const GIS_SRC = 'https://accounts.google.com/gsi/client'
 
 /** How many message ids we page through before reporting a capped count. */
@@ -34,15 +42,18 @@ export interface InboxStats {
 // ---------------------------------------------------------------------------
 
 function envClientId(): string {
-  const v = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''
-  return v.trim()
+  // The app and the website need different OAuth client types.
+  const v = isNative
+    ? import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID
+    : import.meta.env.VITE_GOOGLE_CLIENT_ID
+  return (v ?? '').trim()
 }
 
 export function getClientId(): string {
   const fromEnv = envClientId()
   if (fromEnv) return fromEnv
   try {
-    return (localStorage.getItem(CLIENT_ID_KEY) ?? '').trim()
+    return (kvGet(KEYS.googleClientId) ?? '').trim()
   } catch {
     return ''
   }
@@ -50,14 +61,13 @@ export function getClientId(): string {
 
 export function setClientId(id: string): void {
   try {
-    const trimmed = id.trim()
-    if (trimmed) localStorage.setItem(CLIENT_ID_KEY, trimmed)
-    else localStorage.removeItem(CLIENT_ID_KEY)
+    kvSet(KEYS.googleClientId, id.trim() || null)
   } catch {
     // ignore storage errors
   }
   // A changed client id invalidates every cached token (all scopes).
   clearAllScopeTokens()
+  if (isNative) clearRefreshTokens()
 }
 
 export function isMockMode(): boolean {
@@ -149,13 +159,11 @@ interface CachedToken {
 // Additional scope for sending mail (used by the direct Evernote converter).
 const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send'
 
-const TOKENS_KEY = 'nexus.google.tokens'
-
 type TokenMap = Record<string, CachedToken>
 
 function loadTokens(): TokenMap {
   try {
-    const raw = localStorage.getItem(TOKENS_KEY)
+    const raw = kvGet(KEYS.googleTokens)
     if (raw) {
       const parsed = JSON.parse(raw) as TokenMap
       if (parsed && typeof parsed === 'object') return parsed
@@ -171,11 +179,7 @@ let tokens: TokenMap = loadTokens()
 
 function persistTokens(): void {
   try {
-    if (Object.keys(tokens).length) {
-      localStorage.setItem(TOKENS_KEY, JSON.stringify(tokens))
-    } else {
-      localStorage.removeItem(TOKENS_KEY)
-    }
+    kvSet(KEYS.googleTokens, Object.keys(tokens).length ? JSON.stringify(tokens) : null)
   } catch {
     /* storage unavailable — in-memory tokens still work for this session */
   }
@@ -264,6 +268,7 @@ async function requestToken(
 async function acquireToken(scope: string, interactive: boolean): Promise<string> {
   const clientId = getClientId()
   if (!clientId) throw new Error('No Google Client ID configured')
+  if (isNative) return acquireNativeToken(clientId, scope, interactive)
 
   const google = await loadGis()
   return new Promise<string>((resolve, reject) => {
@@ -315,6 +320,26 @@ async function acquireToken(scope: string, interactive: boolean): Promise<string
       finish(() => reject(e instanceof Error ? e : new Error('Authorization failed')))
     }
   })
+}
+
+async function acquireNativeToken(
+  clientId: string,
+  scope: string,
+  interactive: boolean,
+): Promise<string> {
+  let result = await refreshNativeToken(clientId, scope)
+  if (!result) {
+    if (!interactive) throw new NeedsConnectError()
+    result = await signInNative(clientId, scope)
+  }
+  setScopeToken(scope, {
+    token: result.token,
+    expiresAt: Date.now() + result.expiresInSec * 1000,
+  })
+  if (interactive && scope === GMAIL_SCOPE) {
+    window.dispatchEvent(new Event('nexus:gmail-token'))
+  }
+  return result.token
 }
 
 /** Read-only Gmail access token (inbox reading widgets). */
@@ -387,6 +412,11 @@ export function disconnect(): void {
   const toRevoke = Object.values(tokens).map((t) => t.token)
   tokens = {}
   persistTokens()
+  if (isNative) {
+    // Revoking a refresh token also kills the access tokens made from it.
+    for (const tok of clearRefreshTokens()) revokeNativeToken(tok).catch(() => {})
+    return
+  }
   if (window.google?.accounts?.oauth2) {
     for (const tok of toRevoke) window.google.accounts.oauth2.revoke(tok)
   }
@@ -422,7 +452,7 @@ export async function sendGmailMessage(opts: SendMailOptions): Promise<void> {
     `MIME-Version: 1.0\r\n` +
     `Content-Type: text/plain; charset=UTF-8\r\n\r\n` +
     body
-  const res = await fetch(
+  const res = await googleFetch(
     'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
     {
       method: 'POST',
@@ -474,7 +504,7 @@ async function countMessages(
     url.searchParams.set('maxResults', String(PAGE_SIZE))
     if (pageToken) url.searchParams.set('pageToken', pageToken)
 
-    const res = await fetch(url.toString(), {
+    const res = await googleFetch(url.toString(), {
       headers: { Authorization: `Bearer ${token}` },
     })
     if (res.status === 401) {
@@ -682,7 +712,7 @@ async function listMessageIds(
     url.searchParams.set('q', query)
     url.searchParams.set('maxResults', String(Math.min(PAGE_SIZE, cap)))
     if (pageToken) url.searchParams.set('pageToken', pageToken)
-    const res = await fetch(url.toString(), {
+    const res = await googleFetch(url.toString(), {
       headers: { Authorization: `Bearer ${token}` },
     })
     if (res.status === 401) {
@@ -708,7 +738,7 @@ async function getMessageMeta(
   for (const h of ['From', 'Subject', 'Date', 'List-Unsubscribe']) {
     url.searchParams.append('metadataHeaders', h)
   }
-  const res = await fetch(url.toString(), {
+  const res = await googleFetch(url.toString(), {
     headers: { Authorization: `Bearer ${token}` },
   })
   if (res.status === 401) {
@@ -820,7 +850,7 @@ async function countEstimate(token: string, query: string): Promise<number> {
   const url = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages')
   url.searchParams.set('q', query)
   url.searchParams.set('maxResults', '1')
-  const res = await fetch(url.toString(), {
+  const res = await googleFetch(url.toString(), {
     headers: { Authorization: `Bearer ${token}` },
   })
   if (res.status === 401) {
@@ -883,7 +913,7 @@ async function listPage(
   url.searchParams.set('q', query)
   url.searchParams.set('maxResults', String(pageSize))
   if (pageToken) url.searchParams.set('pageToken', pageToken)
-  const res = await fetch(url.toString(), {
+  const res = await googleFetch(url.toString(), {
     headers: { Authorization: `Bearer ${token}` },
   })
   if (res.status === 401) {

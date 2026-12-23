@@ -6,8 +6,7 @@ import {
   TILES_PER_PAGE,
 } from './types'
 import { makeId } from './id'
-
-const STORAGE_KEY = 'nexus.dashboard.v1'
+import { KEYS, kvGet, kvSet } from './kv'
 
 export function emptyTiles(): (null)[] {
   return Array.from({ length: TILES_PER_PAGE }, () => null)
@@ -31,7 +30,7 @@ function normalizeTab(tab: DashboardTab): DashboardTab {
 
 export function loadState(): DashboardState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = kvGet(KEYS.dashboard)
     if (!raw) return defaultState()
     const parsed = JSON.parse(raw) as DashboardState
     if (!parsed?.tabs?.length) return defaultState()
@@ -47,7 +46,7 @@ export function loadState(): DashboardState {
 
 export function saveState(state: DashboardState): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    kvSet(KEYS.dashboard, JSON.stringify(state))
   } catch {
     // storage full / unavailable — non-fatal for an in-session dashboard
   }

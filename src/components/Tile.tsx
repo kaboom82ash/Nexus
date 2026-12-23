@@ -14,6 +14,8 @@ interface TileProps {
     patch: { config?: Record<string, unknown>; custom?: TileCustom },
   ) => void
   onMove: (from: number, to: number) => void
+  /** Phone layout: grid indexes of the neighbouring tiles in the feed. */
+  feed?: { prev?: number; next?: number }
 }
 
 export function Tile({
@@ -23,6 +25,7 @@ export function Tile({
   onRemove,
   onUpdate,
   onMove,
+  feed,
 }: TileProps) {
   const [showSettings, setShowSettings] = useState(false)
   const [dragOver, setDragOver] = useState(false)
@@ -78,7 +81,7 @@ export function Tile({
   return (
     <div
       className={`tile tile--filled ${dragOver ? 'tile--dragover' : ''}`}
-      draggable
+      draggable={!feed}
       onDragStart={(e) => {
         e.dataTransfer.setData('text/plain', String(index))
         e.dataTransfer.effectAllowed = 'move'
@@ -93,13 +96,15 @@ export function Tile({
         </span>
       </div>
 
-      <button
-        className="tile__remove"
-        title="Remove widget"
-        onClick={() => onRemove(index)}
-      >
-        ✕
-      </button>
+      {!feed && (
+        <button
+          className="tile__remove"
+          title="Remove widget"
+          onClick={() => onRemove(index)}
+        >
+          ✕
+        </button>
+      )}
 
       <div className="tile__content">
         <TileActionsContext.Provider value={setActions}>
@@ -115,6 +120,35 @@ export function Tile({
 
       {/* Bottom bar: widget actions (refresh/reconnect) + gear */}
       <div className="tile__bar">
+        {feed && (
+          <span className="tile__feedbtns">
+            <button
+              className="tile__barbtn"
+              aria-label="Move up"
+              disabled={feed.prev === undefined}
+              onClick={() => onMove(index, feed.prev!)}
+            >
+              ↑
+            </button>
+            <button
+              className="tile__barbtn"
+              aria-label="Move down"
+              disabled={feed.next === undefined}
+              onClick={() => onMove(index, feed.next!)}
+            >
+              ↓
+            </button>
+            <button
+              className="tile__barbtn"
+              aria-label="Remove widget"
+              onClick={() => {
+                if (confirm(`Remove “${title}”?`)) onRemove(index)
+              }}
+            >
+              ✕
+            </button>
+          </span>
+        )}
         {actions.map((a) => (
           <button
             key={a.key}

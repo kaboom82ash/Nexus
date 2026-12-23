@@ -56,6 +56,17 @@ turn it off to open your mail app instead.
 - **Export / import the whole dashboard**: the header **Export** / **Import**
   buttons save and restore all tabs and tiles as a JSON file.
 
+## Run it on your iPhone
+
+`ios/` is a native iPhone app with the full dashboard in a phone layout. See
+[`ios/README.md`](ios/README.md) for installing it with Xcode and connecting
+Gmail. Without a Mac, open the hosted site in Safari and use Share → *Add to
+Home Screen*.
+
+On a phone, tiles are a single scrolling column and tabs sit at the bottom. Use
+the ↑ ↓ ✕ buttons under a tile to move or remove it, tap the current tab to
+rename or remove it, and find Export / Import under ⚙.
+
 ## Run it as a desktop app
 
 **Install from the browser (PWA).** Open the site in Chrome/Edge and click the
