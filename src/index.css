@@ -1365,3 +1365,82 @@ a.mailrow__main--link:hover .mailrow__subject {
   gap: 8px;
   margin-bottom: 14px;
 }
+.app--phone .btn--sm {
+  min-width: 40px;
+}
+.app--phone .agents__select {
+  min-height: 36px;
+}
+
+/* Phone held sideways: slimmer bars leave more room for the feed. */
+@media (max-height: 500px) {
+  .app--phone .app__header {
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: 4px;
+  }
+  .app--phone .app__tabs {
+    padding-top: 4px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+  .app__tabs .tab {
+    min-height: 38px;
+  }
+}
+
+/* ---------- Tablets: the tile grid, with finger-sized controls ---------- */
+@media (pointer: coarse) {
+  .app:not(.app--phone) .btn--sm,
+  .app:not(.app--phone) .tab,
+  .app:not(.app--phone) .mailcounts__btn,
+  .app:not(.app--phone) .agents__select {
+    min-height: 36px;
+  }
+  .app:not(.app--phone) .btn--sm,
+  .app:not(.app--phone) .tile__remove,
+  .app:not(.app--phone) .tile__barbtn,
+  .app:not(.app--phone) .tab__close,
+  .app:not(.app--phone) .widget__inline-btn,
+  .app:not(.app--phone) .mailrow__en {
+    min-width: 36px;
+  }
+  .app:not(.app--phone) .tile__remove,
+  .app:not(.app--phone) .tile__barbtn,
+  .app:not(.app--phone) .tab__close,
+  .app:not(.app--phone) .widget__inline-btn,
+  .app:not(.app--phone) .mailrow__en {
+    height: 36px;
+    font-size: 16px;
+  }
+  .app:not(.app--phone) .tile__bar {
+    height: 38px;
+  }
+  .app:not(.app--phone) .tile__content {
+    bottom: 38px;
+  }
+  .app:not(.app--phone) .swatch {
+    width: 34px;
+    height: 34px;
+  }
+  /* 16px stops iOS zooming in on focus. */
+  .app:not(.app--phone) input,
+  .app:not(.app--phone) select,
+  .app:not(.app--phone) textarea {
+    font-size: 16px;
+  }
+}
+@media (pointer: coarse) and (max-width: 900px) {
+  .app:not(.app--phone) .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (pointer: coarse) and (min-width: 901px) and (max-width: 1200px) {
+  .app:not(.app--phone) .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* Keep title-row controls clear of the always-visible remove button. */
+@media (pointer: coarse) {
+  .app:not(.app--phone) .widget__head {
+    padding-right: 32px;
+  }
+}

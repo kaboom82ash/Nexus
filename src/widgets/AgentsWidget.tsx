@@ -160,7 +160,7 @@ function AgentsBody({ config, title }: WidgetProps<AgentsConfig>) {
         <textarea
           className="agents__input"
           rows={1}
-          placeholder={phone ? 'Prompt' : 'Prompt (⌘/Ctrl+Enter to send)'}
+          placeholder={phone || matchMedia('(pointer: coarse)').matches ? 'Prompt' : 'Prompt (⌘/Ctrl+Enter to send)'}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={onKeyDown}
