@@ -10,6 +10,10 @@ What the app adds to the website:
 - Your sign-in, Google tokens and Anthropic key are kept in the Keychain. The
   rest is saved in native storage, which iOS doesn't clear.
 - Exported files open the share sheet (Files, AirDrop, Mail…).
+- Reminders appear on the Lock Screen and in Notification Center with the app
+  closed, even offline. Turn this on under Planner → Notifications. The phone
+  schedules them itself, so reminders set on another device are added the next
+  time you open the app.
 
 ## One-time setup
 
@@ -53,7 +57,7 @@ Open the site in Safari → Share → **Add to Home Screen**.
 
 ## Not available in the app
 
-- Printing / saving as PDF, separate pop-out windows, and pop-up notifications.
+- Printing / saving as PDF, and separate pop-out windows.
 - Connecting OneDrive, and folders on a computer.
 - The emailed sign-in link (it would open Safari).
 

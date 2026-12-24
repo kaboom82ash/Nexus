@@ -17,6 +17,7 @@
     "@capacitor/core": "^8.7.2",
     "@capacitor/filesystem": "^8.1.7",
     "@capacitor/ios": "^8.7.2",
+    "@capacitor/local-notifications": "^8.3.2",
     "@capacitor/preferences": "^8.0.2",
     "@capacitor/share": "^8.0.4",
     "@supabase/supabase-js": "^2.120.1",

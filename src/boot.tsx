@@ -26,6 +26,7 @@ if (!rootEl) throw new Error('Root element #root not found')
 // need it even when the planner has not been opened.
 if (isNative) {
   void import('./planner/googleServer').then(() => import('./planner/sync')).then((m) => m.startSync())
+  void import('./planner/nativeReminders').then((m) => m.startNativeReminders())
 }
 
 createRoot(rootEl).render(
@@ -55,9 +56,10 @@ if ('serviceWorker' in navigator) {
     .then((regs) => regs.filter((r) => !ours(r.active?.scriptURL ?? r.installing?.scriptURL ?? r.waiting?.scriptURL ?? '')).forEach((r) => r.unregister()))
     .catch(() => {})
   if (import.meta.env.PROD) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
-    })
+    const register = () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
+    // This file loads after main.tsx, so the page may have finished already.
+    if (document.readyState === 'complete') void register()
+    else window.addEventListener('load', () => void register())
   }
 }
 if (typeof caches !== 'undefined') {

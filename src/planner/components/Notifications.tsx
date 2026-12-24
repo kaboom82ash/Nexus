@@ -1,5 +1,6 @@
 import { alertSoundOn, playChime, setAlertSound } from './NotificationAlert'
 import { useEffect, useState } from 'react'
+import { isNative } from '../../lib/native'
 import { isAppleMobile, testPush, turnOffPush, turnOnPush, usePushState, type PushState } from '../../lib/push'
 import { store, usePlanner } from '../store'
 import { sortedProjects } from '../actions'
@@ -223,7 +224,9 @@ export function TaskReminders({ taskId, projectId, title }: { taskId: string; pr
 
 const DEVICE = isAppleMobile ? 'iPhone' : 'device'
 const PUSH_HINT: Record<PushState, string> = {
-  on: 'On. Reminders arrive within about a minute, even when Nexus is closed.',
+  on: isNative
+    ? 'On, even when Nexus is closed. Reminders you set on another device are added when you open this app.'
+    : 'On. Reminders arrive within about a minute, even when Nexus is closed.',
   off: `Get reminders ${isAppleMobile ? 'on the Lock Screen and in Notification Center' : 'on this device'}, even when Nexus is closed.`,
   blocked: isAppleMobile
     ? 'Turned off in iOS. Open the Settings app → Notifications → Nexus and turn on Allow Notifications.'
