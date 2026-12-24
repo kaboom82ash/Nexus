@@ -1,3 +1,4 @@
+import logo from '../logo.svg'
 import { useEffect, useState, type ReactNode } from 'react'
 
 /**
@@ -121,7 +122,7 @@ export function PasscodeGate({ children }: { children: ReactNode }) {
     <div className="gate">
       <form className="gate__card" onSubmit={submit}>
         <div className="gate__brand">
-          <span className="brand__mark">◲</span>
+          <img className="brand__mark" src={logo} alt="" />
           <span className="brand__name">Nexus</span>
         </div>
 

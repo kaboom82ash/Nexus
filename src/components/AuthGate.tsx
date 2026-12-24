@@ -1,3 +1,4 @@
+import logo from '../logo.svg'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { getSupabase, signInWithEmail, signInWithGoogle } from '../lib/supabase'
@@ -155,7 +156,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <div className="gate">
         <div className="gate__card gate__card--loading">
           <div className="gate__brand">
-            <span className="brand__mark">◲</span>
+            <img className="brand__mark" src={logo} alt="" />
             <span className="brand__name">Nexus</span>
           </div>
           <p className="gate__sub">Signing you in…</p>
@@ -176,7 +177,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     <div className="gate">
       <div className="gate__card">
         <div className="gate__brand">
-          <span className="brand__mark">◲</span>
+          <img className="brand__mark" src={logo} alt="" />
           <span className="brand__name">Nexus</span>
         </div>
         <h1 className="gate__title">Sign in to Nexus</h1>
