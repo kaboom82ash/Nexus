@@ -1,3 +1,4 @@
+import logo from './logo.svg'
 import { openNotifications, releasePush } from './lib/push'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { DashboardState, TileCustom, WidgetInstance } from './lib/types'
@@ -210,7 +211,7 @@ export default function App() {
           </button>
         )}
         <div className="brand">
-          <span className="brand__mark">◲</span>
+          <img className="brand__mark" src={logo} alt="" />
           <span className="brand__name">Nexus</span>
         </div>
         <div className="modeswitch" role="tablist">
