@@ -23,6 +23,7 @@ import { DOW_SHORT } from '../dates'
 import { CLAUDE_MODEL, hasClaudeKey, setClaudeKey } from '../claude'
 import { Card, errorText, useAsync, useNav } from '../ui'
 import { isMockMode } from '../../lib/gmail'
+import { isNative } from '../../lib/native'
 import { keepSignedIn, refreshServerStatus, stopServerSignIn, useServerSignIn } from '../googleServer'
 import { COLLECTIONS, type PlannerData } from '../types'
 
@@ -271,19 +272,23 @@ function SupabaseCard() {
             <button className="btn btn--primary" onClick={() => signInWithGoogle().catch((e) => setMsg(errorText(e)))}>
               Sign in with Google
             </button>
-            <input placeholder="or your email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <button
-              className="btn"
-              disabled={!email.includes('@')}
-              onClick={() =>
-                signInWithEmail(email).then(
-                  () => setMsg('Check your email for the sign-in link.'),
-                  (e) => setMsg(errorText(e)),
-                )
-              }
-            >
-              Email me a link
-            </button>
+            {!isNative && (
+              <>
+                <input placeholder="or your email" value={email} onChange={(e) => setEmail(e.target.value)} />
+                <button
+                  className="btn"
+                  disabled={!email.includes('@')}
+                  onClick={() =>
+                    signInWithEmail(email).then(
+                      () => setMsg('Check your email for the sign-in link.'),
+                      (e) => setMsg(errorText(e)),
+                    )
+                  }
+                >
+                  Email me a link
+                </button>
+              </>
+            )}
           </>
         )}
         {status.email && (

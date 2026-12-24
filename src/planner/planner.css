@@ -8837,6 +8837,9 @@ body.is-resizing iframe { pointer-events: none; }
     font-size: 10px;
     line-height: 1;
   }
+  /* "Connect" is a word, too long for the badge. */
+  .svc--off .svc__state { font-size: 0; }
+  .svc--off .svc__state::before { content: '+'; font-size: 12px; }
 
   /* segmented filters scroll instead of squashing their labels */
   .pl-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -8856,4 +8859,55 @@ body.is-resizing iframe { pointer-events: none; }
 @media (max-width: 380px) {
   .app__header { gap: 6px; padding: 8px; }
   .modeswitch__btn { padding: 5px 7px; font-size: 12px; }
+}
+
+/* iOS zooms the page when you focus a field with text smaller than 16px. */
+@media (max-width: 760px) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* =====================================================================
+   Notch, rounded corners and home bar. These are 0 wherever they don't apply.
+   ===================================================================== */
+.app {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.app__main {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.app__main--home {
+  padding-bottom: 0;
+}
+.gate {
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+}
+.gatebar {
+  padding-top: calc(8px + env(safe-area-inset-top));
+}
+.modal__backdrop {
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+@media (max-width: 1100px) {
+  .planner.has-panel .tpanel {
+    padding-top: env(safe-area-inset-top);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+@media (max-width: 760px) {
+  .planner .pnav {
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-left: calc(8px + env(safe-area-inset-left));
+  }
+  .pmain {
+    padding-bottom: calc(90px + env(safe-area-inset-bottom));
+  }
+  .pl-toast {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+  }
 }

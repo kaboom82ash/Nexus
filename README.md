@@ -1030,3 +1030,8 @@ for the briefing page to call — see the comment there for the contract.
 2. Add it to the array in `src/widgets/registry.ts`.
 
 That's it — it appears in the "Add a widget" picker automatically.
+
+## iPhone app
+
+`ios/` is a native iPhone app with the whole site inside it, planner included.
+See [`ios/README.md`](ios/README.md) for installing and signing in.

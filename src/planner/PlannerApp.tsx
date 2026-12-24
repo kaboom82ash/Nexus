@@ -4,6 +4,7 @@ import { AssistantView } from './views/Assistant'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { usePlanner } from './store'
 import { PROJECT_MIME, compareTasks, projectTree, setProjectParent, workstreamsOf } from './actions'
+import { isNative } from '../lib/native'
 import { startSync, useSyncStatus } from './sync'
 import './googleServer'
 import { NavContext, ProjectDot, UndoToast, type Nav, type View } from './ui'
@@ -408,7 +409,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                   <span className="pnav__icon">{it.icon}</span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
                 </button>
-                {pop && (
+                {pop && !isNative && (
                   <button
                     className="pnav__pop"
                     onClick={() => openPopout(pop)}

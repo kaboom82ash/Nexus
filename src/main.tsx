@@ -1,63 +1,30 @@
-import { StrictMode, Suspense, lazy } from 'react'
-import { createRoot } from 'react-dom/client'
-import App from './App'
-import { AuthGate } from './components/AuthGate'
-import { keepPushRegistered, openNotifications } from './lib/push'
 import './index.css'
 import './planner/planner.css'
+import { followThemeInStatusBar, isNative, routeGoogleFetch, shareDownloads } from './lib/native'
 
-const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ default: m.PlannerApp })))
-
-// "?popout=calendar" opens one planner view on its own, for a second window beside the main one.
-const POPOUTS = ['calendar', 'timeline', 'routines', 'contacts'] as const
-const popoutParam = new URLSearchParams(location.search).get('popout')
-const popout = POPOUTS.find((v) => v === popoutParam)
-
-// Tapping a reminder when Nexus was closed opens it at "?open=notifications".
-if (new URLSearchParams(location.search).get('open') === 'notifications') {
-  openNotifications()
-  history.replaceState(null, '', location.pathname + location.hash)
-}
-if (!popout) keepPushRegistered()
-
-const rootEl = document.getElementById('root')
-if (!rootEl) throw new Error('Root element #root not found')
-
-createRoot(rootEl).render(
-  <StrictMode>
-    <AuthGate>
-      {popout ? (
-        <div className="app app--popout">
-          <Suspense fallback={<main className="app__main">Loading…</main>}>
-            <PlannerApp popout={popout} />
-          </Suspense>
-        </div>
-      ) : (
-        <App />
-      )}
-    </AuthGate>
-  </StrictMode>,
-)
-
-// Offline copy (public build only): `sw.js` keeps the app on this device so it
-// opens without a connection. It fetches pages from the network first, so it
-// cannot pin an old version. Anything left by an earlier, different worker is
-// removed.
-if ('serviceWorker' in navigator) {
-  const ours = (url: string) => url.endsWith('/sw.js')
-  navigator.serviceWorker
-    .getRegistrations()
-    .then((regs) => regs.filter((r) => !ours(r.active?.scriptURL ?? r.installing?.scriptURL ?? r.waiting?.scriptURL ?? '')).forEach((r) => r.unregister()))
-    .catch(() => {})
-  if (import.meta.env.PROD) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
-    })
+async function start() {
+  if (isNative) {
+    document.documentElement.classList.add('is-native')
+    // The rest of the app reads saved state while it loads, so storage first.
+    await (await import('./lib/nativeStorage')).setUpNativeStorage()
+    routeGoogleFetch()
+    shareDownloads()
+    followThemeInStatusBar()
   }
+  await import('./boot')
 }
-if (typeof caches !== 'undefined') {
-  caches
-    .keys()
-    .then((keys) => keys.filter((k) => !k.startsWith('nexus-offline-')).forEach((k) => caches.delete(k)))
-    .catch(() => {})
-}
+
+start().catch((e) => {
+  // Don't carry on with empty storage: it could overwrite what is saved.
+  console.error(e)
+  const box = document.createElement('div')
+  box.className = 'boot-error'
+  const text = document.createElement('p')
+  text.textContent = 'Nexus couldn’t load. Your saved data has not been changed.'
+  const again = document.createElement('button')
+  again.className = 'btn'
+  again.textContent = 'Try again'
+  again.onclick = () => location.reload()
+  box.append(text, again)
+  document.getElementById('root')?.replaceChildren(box)
+})
