@@ -25,6 +25,7 @@ import { ProjectRoutines, RoutineHoursLine, SessionEditor } from './Routines'
 import { Gantt } from './Timeline'
 import { CalendarView } from './CalendarView'
 import { HeaderSummary, Quicklinks, StylePanel } from '../components/ProjectHeader'
+import { ProjectScheduleCard, ScheduleSummary } from '../components/ProjectSchedule'
 import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
 import type { Project } from '../types'
@@ -744,7 +745,12 @@ export function ProjectDashboard({ id }: { id: string }) {
           )}
         </div>
         {headFolded ? (
-          <HeaderSummary ids={fam} emailQuery={emailQuery} />
+          <>
+            <HeaderSummary ids={fam} emailQuery={emailQuery} />
+            <div className="hsum hsum--sched">
+              <ScheduleSummary ids={fam} onOpen={() => foldHead(false)} />
+            </div>
+          </>
         ) : (
           <>
             <div className="phead__goal">
@@ -773,6 +779,7 @@ export function ProjectDashboard({ id }: { id: string }) {
               </span>
             </div>
             <ProgressBar value={s.total ? s.done / s.total : 0} color={project.color} />
+            <ProjectScheduleCard ids={fam} projectId={id} />
             <StylePanel project={project} hasKids={kids.length > 0} />
             <input
               className="phead__qa"

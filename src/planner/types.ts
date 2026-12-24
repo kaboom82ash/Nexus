@@ -40,6 +40,14 @@ export interface CadenceSchedule {
   ordinal?: number | null
   /** How many occurrences to keep booked ahead. */
   count: number
+  /**
+   * Where each occurrence goes: 'fixed' at `time` on the chosen day (default),
+   * 'session' inside one of the project's work sessions (`sessionId`, or any of
+   * the project's / workstream's sessions when null), or 'next' at the first
+   * open time slot in each period.
+   */
+  mode?: 'fixed' | 'session' | 'next' | null
+  sessionId?: string | null
 }
 
 interface Base {

@@ -501,15 +501,26 @@ this device straight away; the setup steps below are optional.
   last done, the next one, and the history of each period with its output file.
   Each new copy keeps the expected outcome and file name, ready for the next
   file.
-- **Book at the cadence.** In the same section, choose when it is worked on
-  (every work day; a weekday each week; the first to fourth or last weekday or
-  work day of each month or quarter; once a year) and a time. Then book the
-  next sessions. A session whose time is taken moves to the first free time that
-  day. Sessions are pinned work blocks (neon yellow until copied to Google).
-  When an occurrence is done, its later sessions move to the next copy, which
-  is due on its first session. The routine books ahead again to keep the chosen
-  number of sessions. **🗓 Schedule next free slot** and **When it fits** still
-  chart one-off time.
+- **Routine setup.** The same section is a five-step form:
+  1. **How often**: Daily, Weekly, Monthly, Quarterly or Yearly.
+  2. **When it gets done**: **🟦 In a project work session** (any of the
+     workstream's or project's sessions, or one you pick; **＋ Add a work
+     session** right there), **🟩 Next open time slot** (the first free time
+     each period, around your calendar), or **⏰ A set day and time** (a weekday
+     each week; the first to fourth or last weekday or work day of each month or
+     quarter; once a year).
+  3. **Effort**: how long each time takes, how many to keep booked ahead, and
+     the start date.
+  4. **What it produces**: nothing, a document, a follow-up task or a worksheet
+     (⚙ More opens the worksheet and prompt settings).
+  5. **Preview** of the next sessions before anything is booked, marked 🟦 in a
+     session, 🟩 next open slot (also when the session that period is full) or
+     ⚠️ nothing open that period.
+  A one-line summary sits above **📅 Save & book** (or **Save only**). Sessions
+  are pinned work blocks (neon yellow until copied to Google). When an
+  occurrence is done, its later sessions move to the next copy, and the routine
+  books ahead again the same way to keep the chosen number.
+  **🗓 Schedule next free slot** and **When it fits** still chart one-off time.
 - **Open slots on a day.** In **When it fits**, click a day to list every open
   time that day that is exactly as long as the task (rounded up to 15 minutes),
   from the workstream's slots, the project's slots and free work time. Click one
@@ -730,8 +741,13 @@ this device straight away; the setup steps below are optional.
   collapsible *Style & setup* panel. **▴ Summary** folds the header into a
   summary: routines done, time spent, total work, last work sessions, last
   work product and what may need a reply (follow-up tasks plus recent unread
-  Gmail threads matching the project). The icon bar under it jumps to any
-  tile. Routines are the first tile.
+  Gmail threads matching the project), plus a **📆 Schedule** line: work
+  sessions, hours a week, hours booked this week, routine sessions ahead, the
+  next session and a M–S strip of the days with sessions (click it to open the
+  details). With details shown, **📆 Project schedule** lays out this week day
+  by day: the work sessions (click one to edit) and the booked work (🔁 for
+  routines), then what's coming up, with **＋ Work session**. The icon bar under
+  it jumps to any tile. Routines are the first tile.
 - **Calendars on dashboards.** The calendars on Home and the project
   dashboard have a chip per Google calendar and per planner layer to show or
   hide each one.

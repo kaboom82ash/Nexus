@@ -1,6 +1,7 @@
 import { store, newId } from './store'
 import { addDays, atMinutes, periodKey, periodStart, startOfDay, stepPeriod, timeToMinutes, ymd } from './dates'
 import { busyOn, suggestSlots } from './slots'
+import { sessionIntervals, subtract } from './scheduler'
 import { setNextCopyHook, setTaskRepeat } from './actions'
 import type { Cadence, CadenceSchedule, Task } from './types'
 
@@ -70,7 +71,29 @@ export function cadenceDates(cadence: Cadence, sch: CadenceSchedule, count: numb
   return out
 }
 
+/** The work sessions a routine can use: the chosen one, else the workstream's, else the project's. */
+export function sessionsFor(task: Pick<Task, 'projectId' | 'workstreamId'>, sch?: Pick<CadenceSchedule, 'sessionId'> | null) {
+  const all = store.list('routineSessions').filter((x) => x.projectId === task.projectId)
+  if (sch?.sessionId) return all.filter((x) => x.id === sch.sessionId)
+  const ws = all.filter((x) => x.workstreamId === task.workstreamId)
+  return ws.length ? ws : all.filter((x) => !x.workstreamId).length ? all.filter((x) => !x.workstreamId) : all
+}
+
+export function sessionText(x: { label: string; weekdays: number[]; startTime: string; minutes: number }) {
+  const days = [1, 2, 3, 4, 5, 6, 0].filter((d) => x.weekdays.includes(d)).map((d) => new Date(2024, 0, 7 + d).toLocaleDateString(undefined, { weekday: 'short' }))
+  const st = atMinutes(new Date(), timeToMinutes(x.startTime))
+  const en = new Date(st.getTime() + x.minutes * 60_000)
+  const t = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return `${x.label || 'Work session'} · ${days.join(' ') || 'no days'} ${t(st)}–${t(en)}`
+}
+
 export function describeSchedule(cadence: Cadence, sch: CadenceSchedule): string {
+  if (sch.mode === 'session' || sch.mode === 'next') {
+    const unit = { daily: 'work day', weekly: 'week', monthly: 'month', quarterly: 'quarter', yearly: 'year' }[cadence]
+    if (sch.mode === 'next') return `the next open time slot each ${unit}`
+    const s = sch.sessionId ? store.get('routineSessions', sch.sessionId) : undefined
+    return `${cadence === 'daily' ? 'each work day' : `once a ${unit}`} in ${s ? `the “${s.label || 'work session'}” session` : 'the project’s work sessions'}`
+  }
   const day = sch.weekday == null ? null : new Date(2024, 0, 7 + sch.weekday).toLocaleDateString(undefined, { weekday: 'long' })
   const t = atMinutes(new Date(), timeToMinutes(sch.time)).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   const ord = ORDINALS.find((o) => o.value === (sch.ordinal ?? 1))?.label.toLowerCase() ?? 'first'
@@ -111,8 +134,7 @@ export function bookCadence(taskId: string, cadence: Cadence, sch: CadenceSchedu
     const anchor = open.dueDate ? new Date(open.dueDate + 'T12:00') : new Date()
     let moved = 0
     const starts: Date[] = []
-    for (const at of cadenceDates(cadence, sch, Math.max(1, Math.min(24, sch.count)), new Date(), anchor)) {
-      const r = bookOne(open, at)
+    for (const r of planOccurrences(open, cadence, sch, new Date(), anchor, true)) {
       if (r.moved) moved++
       starts.push(r.start)
     }
@@ -120,6 +142,100 @@ export function bookCadence(taskId: string, cadence: Cadence, sch: CadenceSchedu
     if (starts.length) store.patch('tasks', open.id, { dueDate: ymd(starts[0]) })
     return { booked: starts.length, moved, first: starts[0] ?? null }
   })
+}
+
+export interface PlannedOccurrence {
+  start: Date
+  end: Date
+  moved: boolean
+  /** Why it went where it did: 'fixed', 'session', 'next', or 'none' (nothing open that period). */
+  how: 'fixed' | 'session' | 'next' | 'none'
+}
+
+/** Period starts from `from` for the next `count` periods (work days only for daily). */
+function periodsFrom(cadence: Cadence, count: number, from: Date): Date[] {
+  const out: Date[] = []
+  let p = periodStart(cadence, from)
+  for (let g = 0; out.length < count && g < count * 3 + 14; g++) {
+    if (cadence !== 'daily' || isWorkDay(p)) out.push(p)
+    p = cadence === 'daily' ? addDays(p, 1) : periodStart(cadence, stepPeriod(cadence, p))
+  }
+  return out
+}
+
+function periodEnd(cadence: Cadence, start: Date): Date {
+  return cadence === 'daily' ? addDays(start, 1) : periodStart(cadence, stepPeriod(cadence, start))
+}
+
+/** First open piece (whole task, else the longest usable) inside one of the sessions over [from, to). */
+function inSessions(task: Task, sessions: ReturnType<typeof sessionsFor>, from: Date, to: Date, extraBusy: { start: number; end: number }[]): { start: number; end: number } | null {
+  const need = Math.max(0.25, task.estimateHours || 0.5) * 3_600_000
+  const floor = Math.ceil(Date.now() / (15 * 60_000)) * 15 * 60_000
+  let best: { start: number; end: number } | null = null
+  for (let d = startOfDay(from); d < to; d = addDays(d, 1)) {
+    const ivs = sessionIntervals(sessions, d, 1).map((x) => ({ start: Math.max(x.start, floor, from.getTime()), end: x.end })).filter((x) => x.end > x.start)
+    const busy = [...busyOn(d, task.id), ...extraBusy]
+    for (const gap of subtract(ivs, busy)) {
+      const len = gap.end - gap.start
+      if (len >= need) return { start: gap.start, end: gap.start + need }
+      if (len >= 15 * 60_000 && (!best || len > best.end - best.start)) best = gap
+    }
+    if (best) return best
+  }
+  return best
+}
+
+/**
+ * Where the next `sch.count` occurrences go, one per period, by the schedule's
+ * mode. With `book`, each is saved as a pinned work block as it is found.
+ * `skipPeriods` are period keys that already have a session.
+ */
+export function planOccurrences(task: Task, cadence: Cadence, sch: CadenceSchedule, from: Date, anchor: Date, book: boolean, skipPeriods?: Set<string>, minKey?: string | null): PlannedOccurrence[] {
+  const count = Math.max(1, Math.min(24, sch.count))
+  const mode = sch.mode ?? 'fixed'
+  const out: PlannedOccurrence[] = []
+  const lenMs = Math.max(0.25, task.estimateHours || 0.5) * 3_600_000
+  const held: { start: number; end: number }[] = []
+  const place = (start: number, end: number, how: PlannedOccurrence['how'], moved: boolean) => {
+    if (book) store.put('blocks', { id: newId(), updatedAt: new Date().toISOString(), taskId: task.id, start: new Date(start).toISOString(), end: new Date(end).toISOString(), pinned: true })
+    else held.push({ start, end })
+    out.push({ start: new Date(start), end: new Date(end), moved, how })
+  }
+  if (mode === 'fixed') {
+    for (const at of cadenceDates(cadence, sch, count + (skipPeriods?.size ?? 0), from, anchor)) {
+      const key = periodKey(cadence, at)
+      if (skipPeriods?.has(key) || (minKey && key < minKey)) continue
+      if (out.length >= count) break
+      if (book) {
+        const r = bookOne(task, at)
+        out.push({ start: r.start, end: new Date(r.start.getTime() + lenMs), moved: r.moved, how: 'fixed' })
+      } else out.push({ start: at, end: new Date(at.getTime() + lenMs), moved: false, how: 'fixed' })
+    }
+    return out
+  }
+  const sessions = mode === 'session' ? sessionsFor(task, sch) : []
+  for (const p of periodsFrom(cadence, count + (skipPeriods?.size ?? 0) + 2, from)) {
+    if (out.length >= count) break
+    const key = periodKey(cadence, p)
+    if (skipPeriods?.has(key) || (minKey && key < minKey)) continue
+    const end = periodEnd(cadence, p)
+    if (end.getTime() <= Date.now()) continue
+    const start = new Date(Math.max(p.getTime(), from.getTime()))
+    if (mode === 'session' && sessions.length) {
+      const got = inSessions(task, sessions, start, end, held)
+      if (got) {
+        place(got.start, got.end, 'session', false)
+        continue
+      }
+    }
+    const days = Math.max(1, Math.round((end.getTime() - startOfDay(start).getTime()) / 86_400_000))
+    const s = suggestSlots({ projectId: task.projectId, workstreamId: task.workstreamId, hours: task.estimateHours, taskId: task.id, from: start, days, perKind: 1 })
+    const alt = [s.planned[0], s.free[0]].filter(Boolean).sort((a, b) => a!.start - b!.start)[0]
+    const free = alt && alt.start < end.getTime() && !held.some((h) => h.start < alt.end && h.end > alt.start) ? alt : null
+    if (free) place(free.start, free.end, 'next', mode === 'session')
+    else out.push({ start, end: start, moved: false, how: 'none' })
+  }
+  return out
 }
 
 /** Book one session at `at`, or the first free time that day when that time is taken. */
@@ -155,13 +271,8 @@ export function topUpSessions(taskId: string) {
   const dueKey = task.dueDate ? periodKey(routine.cadence, new Date(task.dueDate + 'T12:00')) : null
   // Count from the period this copy is due in (earlier ones are done).
   const from = new Date(Math.max(Date.now(), task.dueDate ? periodStart(routine.cadence, anchor).getTime() - 1 : 0))
-  for (const at of cadenceDates(routine.cadence, sch, Math.max(1, Math.min(24, sch.count)), from, anchor)) {
-    const key = periodKey(routine.cadence, at)
-    // Periods already done (up to the one this copy is due in) need no session.
-    if (have.has(key) || (dueKey && key < dueKey)) continue
-    bookOne(task, at)
-    have.add(key)
-  }
+  const want = Math.max(0, Math.max(1, Math.min(24, sch.count)) - have.size)
+  if (want) planOccurrences(task, routine.cadence, { ...sch, count: want }, from, anchor, true, have, dueKey)
 }
 setNextCopyHook(topUpSessions)
 
