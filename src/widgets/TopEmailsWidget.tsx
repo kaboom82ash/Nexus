@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defineWidget, type WidgetProps, type WidgetSettingsProps } from './types'
 import { useTileActions } from '../components/TileActions'
-import { useRefreshOnResume } from '../lib/hooks'
 import {
   fetchInboxCounts,
   fetchEmailPage,
@@ -349,7 +348,6 @@ function TopEmailsBody({ config, title }: WidgetProps<TopEmailsConfig>) {
     [mock, loadFirst, onConnect],
   )
   useTileActions(barActions, [barActions])
-  useRefreshOnResume(() => void loadFirst(false))
 
   const onScroll = () => {
     const el = listRef.current

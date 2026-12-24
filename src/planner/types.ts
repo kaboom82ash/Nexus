@@ -1,0 +1,478 @@
+/**
+ * Planner data model. Every record has an `id` (uuid) and `updatedAt` (ISO).
+ * Field names are camelCase here and snake_case in Supabase; the sync layer
+ * converts between the two automatically.
+ */
+
+export type Priority = 'high' | 'med' | 'low'
+export type TaskStatus = 'todo' | 'doing' | 'waiting' | 'done'
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+export type Cadence = 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+export const CADENCE_ORDER: Record<Cadence, number> = { daily: 0, weekly: 1, monthly: 2, quarterly: 3, yearly: 4 }
+export const CADENCE_LABEL: Record<Cadence, string> = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly' }
+export const CADENCE_LETTER: Record<Cadence, string> = { daily: 'D', weekly: 'W', monthly: 'M', quarterly: 'Q', yearly: 'Y' }
+export const CADENCES: Cadence[] = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly']
+
+/** The file a task's outcome goes into. Only a reference is kept, never the contents. */
+export interface TaskOutput {
+  /** What done looks like, e.g. "Signed Q4 report (PDF)". */
+  expected?: string | null
+  /** File name, e.g. "Q4 report.pdf". */
+  name?: string | null
+  /** Web link (Drive, OneDrive, any URL). */
+  url?: string | null
+  /** A file in one of the project's folders: the folder source and the file's path or id there. */
+  sourceId?: string | null
+  ref?: string | null
+  /** Where the file lives: 'local' (a project folder, or this computer when ref starts with "f:"), 'gdrive', 'onedrive' or 'web'. */
+  source?: LinkSource | null
+  mime?: string | null
+  attachedAt?: string | null
+}
+
+/** When a routine is worked on, used to book its sessions ahead. */
+export interface CadenceSchedule {
+  /** HH:MM */
+  time: string
+  /** 0 = Sunday … 6 = Saturday; null = first work day of the period. */
+  weekday?: number | null
+  /** Monthly and quarterly: which one in the period (1–4), or -1 for the last. */
+  ordinal?: number | null
+  /** How many occurrences to keep booked ahead. */
+  count: number
+  /**
+   * Where each occurrence goes: 'fixed' at `time` on the chosen day (default),
+   * 'session' inside one of the project's work sessions (`sessionId`, or any of
+   * the project's / workstream's sessions when null), or 'next' at the first
+   * open time slot in each period.
+   */
+  mode?: 'fixed' | 'session' | 'next' | null
+  sessionId?: string | null
+}
+
+interface Base {
+  id: string
+  updatedAt: string
+}
+
+export interface Project extends Base {
+  name: string
+  color: string
+  icon: string
+  goal: string
+  status: 'active' | 'paused' | 'done'
+  weeklyHours: number
+  keyInfo: string
+  /** Saved Gmail search that defines "this project's email". */
+  gmailQuery: string
+  sortOrder: number
+  /** The project this one sits under (nested by drag and drop); null = top level. */
+  parentId?: string | null
+  /** Parent project: its dashboard rolls up all its sub-projects. */
+  isParent?: boolean | null
+  /** Header picture as a small JPEG data URL (downscaled in the browser). */
+  headerImage?: string | null
+  /** What to scan the inbox for (the Email tile's saved search). */
+  mailCriteria?: MailCriteria | null
+  /** The area (Work, Family…) this project belongs to. */
+  areaId?: string | null
+}
+
+/** A top-level group of projects that only rolls them up. */
+export interface Area extends Base {
+  name: string
+  icon: string
+  color: string
+  sortOrder: number
+  /** Hours a week you intend to give this area; null = no target. */
+  targetHours?: number | null
+}
+
+/** A saved setup to stamp out again: a whole project, or one routine. */
+export interface Template extends Base {
+  kind: 'project' | 'routine'
+  name: string
+  icon: string
+  description: string
+  data: Record<string, unknown>
+}
+
+/** A project's saved inbox scan. Turned into a Gmail search; only the criteria are kept. */
+export interface MailCriteria {
+  /** Senders (addresses or domains) to match; any of them. */
+  from: string[]
+  /** Words or phrases to look for, as typed. */
+  words: string
+  /** Gmail label names (tags); any of them. */
+  labels: string[]
+  hasAttachment: boolean
+  /** Only mail from the last N days; null = any time. */
+  newerThanDays: number | null
+  inboxOnly: boolean
+  /** Any other Gmail search terms. */
+  extra: string
+  /** Workstream new tasks from email go into. */
+  defaultWorkstreamId?: string | null
+}
+
+export type WsLinkKind = 'prereq' | 'post' | 'related'
+/** prereq: the other workstream must be finished first · post: the other comes after this one · related: depends on each other. */
+export interface WsLink {
+  id: string
+  kind: WsLinkKind
+}
+
+export interface Workstream extends Base {
+  projectId: string
+  name: string
+  sortOrder: number
+  /** Links to other workstreams (any project). The other side is worked out, not stored twice. */
+  links?: WsLink[] | null
+  /** Tile colour; null = the project's colour. */
+  color?: string | null
+  /** Starred workstreams sort first. */
+  starred?: boolean | null
+  /** An emoji shown beside the name. */
+  icon?: string | null
+}
+
+export interface Subtask {
+  id: string
+  title: string
+  done: boolean
+}
+
+export interface Task extends Base {
+  projectId: string
+  workstreamId: string
+  title: string
+  notes: string
+  estimateHours: number
+  priority: Priority
+  status: TaskStatus
+  /** YYYY-MM-DD */
+  dueDate: string | null
+  followUpDate: string | null
+  thisWeek: boolean
+  starred: boolean
+  recurrence: Recurrence
+  subtasks: Subtask[]
+  contactIds: string[]
+  sortOrder: number
+  createdAt: string
+  completedAt: string | null
+  /** Last time real work happened: status, checklist or notes changed, or something was linked. */
+  lastWorkedAt?: string | null
+  /** A repeating task is tracked as this routine; each copy of the task points to it. */
+  routineId?: string | null
+  /** The output file for this task's outcome. */
+  output?: TaskOutput | null
+  /** Tasks this one waits on (prerequisites). */
+  dependsOn?: string[] | null
+  /** When ▶ Start began the running timer; null when no timer runs. */
+  timerStartedAt?: string | null
+}
+
+export interface Contact extends Base {
+  name: string
+  emails: string[]
+  phone: string
+  company: string
+  role: string
+  notes: string
+}
+
+export type LinkKind = 'email' | 'file' | 'event' | 'url'
+export type LinkSource = 'gmail' | 'gdrive' | 'onedrive' | 'local' | 'calendar' | 'web'
+
+/** A reference to something outside the planner (never its contents). */
+export interface LinkedItem extends Base {
+  taskId: string | null
+  projectId: string | null
+  kind: LinkKind
+  source: LinkSource
+  externalId: string
+  title: string
+  url: string
+  /** Extra display info: snippet, date, mime type, size, folder id… */
+  meta: Record<string, unknown>
+  pinned: boolean
+}
+
+export type FileSourceKind = 'local' | 'onedrive' | 'gdrive'
+
+export interface FileSource extends Base {
+  projectId: string
+  kind: FileSourceKind
+  label: string
+  /** Folder path (desktop app), handle key (browser), or cloud folder id. */
+  ref: string
+}
+
+export interface RoutineSession extends Base {
+  /** null = a protected personal block (Family Time, Workout…). */
+  projectId: string | null
+  /** Optional: the slot belongs to one workstream of the project ("AI 9–11"). */
+  workstreamId?: string | null
+  label: string
+  /** 0 = Sunday … 6 = Saturday */
+  weekdays: number[]
+  /** "HH:MM" */
+  startTime: string
+  minutes: number
+}
+
+export interface RoutineItem extends Base {
+  /** null/undefined = a personal routine; otherwise the project it belongs to. */
+  projectId?: string | null
+  cadence: Cadence
+  section: 'planning' | 'core'
+  /** Optional Claude prompt run over the project's folder when the routine comes up. */
+  prompt?: string | null
+  /** Save the response as a Markdown file in the folder. */
+  saveToFolder?: boolean | null
+  lastRunAt?: string | null
+  /** Hours one occurrence takes. Counted apart from task hours. */
+  estimateHours?: number | null
+  /** What each occurrence should produce. */
+  outputKind?: RoutineOutputKind | null
+  /** Describes the expected output, e.g. "Status report for the client". */
+  outputNote?: string | null
+  /** The form filled in each period, when outputKind is 'worksheet'. */
+  worksheet?: Worksheet | null
+  /** YYYY-MM-DD the routine started; missed periods before it are not counted. */
+  startDate?: string | null
+  /** The workstream this routine belongs to (its ring shows on the workstream). */
+  workstreamId?: string | null
+  /** The open task of a repeating task this routine tracks. */
+  taskId?: string | null
+  /** When it is worked on, for booking sessions ahead at its cadence. */
+  schedule?: CadenceSchedule | null
+  title: string
+  sortOrder: number
+}
+
+export type RoutineOutputKind = 'none' | 'document' | 'task' | 'worksheet'
+
+/** text, number and money columns hold values; check is a tick box. */
+export type WorksheetColType = 'text' | 'number' | 'money' | 'check' | 'date'
+export interface WorksheetColumn {
+  id: string
+  name: string
+  type: WorksheetColType
+  /** template: the same every period (budget, provider). entry: filled in each time (actual, paid). */
+  role: 'template' | 'entry'
+}
+export type WorksheetValue = string | number | boolean | null
+export interface WorksheetRow {
+  id: string
+  kind: 'section' | 'item'
+  label: string
+  /** Template column values, by column id. */
+  values: Record<string, WorksheetValue>
+}
+/** A form a routine fills in each period: rows in sections, some columns fixed, some filled in. */
+export interface Worksheet {
+  columns: WorksheetColumn[]
+  rows: WorksheetRow[]
+  /** File it was imported from (name only). */
+  source?: string | null
+}
+/** One period's entries: row id → column id → value. */
+export type WorksheetEntries = Record<string, Record<string, WorksheetValue>>
+export type RoutineStatus = 'doing' | 'done' | 'skipped'
+
+export interface RoutineCheck extends Base {
+  itemId: string
+  /** "2026-12-17" | "2026-W51" | "2026-12" */
+  period: string
+  /** Missing = done (older records were plain ticks). */
+  status?: RoutineStatus | null
+  /** Hours actually spent. */
+  hours?: number | null
+  completedAt?: string | null
+  notes?: string | null
+  /** The output document: a link or a file name in the project folder. */
+  outputUrl?: string | null
+  outputName?: string | null
+  /** A follow-up task created from this occurrence. */
+  outputTaskId?: string | null
+  /** This period's worksheet entries. */
+  entries?: WorksheetEntries | null
+}
+
+export interface ScheduledBlock extends Base {
+  taskId: string
+  /** ISO datetimes */
+  start: string
+  end: string
+  pinned: boolean
+  /** Set once the block is copied to Google Calendar. */
+  gcalEventId?: string | null
+  gcalCalendarId?: string | null
+  /** Start/end as last copied, to tell when the block moved since. */
+  gcalStart?: string | null
+  gcalEnd?: string | null
+}
+
+export interface Activity extends Base {
+  projectId: string | null
+  taskId: string | null
+  text: string
+  at: string
+  /** Set on work logged against a workstream. */
+  workstreamId?: string | null
+  /** Hours spent, for logged work. */
+  hours?: number | null
+  /** 'work' = a work effort logged by hand; empty = an automatic note. */
+  kind?: 'work' | null
+}
+
+/** A saved web page for a project or one of its workstreams, with an optional Claude prompt to run over it. */
+export interface Bookmark extends Base {
+  projectId: string
+  /** null = the whole project. */
+  workstreamId?: string | null
+  title: string
+  url: string
+  notes: string
+  /** What Claude should get or check on this page when you click Run. */
+  prompt?: string | null
+  /** Let Claude also search the web, not only read this page. */
+  allowSearch?: boolean | null
+  lastRunAt?: string | null
+  /** Digest: fetch this site's latest updates into the project feed. */
+  digest?: boolean | null
+  digestAt?: string | null
+  /** Pinned to the top of References. */
+  pinned?: boolean | null
+  sortOrder: number
+}
+
+/** One update from a digested site, shown in the project's feed. */
+export interface FeedItem extends Base {
+  projectId: string
+  /** Where it came from: a linked web page (links) or a bookmark. */
+  sourceKind: 'link' | 'bookmark'
+  sourceId: string
+  sourceTitle: string
+  title: string
+  url: string
+  summary: string
+  /** As the site gives it (a date, or empty). */
+  published: string
+  fetchedAt: string
+  readAt?: string | null
+}
+
+export type ReminderRepeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+/** A notification you set: it shows on the home page once its time comes. */
+export interface Reminder extends Base {
+  title: string
+  note: string
+  /** ISO datetime of the next time it comes up. */
+  at: string
+  repeat: ReminderRepeat
+  projectId?: string | null
+  taskId?: string | null
+  /** Set when a one-off reminder is dismissed. Repeating ones move on to their next time instead. */
+  doneAt?: string | null
+  snoozedUntil?: string | null
+}
+
+export interface Collections {
+  projects: Project
+  workstreams: Workstream
+  tasks: Task
+  contacts: Contact
+  links: LinkedItem
+  fileSources: FileSource
+  routineSessions: RoutineSession
+  routineItems: RoutineItem
+  routineChecks: RoutineCheck
+  blocks: ScheduledBlock
+  activity: Activity
+  bookmarks: Bookmark
+  feed: FeedItem
+  reminders: Reminder
+  areas: Area
+  templates: Template
+}
+
+export type CollectionName = keyof Collections
+
+export const COLLECTIONS: CollectionName[] = [
+  'areas',
+  'projects',
+  'workstreams',
+  'tasks',
+  'contacts',
+  'links',
+  'fileSources',
+  'routineSessions',
+  'routineItems',
+  'routineChecks',
+  'blocks',
+  'activity',
+  'bookmarks',
+  'feed',
+  'reminders',
+  'templates',
+]
+
+/** Supabase table for each collection. */
+export const TABLES: Record<CollectionName, string> = {
+  projects: 'projects',
+  workstreams: 'workstreams',
+  tasks: 'tasks',
+  contacts: 'contacts',
+  links: 'linked_items',
+  fileSources: 'project_file_sources',
+  routineSessions: 'routine_sessions',
+  routineItems: 'routine_items',
+  routineChecks: 'routine_checks',
+  blocks: 'scheduled_blocks',
+  activity: 'activity_log',
+  bookmarks: 'bookmarks',
+  feed: 'feed_items',
+  reminders: 'reminders',
+  areas: 'areas',
+  templates: 'templates',
+}
+
+export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }
+
+export interface PlannerSettings {
+  /** Working hours used when a task has no project session left. */
+  workStart: string
+  workEnd: string
+  workDays: number[]
+  minChunkMinutes: number
+  /** Allow overflow into general working hours. */
+  useGeneralTime: boolean
+  theme: 'dark' | 'light'
+  onboardingDismissed: boolean
+}
+
+export const DEFAULT_SETTINGS: PlannerSettings = {
+  workStart: '09:00',
+  workEnd: '17:00',
+  workDays: [1, 2, 3, 4, 5],
+  minChunkMinutes: 30,
+  useGeneralTime: true,
+  theme: 'dark',
+  onboardingDismissed: false,
+}
+
+export const PROJECT_COLORS = [
+  '#6366f1',
+  '#22c55e',
+  '#f59e0b',
+  '#ef4444',
+  '#06b6d4',
+  '#a855f7',
+  '#ec4899',
+  '#84cc16',
+  '#f97316',
+  '#14b8a6',
+]

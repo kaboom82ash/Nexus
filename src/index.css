@@ -52,7 +52,6 @@ button {
   align-items: center;
   gap: 16px;
   padding: 10px 16px;
-  padding-top: max(10px, env(safe-area-inset-top));
   border-bottom: 1px solid var(--border);
   background: var(--bg-elev);
   flex-wrap: wrap;
@@ -91,6 +90,51 @@ button {
   min-height: 0;
   padding: 16px;
   overflow: auto;
+}
+
+/* The briefing is a full-bleed page of its own — no shell padding, no
+   outer scrollbar (the iframe scrolls itself). */
+.app__main--home {
+  padding: 0;
+  overflow: hidden;
+}
+
+/* ---------- Weekly Briefing homepage ---------- */
+.briefing {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.briefing__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+  font-size: 12px;
+}
+
+.briefing__label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.briefing__hint {
+  color: var(--text-faint);
+  margin-right: auto;
+}
+
+.briefing__frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: none;
+  /* Matches the briefing's themed ground so the frame never flashes white
+     between navigation and first paint. */
+  background: var(--bg);
 }
 
 /* ---------- Tab bar ---------- */
@@ -146,6 +190,17 @@ button {
   color: var(--danger);
   background: rgba(239, 68, 68, 0.12);
 }
+.tab--home {
+  cursor: pointer;
+}
+.tab--home .tab__name {
+  cursor: inherit;
+}
+.tab__icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
 .tab--add {
   color: var(--text-dim);
   font-size: 16px;
@@ -643,6 +698,302 @@ a.mailrow__main--link:hover .mailrow__subject {
   background: rgba(209, 160, 84, 0.1);
 }
 
+/* ---------- Passcode gate ---------- */
+.gate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
+  background: var(--bg);
+}
+.gate__card {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+.gate__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.gate__title {
+  margin: 0;
+  font-size: 19px;
+}
+.gate__sub {
+  margin: 0 0 6px;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.gate__input {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.gate__input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.gate__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+.gate__go {
+  margin-top: 4px;
+}
+.gate__note {
+  margin: 6px 0 0;
+  color: var(--text-faint);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.gate__reset {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  text-decoration: underline;
+  padding: 0;
+  align-self: flex-start;
+}
+
+/* ---------- Global category filter bar ---------- */
+.digestbar {
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.digestbar .catbar {
+  border-bottom: 1px solid var(--border);
+}
+
+/* The digest's own sections, hoisted out of the iframe and sat under the
+   filter that governs them. Bigger than the chips above: this is where you
+   change what you are looking at, and it should read as the primary move. */
+.tabstrip {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+}
+.tabstrip__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.tabstrip__btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.tabstrip__btn.is-on {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.tabstrip__n {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.22);
+}
+.tabstrip__btn.is-on .tabstrip__n {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.catbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elev);
+}
+.catbar--waiting {
+  opacity: 0.55;
+}
+.catchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  border-bottom-width: 3px;
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+.catchip:hover {
+  transform: translateY(-1px);
+  color: var(--text);
+}
+.catchip__icon {
+  font-size: 14px;
+  line-height: 1;
+  /* Unselected chips read as available rather than active. */
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.catchip__n {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  opacity: 0.8;
+}
+.catchip.is-on {
+  color: var(--text);
+  background: var(--bg-elev);
+  border-color: var(--accent);
+}
+.catchip.is-on .catchip__icon {
+  filter: none;
+  opacity: 1;
+}
+.catchip--all.is-on {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.catchip.cat-critical { border-bottom-color: #f87171; }
+.catchip.cat-personal { border-bottom-color: #a78bfa; }
+.catchip.cat-kids { border-bottom-color: #f472b6; }
+.catchip.cat-health { border-bottom-color: #6ee7a8; }
+.catchip.cat-finance { border-bottom-color: #e0a33e; }
+.catchip.cat-home { border-bottom-color: #2dd4bf; }
+.catchip.cat-lifestyle { border-bottom-color: #60a5fa; }
+
+/* ---------- Actions menu ---------- */
+.menu {
+  position: relative;
+}
+.menu__panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 50;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev-2);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.7);
+}
+.menu__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.menu__item:hover {
+  background: var(--accent);
+  color: #fff;
+}
+.menu__sep {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--border);
+}
+
+/* ---------- Header service indicators ---------- */
+.authbar--services {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.svc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev-2);
+  color: var(--text-dim);
+  font-size: 12px;
+  font-family: inherit;
+}
+.svc__icon {
+  font-size: 12px;
+  line-height: 1;
+  /* A disconnected service reads as inert before it reads as a label. */
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.svc__state {
+  font-weight: 700;
+  font-size: 11px;
+}
+.svc--on {
+  color: var(--text);
+  border-color: #2f7d52;
+  cursor: default;
+}
+.svc--on .svc__icon {
+  filter: none;
+  opacity: 1;
+}
+.svc--on .svc__state {
+  color: #4ade80;
+}
+.svc--off {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.svc--refused {
+  color: var(--text);
+  border-color: var(--danger);
+}
+.svc--refused .svc__state {
+  color: var(--danger);
+}
+.svc--off .svc__state {
+  color: var(--accent-soft);
+}
+.svc--off:hover {
+  background: var(--accent);
+  color: #fff;
+}
+.svc--off:hover .svc__state {
+  color: #fff;
+}
+.svc[disabled] {
+  cursor: default;
+}
+
 /* ---------- Buttons ---------- */
 .btn {
   border: 1px solid var(--border-strong);
@@ -654,6 +1005,12 @@ a.mailrow__main--link:hover .mailrow__subject {
 }
 .btn:hover {
   border-color: var(--accent);
+}
+/* Links styled as buttons (e.g. "Open full page") should not read as prose. */
+a.btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
 }
 .btn--primary {
   background: var(--accent);
@@ -904,6 +1261,12 @@ a.mailrow__main--link:hover .mailrow__subject {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+@media (max-width: 560px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* ---------- Email counts + filters ---------- */
 .mailcounts {
   display: flex;
@@ -1112,89 +1475,108 @@ a.mailrow__main--link:hover .mailrow__subject {
   border-color: var(--accent);
 }
 
-.btn--danger {
-  color: var(--danger);
-}
-.boot-error {
-  padding: 25vh 24px 0;
-  text-align: center;
+/* ---------- Sign-in diagnostics ---------- */
+.diag {
+  max-height: 46vh;
+  overflow: auto;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
-/* No hover on touch screens: keep the remove button visible. */
-@media (hover: none) {
-  .tile__remove {
-    opacity: 1;
-  }
+/* The reason a sign-in failed, full width under the header. It wraps rather
+   than truncating: this text exists to be read, and Google's wording is the
+   part that names the fix. */
+.authproblem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 16px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.12);
+  border-bottom: 1px solid rgba(239, 68, 68, 0.45);
 }
-
-/* ---------- Phone layout ----------
-   `.app--phone` is set by useIsPhone() (src/lib/hooks.ts). */
-.app--phone {
-  height: 100dvh;
-  -webkit-tap-highlight-color: transparent;
+.authproblem__icon {
+  flex: 0 0 auto;
+  line-height: 1.4;
 }
-.app--phone button,
-.app--phone .tab {
-  touch-action: manipulation;
-}
-.app--phone .app__header {
-  flex-wrap: nowrap;
-  gap: 8px;
-  padding-left: max(16px, env(safe-area-inset-left));
-  padding-right: max(12px, env(safe-area-inset-right));
-}
-.app--phone .app__meta {
+.authproblem__text {
+  flex: 1;
   min-width: 0;
 }
-.app--phone .app__meta .btn {
-  min-width: 40px;
-  min-height: 36px;
-  font-size: 14px;
-}
-.app--phone .app__main {
-  padding: 12px max(12px, env(safe-area-inset-right)) 16px
-    max(12px, env(safe-area-inset-left));
+.authproblem .btn {
+  flex: 0 0 auto;
 }
 
-/* Tabs sit at the bottom, in thumb reach, and scroll sideways. */
-.app__tabs {
-  flex: 0 0 auto;
-  border-top: 1px solid var(--border);
-  background: var(--bg-elev);
-  padding: 8px max(12px, env(safe-area-inset-right))
-    max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-}
-.app__tabs .tabbar {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.app__tabs .tabbar::-webkit-scrollbar {
-  display: none;
-}
-.app__tabs .tab {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 14px;
+/* ---------- Sign-in gate ---------- */
+.gate__google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 14px;
   font-size: 15px;
+  font-weight: 600;
+  background: #fff;
+  color: #1f1f1f;
+  border: 1px solid #dadce0;
+  border-radius: 10px;
 }
-.app__tabs .tab__name {
-  max-width: 45vw;
+.gate__google:hover:not(:disabled) { background: #f6f8fc; }
+.gate__or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-faint);
+  font-size: 12px;
+  margin: 4px 0;
+}
+.gate__or::before,
+.gate__or::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+.gate__email { display: flex; gap: 8px; }
+.gate__email .gate__input { flex: 1; min-width: 0; }
+.gate__reset { margin-top: 8px; }
+.gatebar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-elev));
+  border-bottom: 1px solid var(--border);
+}
+.gatebar__btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev-2);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.gatebar__x { margin-left: auto; border: 0; background: none; color: var(--text-dim); cursor: pointer; }
+.menu__note {
+  padding: 6px 12px 2px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.app__tabs .tab__more {
-  color: var(--text-faint);
-}
-.app__tabs .tab--add {
-  min-width: 44px;
-  justify-content: center;
-  font-size: 20px;
-}
 
+/* ---------- Dashboard tiles on a phone: one column (DashboardGrid) ---------- */
 /* Feed of tiles, each as tall as its content. */
-.app--phone .grid {
+.grid.grid--feed {
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: auto;
   max-width: 640px;
@@ -1212,24 +1594,24 @@ a.mailrow__main--link:hover .mailrow__subject {
   color: var(--text-dim);
   font-size: 15px;
 }
-.app--phone .tile {
+.grid--feed .tile {
   aspect-ratio: auto;
 }
-.app--phone .tile--filled {
+.grid--feed .tile--filled {
   cursor: auto;
 }
-.app--phone .tile__topbar {
+.grid--feed .tile__topbar {
   position: static;
   height: 5px;
   border-bottom: none;
 }
-.app--phone .tile__handle {
+.grid--feed .tile__handle {
   display: none;
 }
-.app--phone .tile__content {
+.grid--feed .tile__content {
   position: static;
 }
-.app--phone .tile__bar {
+.grid--feed .tile__bar {
   position: static;
   height: 44px;
   gap: 0;
@@ -1238,209 +1620,94 @@ a.mailrow__main--link:hover .mailrow__subject {
   display: flex;
   margin-right: auto;
 }
-.app--phone .tile__barbtn {
+.grid--feed .tile__barbtn {
   min-width: 44px;
   height: 44px;
   font-size: 17px;
   color: var(--text-dim);
 }
-.app--phone .tile__barbtn:disabled {
+.grid--feed .tile__barbtn:disabled {
   opacity: 0.3;
 }
-.app--phone .widget {
+.grid--feed .widget {
   height: auto;
   padding: 14px;
 }
-.app--phone .widget__head {
+.grid--feed .widget__head {
   font-size: 13px;
 }
-.app--phone .widget__inline-btn {
+.grid--feed .widget__inline-btn {
   min-width: 44px;
   min-height: 32px;
   font-size: 17px;
 }
-.app--phone .widget__body {
+.grid--feed .widget__body {
   flex: 0 0 auto;
   min-height: 56px;
   max-height: 420px;
   margin-top: 6px;
 }
-.app--phone .widget__foot {
+.grid--feed .widget__foot {
   margin-top: 8px;
   flex-wrap: wrap;
 }
-.app--phone .widget__foot:empty {
+.grid--feed .widget__foot:empty {
   display: none;
 }
-.app--phone .gmail-widget .widget__body:not(.widget__center) {
+.grid--feed .gmail-widget .widget__body:not(.widget__center) {
   flex-direction: row;
   align-items: baseline;
   justify-content: flex-start;
   gap: 40px;
 }
-.app--phone .gmail-widget .stat__value {
+.grid--feed .gmail-widget .stat__value {
   font-size: 40px;
 }
-.app--phone .stat__label,
-.app--phone .widget__hint,
-.app--phone .widget__error,
-.app--phone .settings__hint,
-.app--phone .skill__desc,
-.app--phone .picker__desc {
+.grid--feed .stat__label,
+.grid--feed .widget__hint,
+.grid--feed .widget__error,
+.grid--feed .skill__desc {
   font-size: 13px;
 }
-.app--phone .badge,
-.app--phone .mailrow__time,
-.app--phone .newsrow__time {
+.grid--feed .badge,
+.grid--feed .mailrow__time,
+.grid--feed .newsrow__time {
   font-size: 12px;
 }
-.app--phone .prompt-output,
-.app--phone .mailrow,
-.app--phone .newsrow,
-.app--phone .skill__name {
+.grid--feed .prompt-output,
+.grid--feed .mailrow,
+.grid--feed .newsrow,
+.grid--feed .skill__name {
   font-size: 15px;
 }
-.app--phone .mailrow,
-.app--phone .newsrow {
+.grid--feed .mailrow,
+.grid--feed .newsrow {
   padding: 10px 2px;
 }
-.app--phone .mailrow__main {
+.grid--feed .mailrow__main {
   gap: 3px;
 }
-.app--phone .mailrow__en {
+.grid--feed .mailrow__en {
   width: 40px;
   height: 40px;
   font-size: 18px;
 }
-.app--phone .mailcounts {
+.grid--feed .mailcounts {
   gap: 8px;
   padding-top: 8px;
 }
-.app--phone .mailcounts__btn {
+.grid--feed .mailcounts__btn {
   min-height: 36px;
   padding: 0 14px;
   font-size: 14px;
 }
-.app--phone .maillist__more {
+.grid--feed .maillist__more {
   min-height: 44px;
   font-size: 14px;
 }
 
-/* iOS zooms the page when focusing a field with text smaller than 16px. */
-.app--phone input,
-.app--phone select,
-.app--phone textarea {
-  font-size: 16px;
-}
-.app--phone .agents__inputrow .btn {
-  min-height: 36px;
-  font-size: 15px;
-}
 
-/* Dialogs become bottom sheets. */
-.app--phone .modal__backdrop {
-  align-items: flex-end;
-  padding: max(24px, env(safe-area-inset-top)) 0 0;
-}
-.app--phone .modal__panel {
-  width: 100%;
-  max-height: 100%;
-  border-radius: 16px 16px 0 0;
-  border-width: 1px 0 0;
-  overscroll-behavior: contain;
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.app--phone .modal__panel .btn {
-  min-height: 40px;
-  font-size: 15px;
-}
-.app--phone .swatch {
-  width: 34px;
-  height: 34px;
-}
-.settings__row {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-.app--phone .btn--sm {
-  min-width: 40px;
-}
-.app--phone .agents__select {
-  min-height: 36px;
-}
-
-/* Phone held sideways: slimmer bars leave more room for the feed. */
-@media (max-height: 500px) {
-  .app--phone .app__header {
-    padding-top: max(4px, env(safe-area-inset-top));
-    padding-bottom: 4px;
-  }
-  .app--phone .app__tabs {
-    padding-top: 4px;
-    padding-bottom: max(4px, env(safe-area-inset-bottom));
-  }
-  .app__tabs .tab {
-    min-height: 38px;
-  }
-}
-
-/* ---------- Tablets: the tile grid, with finger-sized controls ---------- */
-@media (pointer: coarse) {
-  .app:not(.app--phone) .btn--sm,
-  .app:not(.app--phone) .tab,
-  .app:not(.app--phone) .mailcounts__btn,
-  .app:not(.app--phone) .agents__select {
-    min-height: 36px;
-  }
-  .app:not(.app--phone) .btn--sm,
-  .app:not(.app--phone) .tile__remove,
-  .app:not(.app--phone) .tile__barbtn,
-  .app:not(.app--phone) .tab__close,
-  .app:not(.app--phone) .widget__inline-btn,
-  .app:not(.app--phone) .mailrow__en {
-    min-width: 36px;
-  }
-  .app:not(.app--phone) .tile__remove,
-  .app:not(.app--phone) .tile__barbtn,
-  .app:not(.app--phone) .tab__close,
-  .app:not(.app--phone) .widget__inline-btn,
-  .app:not(.app--phone) .mailrow__en {
-    height: 36px;
-    font-size: 16px;
-  }
-  .app:not(.app--phone) .tile__bar {
-    height: 38px;
-  }
-  .app:not(.app--phone) .tile__content {
-    bottom: 38px;
-  }
-  .app:not(.app--phone) .swatch {
-    width: 34px;
-    height: 34px;
-  }
-  /* 16px stops iOS zooming in on focus. */
-  .app:not(.app--phone) input,
-  .app:not(.app--phone) select,
-  .app:not(.app--phone) textarea {
-    font-size: 16px;
-  }
-}
-@media (pointer: coarse) and (max-width: 900px) {
-  .app:not(.app--phone) .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (pointer: coarse) and (min-width: 901px) and (max-width: 1200px) {
-  .app:not(.app--phone) .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-/* Keep title-row controls clear of the always-visible remove button. */
-@media (pointer: coarse) {
-  .app:not(.app--phone) .widget__head {
-    padding-right: 32px;
-  }
+.boot-error {
+  padding: 25vh 24px 0;
+  text-align: center;
 }

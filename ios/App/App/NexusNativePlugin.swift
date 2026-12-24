@@ -1,6 +1,5 @@
 import AuthenticationServices
 import Capacitor
-import CryptoKit
 import Security
 import UIKit
 
@@ -11,10 +10,9 @@ class NexusNativePlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NexusNativePlugin"
     let jsName = "NexusNative"
     let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "secureGet", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "secureAll", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "secureSet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "secureRemove", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "createPkce", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "authenticate", returnType: CAPPluginReturnPromise)
     ]
 
@@ -23,32 +21,38 @@ class NexusNativePlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: Keychain
 
+    private let service = Bundle.main.bundleIdentifier ?? "nexus"
+
     private func keychainQuery(_ key: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Bundle.main.bundleIdentifier ?? "nexus",
+            kSecAttrService as String: service,
             kSecAttrAccount as String: key
         ]
     }
 
-    @objc func secureGet(_ call: CAPPluginCall) {
-        guard let key = call.getString("key") else { return call.reject("Missing key") }
-        var query = keychainQuery(key)
-        query[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        switch status {
-        case errSecSuccess:
-            guard let data = item as? Data, let value = String(data: data, encoding: .utf8) else {
-                return call.reject("Unreadable Keychain item")
-            }
-            call.resolve(["value": value])
-        case errSecItemNotFound:
-            // An empty object: a bare resolve() reaches JavaScript as undefined.
-            call.resolve([:])
-        default:
-            call.reject("Keychain read failed (\(status))")
+    @objc func secureAll(_ call: CAPPluginCall) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true,
+            kSecReturnData as String: true
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            return call.reject("Keychain read failed (\(status))")
         }
+        var items: [String: String] = [:]
+        for item in result as? [[String: Any]] ?? [] {
+            if let key = item[kSecAttrAccount as String] as? String,
+               let data = item[kSecValueData as String] as? Data,
+               let value = String(data: data, encoding: .utf8) {
+                items[key] = value
+            }
+        }
+        call.resolve(["items": items])
     }
 
     @objc func secureSet(_ call: CAPPluginCall) {
@@ -83,21 +87,6 @@ class NexusNativePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     // MARK: OAuth
-
-    private func base64Url(_ data: Data) -> String {
-        data.base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
-    }
-
-    @objc func createPkce(_ call: CAPPluginCall) {
-        // SymmetricKey is a convenient source of 32 secure random bytes.
-        let random = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
-        let verifier = base64Url(random)
-        let challenge = base64Url(Data(SHA256.hash(data: Data(verifier.utf8))))
-        call.resolve(["verifier": verifier, "challenge": challenge])
-    }
 
     @objc func authenticate(_ call: CAPPluginCall) {
         guard let url = call.getString("url").flatMap(URL.init(string:)),

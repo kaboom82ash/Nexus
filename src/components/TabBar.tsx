@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { DashboardTab } from '../lib/types'
-import { TabSheet } from './TabSheet'
+import { HOME_TAB_ID, HOME_TAB_NAME } from '../lib/types'
 
 interface TabBarProps {
   tabs: DashboardTab[]
@@ -9,8 +9,6 @@ interface TabBarProps {
   onAdd: () => void
   onRemove: (id: string) => void
   onRename: (id: string, name: string) => void
-  /** Phone layout: tapping the active tab opens its rename / remove sheet. */
-  phone: boolean
 }
 
 export function TabBar({
@@ -20,18 +18,9 @@ export function TabBar({
   onAdd,
   onRemove,
   onRename,
-  phone,
 }: TabBarProps) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
-  const [sheetOpen, setSheetOpen] = useState(false)
-  const activeRef = useRef<HTMLDivElement>(null)
-  const activeTab = tabs.find((t) => t.id === activeTabId)
-
-  // The phone tab strip scrolls sideways; keep the active tab in view.
-  useEffect(() => {
-    if (phone) activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [phone, activeTabId])
 
   const startRename = (tab: DashboardTab) => {
     setEditingId(tab.id)
@@ -44,14 +33,27 @@ export function TabBar({
 
   return (
     <div className="tabbar">
+      {/* The homepage is pinned first and holds no tiles, so it has no rename
+          or close affordance — it is a fixed destination, not a user tab. */}
+      <div
+        className={`tab tab--home ${
+          activeTabId === HOME_TAB_ID ? 'tab--active' : ''
+        }`}
+        onClick={() => onSelect(HOME_TAB_ID)}
+        title="Daily Digest homepage"
+      >
+        <span className="tab__icon" aria-hidden="true">
+          ⌂
+        </span>
+        <span className="tab__name">{HOME_TAB_NAME}</span>
+      </div>
       {tabs.map((tab) => {
         const active = tab.id === activeTabId
         return (
           <div
             key={tab.id}
-            ref={active ? activeRef : undefined}
             className={`tab ${active ? 'tab--active' : ''}`}
-            onClick={() => (phone && active ? setSheetOpen(true) : onSelect(tab.id))}
+            onClick={() => onSelect(tab.id)}
           >
             {editingId === tab.id ? (
               <input
@@ -69,53 +71,33 @@ export function TabBar({
             ) : (
               <span
                 className="tab__name"
-                onDoubleClick={
-                  phone
-                    ? undefined
-                    : (e) => {
-                        e.stopPropagation()
-                        startRename(tab)
-                      }
-                }
-                title={phone ? undefined : 'Double-click to rename'}
+                onDoubleClick={(e) => {
+                  e.stopPropagation()
+                  startRename(tab)
+                }}
+                title="Double-click to rename"
               >
                 {tab.name}
               </span>
             )}
-            {phone && active && (
-              <span className="tab__more" aria-hidden>
-                ⋯
-              </span>
-            )}
-            {!phone && tabs.length > 1 && (
-              <button
-                className="tab__close"
-                title="Remove tab"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  if (confirm(`Remove tab “${tab.name}” and its widgets?`)) {
-                    onRemove(tab.id)
-                  }
-                }}
-              >
-                ✕
-              </button>
-            )}
+            <button
+              className="tab__close"
+              title="Remove tab"
+              onClick={(e) => {
+                e.stopPropagation()
+                if (confirm(`Remove tab “${tab.name}” and its widgets?`)) {
+                  onRemove(tab.id)
+                }
+              }}
+            >
+              ✕
+            </button>
           </div>
         )
       })}
       <button className="tab tab--add" title="Add tab" onClick={onAdd}>
         +
       </button>
-      {sheetOpen && activeTab && (
-        <TabSheet
-          tab={activeTab}
-          canRemove={tabs.length > 1}
-          onRename={(name) => onRename(activeTab.id, name)}
-          onRemove={() => onRemove(activeTab.id)}
-          onClose={() => setSheetOpen(false)}
-        />
-      )}
     </div>
   )
 }

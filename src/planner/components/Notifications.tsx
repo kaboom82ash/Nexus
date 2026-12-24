@@ -1,0 +1,290 @@
+import { alertSoundOn, playChime, setAlertSound } from './NotificationAlert'
+import { useEffect, useState } from 'react'
+import { store, usePlanner } from '../store'
+import { sortedProjects } from '../actions'
+import { Empty, ProjectDot, useNav } from '../ui'
+import {
+  REPEAT_LABEL,
+  addReminder,
+  defaultWhen,
+  dismissReminder,
+  dueReminders,
+  firePopups,
+  isUp,
+  popupsOn,
+  setPopups,
+  showsAt,
+  snoozeReminder,
+  toLocalInput,
+  upcomingReminders,
+  whenText,
+} from '../reminders'
+import type { Reminder, ReminderRepeat } from '../types'
+import { ProjectFilterChips, useProjectFilter } from './ProjectFilter'
+
+/** Re-render every `ms` so reminders appear when their time comes. Also fires browser pop-ups. */
+export function useNow(ms = 30_000): Date {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => {
+      setNow(new Date())
+      firePopups()
+    }, ms)
+    firePopups()
+    return () => clearInterval(t)
+  }, [ms])
+  return now
+}
+
+/** Add or edit a notification. */
+export function ReminderForm({ reminder, defaults, onDone }: { reminder?: Reminder; defaults?: Partial<Reminder>; onDone?: () => void }) {
+  const base = reminder ?? defaults ?? {}
+  const [title, setTitle] = useState(base.title ?? '')
+  const [note, setNote] = useState(base.note ?? '')
+  const [when, setWhen] = useState(base.at ? toLocalInput(new Date(base.at)) : defaultWhen())
+  const [repeat, setRepeat] = useState<ReminderRepeat>(base.repeat ?? 'none')
+  const [projectId, setProjectId] = useState(base.projectId ?? '')
+  const ok = title.trim() && when
+  const save = () => {
+    if (!ok) return
+    const at = new Date(when).toISOString()
+    if (reminder) store.patch('reminders', reminder.id, { title: title.trim(), note, at, repeat, projectId: projectId || null, doneAt: null, snoozedUntil: null }, 'Changed notification')
+    else addReminder({ title: title.trim(), note, at, repeat, projectId: projectId || null, taskId: base.taskId ?? null })
+    if (!reminder) {
+      setTitle('')
+      setNote('')
+    }
+    onDone?.()
+  }
+  return (
+    <div className="remform">
+      <input className="remform__title" placeholder="Remind me to… e.g. Send the invoice" value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} aria-label="Notification" />
+      <div className="row wrap">
+        <label className="remform__field">
+          <span className="small dim">When</span>
+          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+        </label>
+        <label className="remform__field">
+          <span className="small dim">Repeat</span>
+          <select value={repeat} onChange={(e) => setRepeat(e.target.value as ReminderRepeat)}>
+            {(Object.keys(REPEAT_LABEL) as ReminderRepeat[]).map((k) => (
+              <option key={k} value={k}>
+                {REPEAT_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="remform__field">
+          <span className="small dim">Project</span>
+          <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <option value="">None</option>
+            {sortedProjects().map((pr) => (
+              <option key={pr.id} value={pr.id}>
+                {pr.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+      <div className="row">
+        <button className="btn btn--primary btn--sm" disabled={!ok} onClick={save}>
+          🔔 {reminder ? 'Save' : 'Set notification'}
+        </button>
+        {onDone && (
+          <button className="btn btn--ghost btn--sm" onClick={onDone}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ReminderRow({ r, now, big = false }: { r: Reminder; now: Date; big?: boolean }) {
+  const p = usePlanner()
+  const nav = useNav()
+  const [edit, setEdit] = useState(false)
+  const pr = r.projectId ? p.get('projects', r.projectId) : undefined
+  const task = r.taskId ? p.get('tasks', r.taskId) : undefined
+  const up = isUp(r, now)
+  if (edit) return <ReminderForm reminder={r} onDone={() => setEdit(false)} />
+  return (
+    <div className={`remrow ${up ? 'is-up' : ''} ${r.doneAt ? 'is-done' : ''} ${big ? 'remrow--big' : ''}`}>
+      <span className="remrow__bell" aria-hidden>
+        {r.doneAt ? '✓' : up ? '🔔' : '⏰'}
+      </span>
+      <div className="remrow__main">
+        <div className="remrow__title">{r.title}</div>
+        <div className="remrow__sub small">
+          {r.doneAt ? 'Done' : whenText(showsAt(r), now)}
+          {r.repeat !== 'none' && ` · ${REPEAT_LABEL[r.repeat]}`}
+          {pr && (
+            <>
+              {' · '}
+              <button className="linkbtn" onClick={() => nav.go({ name: 'project', id: pr.id })}>
+                <ProjectDot project={pr} /> {pr.name}
+              </button>
+            </>
+          )}
+          {task && (
+            <>
+              {' · '}
+              <button className="linkbtn" onClick={() => nav.openTask(task.id)}>
+                {task.title}
+              </button>
+            </>
+          )}
+        </div>
+        {r.note && <div className="remrow__note small">{r.note}</div>}
+      </div>
+      <div className="remrow__acts">
+        {up && (
+          <>
+            <button className="btn btn--sm" onClick={() => snoozeReminder(r, 60)} title="Show again in an hour">
+              ⏱ 1h
+            </button>
+            <button className="btn btn--sm" onClick={() => snoozeReminder(r, 24 * 60)} title="Show again tomorrow">
+              Tomorrow
+            </button>
+            <button className="btn btn--sm btn--primary" onClick={() => dismissReminder(r)} title={r.repeat !== 'none' ? 'Done for now; it comes back next time' : 'Done'}>
+              ✓ Done
+            </button>
+          </>
+        )}
+        {!up && !r.doneAt && (
+          <button className="icon-btn" title="Edit" onClick={() => setEdit(true)}>
+            ✎
+          </button>
+        )}
+        {r.doneAt && (
+          <button className="btn btn--sm btn--ghost" onClick={() => store.patch('reminders', r.id, { doneAt: null }, 'Notification back on')}>
+            Undo
+          </button>
+        )}
+        <button className="icon-btn" title="Delete" onClick={() => store.remove('reminders', r.id, `Deleted “${r.title}”`)}>
+          ✕
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** Home page: notifications whose time has come, with what's next. */
+export function HomeNotices() {
+  usePlanner()
+  const nav = useNav()
+  const now = useNow()
+  const due = dueReminders(now)
+  const soon = upcomingReminders(now, 1)
+  if (!due.length && !soon.length) return null
+  return (
+    <section className={`homenotes ${due.length ? 'is-up' : ''}`} aria-label="Notifications">
+      <div className="homenotes__head">
+        <span className="homenotes__title">🔔 {due.length ? `${due.length} notification${due.length > 1 ? 's' : ''}` : 'Coming up'}</span>
+        <button className="linkbtn small" onClick={() => nav.go({ name: 'notifications' })}>
+          All notifications ›
+        </button>
+      </div>
+      {due.map((r) => (
+        <ReminderRow key={r.id} r={r} now={now} big />
+      ))}
+      {soon.length > 0 && (
+        <div className="homenotes__soon small dim">
+          Next 24h: {soon.map((r) => `${r.title} (${whenText(showsAt(r), now)})`).join(' · ')}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Small "🔔 Remind me" for the task panel. */
+export function TaskReminders({ taskId, projectId, title }: { taskId: string; projectId: string; title: string }) {
+  const p = usePlanner()
+  const now = useNow(60_000)
+  const [open, setOpen] = useState(false)
+  const mine = p.list('reminders').filter((r) => r.taskId === taskId && !r.doneAt)
+  return (
+    <div className="taskrem">
+      {mine.map((r) => (
+        <ReminderRow key={r.id} r={r} now={now} />
+      ))}
+      {open ? (
+        <ReminderForm defaults={{ title, taskId, projectId }} onDone={() => setOpen(false)} />
+      ) : (
+        <button className="btn btn--sm" onClick={() => setOpen(true)}>
+          🔔 Remind me
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The Notifications page: set them, see what's up, coming and past. */
+export function NotificationsView() {
+  const p = usePlanner()
+  const now = useNow()
+  const [filter, setFilter] = useProjectFilter('notifications')
+  const [pop, setPop] = useState(popupsOn())
+  const [sound, setSound] = useState(alertSoundOn())
+  const [showDone, setShowDone] = useState(false)
+  const all = p.list('reminders')
+  const counts: Record<string, number> = {}
+  for (const r of all) if (r.projectId && !r.doneAt) counts[r.projectId] = (counts[r.projectId] ?? 0) + 1
+  const shown = all.filter((r) => !filter || (filter === 'none' ? !r.projectId : r.projectId === filter))
+  const up = shown.filter((r) => isUp(r, now)).sort((a, b) => +showsAt(a) - +showsAt(b))
+  const later = shown.filter((r) => !r.doneAt && !isUp(r, now)).sort((a, b) => +showsAt(a) - +showsAt(b))
+  const done = shown.filter((r) => r.doneAt).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)))
+  return (
+    <div className="view">
+      <div className="view__head">
+        <h2>🔔 Notifications</h2>
+        <label className="small row" title="Also pop up a browser notification while the planner is open">
+          <input
+            type="checkbox"
+            checked={pop}
+            onChange={async (e) => {
+              const ok = await setPopups(e.target.checked)
+              setPop(ok)
+            }}
+          />{' '}
+          Browser pop-ups
+        </label>
+        <label className="small row" title="Play a chime when a notification pops up on the page">
+          <input type="checkbox" checked={sound} onChange={(e) => { setAlertSound(e.target.checked); setSound(e.target.checked); if (e.target.checked) playChime() }} /> 🔊 Sound
+        </label>
+        <button className="btn btn--sm btn--ghost" onClick={playChime}>Test sound</button>
+      </div>
+      <p className="settings__hint">When a notification’s time comes it pops up over the page you are on, with a chime, until you click away. It also stays at the top of the Dashboard until you mark it done or snooze it. Repeating ones come back each time.</p>
+      <section className="card remcard">
+        <ReminderForm defaults={filter && filter !== 'none' ? { projectId: filter } : undefined} />
+      </section>
+      <ProjectFilterChips value={filter} onChange={setFilter} counts={counts} extra={[{ value: 'none', label: 'No project', count: all.filter((r) => !r.projectId && !r.doneAt).length }]} />
+      {shown.length === 0 && <Empty icon="🔔" title="No notifications yet">Add one above.</Empty>}
+      {up.length > 0 && (
+        <>
+          <div className="panel-sub">Up now</div>
+          {up.map((r) => (
+            <ReminderRow key={r.id} r={r} now={now} big />
+          ))}
+        </>
+      )}
+      {later.length > 0 && (
+        <>
+          <div className="panel-sub">Coming up</div>
+          {later.map((r) => (
+            <ReminderRow key={r.id} r={r} now={now} />
+          ))}
+        </>
+      )}
+      {done.length > 0 && (
+        <>
+          <label className="small row panel-sub">
+            <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show {done.length} done
+          </label>
+          {showDone && done.map((r) => <ReminderRow key={r.id} r={r} now={now} />)}
+        </>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,60 @@
+import { StrictMode, Suspense, lazy } from 'react'
+import { createRoot } from 'react-dom/client'
+import App from './App'
+import { AuthGate } from './components/AuthGate'
+import { isNative } from './lib/native'
+
+const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ default: m.PlannerApp })))
+
+// "?popout=calendar" opens one planner view on its own, for a second window beside the main one.
+const POPOUTS = ['calendar', 'timeline', 'routines', 'contacts'] as const
+const popoutParam = new URLSearchParams(location.search).get('popout')
+const popout = POPOUTS.find((v) => v === popoutParam)
+
+const rootEl = document.getElementById('root')
+if (!rootEl) throw new Error('Root element #root not found')
+
+// In the app, Google access comes from the server sign-in, so the dashboards
+// need it even when the planner has not been opened.
+if (isNative) {
+  void import('./planner/googleServer').then(() => import('./planner/sync')).then((m) => m.startSync())
+}
+
+createRoot(rootEl).render(
+  <StrictMode>
+    <AuthGate>
+      {popout ? (
+        <div className="app app--popout">
+          <Suspense fallback={<main className="app__main">Loading…</main>}>
+            <PlannerApp popout={popout} />
+          </Suspense>
+        </div>
+      ) : (
+        <App />
+      )}
+    </AuthGate>
+  </StrictMode>,
+)
+
+// Offline copy (public build only): `sw.js` keeps the app on this device so it
+// opens without a connection. It fetches pages from the network first, so it
+// cannot pin an old version. Anything left by an earlier, different worker is
+// removed.
+if ('serviceWorker' in navigator) {
+  const ours = (url: string) => url.endsWith('/sw.js')
+  navigator.serviceWorker
+    .getRegistrations()
+    .then((regs) => regs.filter((r) => !ours(r.active?.scriptURL ?? r.installing?.scriptURL ?? r.waiting?.scriptURL ?? '')).forEach((r) => r.unregister()))
+    .catch(() => {})
+  if (import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
+    })
+  }
+}
+if (typeof caches !== 'undefined') {
+  caches
+    .keys()
+    .then((keys) => keys.filter((k) => !k.startsWith('nexus-offline-')).forEach((k) => caches.delete(k)))
+    .catch(() => {})
+}

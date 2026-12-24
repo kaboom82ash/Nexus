@@ -5,6 +5,12 @@ import { promptWidget } from './PromptWidget'
 import { skillsWidget } from './SkillsWidget'
 import { newsWidget } from './NewsWidget'
 import { agentsWidget } from './AgentsWidget'
+import {
+  todayTasksWidget,
+  weekHoursWidget,
+  nextSessionWidget,
+  callBackWidget,
+} from './PlannerWidgets'
 
 /**
  * The widget registry. To add a new widget type, build it in its own file
@@ -18,6 +24,10 @@ const WIDGETS: WidgetDefinition<any>[] = [
   skillsWidget,
   newsWidget,
   agentsWidget,
+  todayTasksWidget,
+  weekHoursWidget,
+  nextSessionWidget,
+  callBackWidget,
 ]
 
 const byType = new Map<string, WidgetDefinition<any>>(

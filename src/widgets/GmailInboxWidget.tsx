@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defineWidget, type WidgetProps, type WidgetSettingsProps } from './types'
 import { useTileActions } from '../components/TileActions'
-import { useRefreshOnResume } from '../lib/hooks'
 import {
   fetchInboxStats,
   isMockMode,
@@ -107,7 +106,6 @@ function GmailInboxBody({ config, title }: WidgetProps<GmailConfig>) {
     [mock, load, onConnect],
   )
   useTileActions(barActions, [barActions])
-  useRefreshOnResume(() => void load(false))
 
   return (
     <div className="widget gmail-widget">

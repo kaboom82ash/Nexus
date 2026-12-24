@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defineWidget, type WidgetProps, type WidgetSettingsProps } from './types'
 import { useTileActions } from '../components/TileActions'
-import { useRefreshOnResume } from '../lib/hooks'
 import { fetchNews, CNN_TOP_STORIES, type NewsItem } from '../lib/news'
 
 interface NewsConfig {
@@ -71,7 +70,6 @@ function NewsBody({ config, title }: WidgetProps<NewsConfig>) {
     [load],
   )
   useTileActions(barActions, [barActions])
-  useRefreshOnResume(() => void load())
 
   return (
     <div className="widget news-widget">

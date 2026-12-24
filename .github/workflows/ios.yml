@@ -6,6 +6,7 @@ on:
     paths:
       - 'ios/**'
       - 'src/**'
+      - 'public/**'
       - 'index.html'
       - 'capacitor.config.ts'
       - 'package-lock.json'
@@ -54,9 +55,15 @@ jobs:
             '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/App.app
-          xcrun simctl launch --console-pty "$UDID" io.github.kaboom82ash.nexus > launch.log 2>&1 &
-          # The dashboard is written to native storage once the UI has rendered,
-          # so finding it there means the web app and the native plugins work.
+          # These arguments act as saved preferences: skip the sign-in screen
+          # and open the planner.
+          xcrun simctl launch --console-pty "$UDID" io.github.kaboom82ash.nexus \
+            -CapacitorStorage.nexus.auth.localOnly 1 \
+            -CapacitorStorage.nexus.passcode.hash x \
+            -CapacitorStorage.nexus.unlocked.until 4102444800000 \
+            -CapacitorStorage.nexus.mode planner > launch.log 2>&1 &
+          # The app writes its dashboards to native storage once it has rendered,
+          # so finding them there means the web app and native plugins work.
           DATA=$(xcrun simctl get_app_container "$UDID" io.github.kaboom82ash.nexus data)
           PLIST="$DATA/Library/Preferences/io.github.kaboom82ash.nexus.plist"
           for _ in $(seq 1 24); do

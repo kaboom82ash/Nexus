@@ -12,11 +12,15 @@
     "ios:open": "cap open ios"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "@azure/msal-browser": "^5.31.2",
     "@capacitor/core": "^8.7.2",
     "@capacitor/filesystem": "^8.1.7",
     "@capacitor/ios": "^8.7.2",
     "@capacitor/preferences": "^8.0.2",
     "@capacitor/share": "^8.0.4",
+    "@supabase/supabase-js": "^2.120.1",
+    "fflate": "^0.8.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

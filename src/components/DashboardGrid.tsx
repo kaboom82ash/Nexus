@@ -1,4 +1,5 @@
 import type { DashboardTab, TileCustom } from '../lib/types'
+import { useIsPhone } from '../lib/hooks'
 import { Tile } from './Tile'
 
 interface DashboardGridProps {
@@ -10,7 +11,6 @@ interface DashboardGridProps {
     patch: { config?: Record<string, unknown>; custom?: TileCustom },
   ) => void
   onMove: (from: number, to: number) => void
-  phone: boolean
 }
 
 export function DashboardGrid({
@@ -19,15 +19,15 @@ export function DashboardGrid({
   onRemove,
   onUpdate,
   onMove,
-  phone,
 }: DashboardGridProps) {
+  const phone = useIsPhone()
   // Phone: a single-column feed of the filled tiles, in grid order. Moving a
   // tile up/down swaps it with its neighbour in the feed.
   if (phone) {
     const filled = tab.tiles.flatMap((instance, i) => (instance ? [i] : []))
     const firstEmpty = tab.tiles.indexOf(null)
     return (
-      <div className="grid">
+      <div className="grid grid--feed">
         {filled.length === 0 && (
           <p className="grid__empty">This tab is empty. Add your first widget below.</p>
         )}

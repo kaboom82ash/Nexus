@@ -1,0 +1,602 @@
+import { installVisitTracking } from './siteMap'
+import { NotificationAlert } from './components/NotificationAlert'
+import { AssistantView } from './views/Assistant'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { usePlanner } from './store'
+import { PROJECT_MIME, compareTasks, projectTree, setProjectParent, workstreamsOf } from './actions'
+import { isNative } from '../lib/native'
+import { startSync, useSyncStatus } from './sync'
+import './googleServer'
+import { NavContext, ProjectDot, UndoToast, type Nav, type View } from './ui'
+import { QuickAddModal } from './components/QuickAdd'
+import { TaskPanel } from './components/TaskPanel'
+import { Home } from './views/Home'
+import { ProjectDashboard } from './views/ProjectDashboard'
+import { MasterList, ThisWeek, Today } from './views/Lists'
+import { CalendarView } from './views/CalendarView'
+import { Routines } from './views/Routines'
+import { Contacts } from './views/Contacts'
+import { Settings } from './views/Settings'
+import { Timeline } from './views/Timeline'
+import { Exchange } from './views/Exchange'
+import { WorkstreamView } from './views/Workstream'
+import { WsRoutineRing } from './components/RoutineRings'
+import { wsColor } from './components/WsStyle'
+import { WsMailIcon } from './components/WsMail'
+import { NotificationsView, useNow } from './components/Notifications'
+import { BookmarksView, FilesView } from './views/Hubs'
+import { EmailView } from './views/EmailView'
+import { dueReminders } from './reminders'
+import { RunningTimerBar } from './components/Timer'
+import { Grip, WsSidePanel, usePane } from './components/Panes'
+import { EmojiAssist, WsIcon } from './components/Emoji'
+import { TriageView } from './views/Triage'
+import { AreaView } from './views/AreaView'
+import { areaGroups, setProjectArea } from './areas'
+import { ReviewView } from './views/Review'
+import { useTriage } from './triage'
+import './cadence' // keeps routines' booked sessions topped up as occurrences are done
+
+const VIEW_KEY = 'nexus.planner.view'
+
+function loadView(): View {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null')
+    if (v && typeof v.name === 'string') return v
+  } catch {
+    /* ignore */
+  }
+  return { name: 'home' }
+}
+
+/** Menu items that sit (and fold away) under Home. */
+const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
+  { view: { name: 'calendar' }, icon: '📆', label: 'Calendar' },
+  { view: { name: 'timeline' }, icon: '▤', label: 'Timeline' },
+  { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
+  { view: { name: 'assistant' }, icon: '✨', label: 'Assistant' },
+  { view: { name: 'notifications' }, icon: '🔔', label: 'Notifications' },
+  { view: { name: 'inbox' }, icon: '📧', label: 'Email' },
+  { view: { name: 'bookmarks' }, icon: '🔖', label: 'Bookmarks' },
+  { view: { name: 'files' }, icon: '📂', label: 'Files' },
+  { view: { name: 'contacts' }, icon: '👤', label: 'Contacts' },
+  { view: { name: 'settings' }, icon: '⚙', label: 'Settings' },
+]
+
+/** The order you dragged the menu items into (by view name); new items go last. */
+const NAV_ORDER_KEY = 'nexus.planner.navOrder.v1'
+const NAV_MIME = 'application/x-nexus-nav'
+function readNavOrder(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(NAV_ORDER_KEY) ?? '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+function orderedNav(order: string[]) {
+  const rank = (n: string) => {
+    const i = order.indexOf(n)
+    return i < 0 ? 1000 + NAV_ITEMS.findIndex((x) => x.view.name === n) : i
+  }
+  return [...NAV_ITEMS].sort((a, b) => rank(a.view.name) - rank(b.view.name))
+}
+
+function SyncPill() {
+  const s = useSyncStatus()
+  const map: Record<string, [string, string]> = {
+    off: ['💾', 'On this device only'],
+    'signed-out': ['💾', 'On this device only — sign in to sync'],
+    syncing: ['⟳', 'Syncing…'],
+    synced: ['☁', 'Saved to Supabase'],
+    offline: ['⚡', 'Offline — will sync later'],
+    error: ['⚠', s.message || 'Sync problem'],
+  }
+  const [icon, text] = map[s.state]
+  return (
+    <span className={`syncpill syncpill--${s.state}`} title={text}>
+      {icon} {s.state === 'synced' ? 'Synced' : s.state === 'error' ? 'Sync issue' : s.state === 'syncing' ? 'Syncing' : s.state === 'offline' ? 'Offline' : 'Local'}
+      {s.pending > 0 && s.state !== 'synced' && ` · ${s.pending}`}
+    </span>
+  )
+}
+
+const POPOUT_VIEWS = ['calendar', 'timeline', 'routines', 'contacts'] as const
+
+/** Open a view in its own browser window, to sit beside the main one. */
+export function openPopout(name: 'calendar' | 'timeline' | 'routines' | 'contacts') {
+  const url = `${location.pathname}?popout=${name}`
+  const w = window.open(url, `nexus-${name}`, 'popup,width=1100,height=800')
+  w?.focus()
+}
+
+export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'routines' | 'contacts' } = {}) {
+  const p = usePlanner()
+  const [view, setView] = useState<View>(() => (popout ? { name: popout } : loadView()))
+  const [taskId, setTaskId] = useState<string | null>(() => {
+    const id = sessionStorage.getItem('nexus.planner.openTask')
+    sessionStorage.removeItem('nexus.planner.openTask')
+    return id
+  })
+  const [qa, setQa] = useState<null | { projectId?: string; workstreamId?: string; text?: string }>(null)
+  const [toastMsg, setToastMsg] = useState<string | null>(null)
+  const [navOpen, setNavOpen] = useState(false)
+  // The menu under Home folds away; remembered.
+  const [menuOpen, setMenuOpen] = useState(() => localStorage.getItem('nexus.planner.navMenu') !== '0')
+  const toggleMenu = () => {
+    localStorage.setItem('nexus.planner.navMenu', menuOpen ? '0' : '1')
+    setMenuOpen(!menuOpen)
+  }
+  const now = useNow(60_000)
+  // Resizable, foldable side panes (remembered on this device).
+  const navPane = usePane('nav', 252, 180, 420)
+  const wsPane = usePane('ws', 260, 200, 440)
+  const taskPane = usePane('task', 460, 340, 900)
+  const [dragProject, setDragProject] = useState<string | null>(null)
+  const [dropOn, setDropOn] = useState<string | null>(null)
+  // Projects expanded in the left panel to show their workstreams.
+  const [expanded, setExpanded] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('nexus.planner.navExpanded') ?? '[]') as string[])
+    } catch {
+      return new Set()
+    }
+  })
+  const toggleExpanded = (id: string) => {
+    const next = new Set(expanded)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setExpanded(next)
+    localStorage.setItem('nexus.planner.navExpanded', JSON.stringify([...next]))
+  }
+
+  useEffect(() => {
+    void startSync()
+  }, [])
+  // The app's Actions menu (outside the planner) can open a planner view.
+  useEffect(() => {
+    const onGo = (e: Event) => {
+      const v = (e as CustomEvent<View>).detail
+      if (v && typeof v.name === 'string') go(v)
+    }
+    // On phones the menu button sits in the app header.
+    const onMenu = () => setNavOpen((o) => !o)
+    window.addEventListener('nexus:planner-go', onGo)
+    window.addEventListener('nexus:planner-menu', onMenu)
+    return () => {
+      window.removeEventListener('nexus:planner-go', onGo)
+      window.removeEventListener('nexus:planner-menu', onMenu)
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    document.documentElement.dataset.theme = p.settings.theme
+  }, [p.settings.theme])
+
+  const go = useCallback(
+    (v: View) => {
+      setView(v)
+      setNavOpen(false)
+      // A pop-out window keeps its own view and leaves the main window's alone.
+      if (!popout) localStorage.setItem(VIEW_KEY, JSON.stringify(v))
+    },
+    [popout],
+  )
+
+  const nav: Nav = useMemo(
+    () => ({
+      view,
+      go,
+      taskId,
+      openTask: setTaskId,
+      quickAdd: (opts) =>
+        setQa({ projectId: opts?.projectId ?? (view.name === 'project' ? view.id : undefined), ...opts }),
+      toast: setToastMsg,
+    }),
+    [view, go, taskId],
+  )
+
+  // Global keys: n / Ctrl+K quick add, Esc closes the task panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      const typing = !!t.closest('input, textarea, select, [contenteditable]')
+      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (!typing && e.key === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey)) {
+        e.preventDefault()
+        nav.quickAdd()
+      } else if (e.key === 'Escape' && !typing && taskId) {
+        setTaskId(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [nav, taskId])
+
+  // If the open project or task disappears (deleted elsewhere), fall back.
+  const viewOk =
+    (view.name !== 'project' || !!p.get('projects', view.id)) &&
+    (view.name !== 'workstream' || !!p.get('workstreams', view.id))
+  const currentWs = view.name === 'workstream' ? p.get('workstreams', view.id) : undefined
+  // The workstream panel follows the project in view.
+  const wsProjectId = !viewOk ? null : view.name === 'project' ? view.id : currentWs?.projectId ?? null
+  const NAV_RAIL = 56
+  const RAIL = 44
+  const navW = navPane.collapsed ? NAV_RAIL : navPane.width
+  const wsW = wsProjectId ? (wsPane.collapsed ? RAIL : wsPane.width) : 0
+  const panelW = taskPane.collapsed ? `${RAIL}px` : `min(${taskPane.width}px, 70vw)`
+  const lead = `${navW}px ${wsProjectId ? `${wsW}px ` : ''}minmax(0, 1fr)`
+  const paneVars = {
+    ['--cols' as string]: taskId ? `${lead} ${panelW}` : lead,
+    ['--cols-md' as string]: lead,
+  } as React.CSSProperties
+
+  let body
+  switch (viewOk ? view.name : 'home') {
+    case 'today':
+      body = <Today />
+      break
+    case 'week':
+      body = <ThisWeek />
+      break
+    case 'master':
+      body = <MasterList />
+      break
+    case 'calendar':
+      body = <CalendarView />
+      break
+    case 'timeline':
+      body = <Timeline />
+      break
+    case 'exchange':
+      body = <Exchange />
+      break
+    case 'workstream':
+      body = <WorkstreamView key={(view as { id: string }).id} id={(view as { id: string }).id} />
+      break
+    case 'notifications':
+      body = <NotificationsView />
+      break
+    case 'area':
+      body = <AreaView key={(view as { id: string }).id} id={(view as { id: string }).id} />
+      break
+    case 'triage':
+      body = <TriageView />
+      break
+    case 'review':
+      body = <ReviewView />
+      break
+    case 'assistant':
+      body = <AssistantView />
+      break
+    case 'inbox':
+      body = <EmailView />
+      break
+    case 'bookmarks':
+      body = <BookmarksView />
+      break
+    case 'files':
+      body = <FilesView />
+      break
+    case 'routines':
+      body = <Routines />
+      break
+    case 'contacts':
+      body = <Contacts />
+      break
+    case 'settings':
+      body = <Settings />
+      break
+    case 'project':
+      body = <ProjectDashboard key={(view as { id: string }).id} id={(view as { id: string }).id} />
+      break
+    default:
+      body = <Home />
+  }
+
+  const isActive = (v: View) =>
+    v.name === view.name && (!('id' in v) || ('id' in view && v.id === view.id))
+  const openTasks = p.list('tasks').filter((t) => t.status !== 'done')
+  const dueCount = dueReminders(now).length
+  const triageCount = useTriage().items.length
+  useEffect(() => installVisitTracking(), [])
+  const [navOrder, setNavOrder] = useState<string[]>(readNavOrder)
+  const [navDrag, setNavDrag] = useState<string | null>(null)
+  const [navOver, setNavOver] = useState<string | null>(null)
+  const navItems = orderedNav(navOrder)
+  const moveNav = (from: View["name"], to: View["name"]) => {
+    const names: string[] = navItems.map((x) => x.view.name).filter((n) => n !== from)
+    names.splice(names.indexOf(to), 0, from)
+    localStorage.setItem(NAV_ORDER_KEY, JSON.stringify(names))
+    setNavOrder(names)
+  }
+
+  return (
+    <NavContext.Provider value={nav}>
+      <div
+        className={`planner ${taskId ? 'has-panel' : ''} ${popout ? 'planner--popout' : 'planner--panes'} ${taskPane.collapsed ? 'is-task-rail' : ''}`}
+        style={popout ? undefined : paneVars}
+      >
+        {navPane.collapsed && !navOpen ? (
+          <nav className="pnav pnav--rail" aria-label="Menu">
+            <button className="pnav__railbtn" onClick={navPane.toggle} aria-label="Show the menu" title="Show the menu">
+              »
+            </button>
+            <button className="pnav__railbtn pnav__railbtn--qa" onClick={() => nav.quickAdd()} aria-label="Quick add" title="Quick add (n)">
+              +
+            </button>
+            {[{ view: { name: 'home' } as View, icon: '🏠', label: 'Dashboard' }, ...navItems].map((it) => (
+              <button
+                key={it.label}
+                className={`pnav__railbtn ${isActive(it.view) ? 'is-on' : ''}`}
+                onClick={() => go(it.view)}
+                aria-label={it.label}
+                title={it.label}
+              >
+                {it.icon}
+                {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__raildot" />}
+                {it.view.name === 'home' && triageCount > 0 && <span className="pnav__raildot" />}
+              </button>
+            ))}
+            <span className="pnav__railsep" />
+            {projectTree((x) => x.status === 'active').map(({ project: pr }) => (
+              <button
+                key={pr.id}
+                className={`pnav__railbtn ${isActive({ name: 'project', id: pr.id }) || currentWs?.projectId === pr.id ? 'is-on' : ''}`}
+                onClick={() => go({ name: 'project', id: pr.id })}
+                aria-label={pr.name}
+                title={pr.name}
+              >
+                <ProjectDot project={pr} size={14} />
+              </button>
+            ))}
+          </nav>
+        ) : (
+        <nav className={`pnav ${navOpen ? 'is-open' : ''}`}>
+          <button className="pnav__fold" onClick={navPane.toggle} aria-label="Fold the menu to icons" title="Fold the menu">
+            «
+          </button>
+          <button className="btn btn--primary pnav__qa" onClick={() => nav.quickAdd()} title="Quick add (n or Ctrl+K)">
+            + Quick add <kbd>n</kbd>
+          </button>
+          <div className="pnav__line pnav__line--home">
+            <button
+              className="pnav__chev pnav__chev--menu"
+              onClick={toggleMenu}
+              aria-expanded={menuOpen}
+              aria-label={menuOpen ? 'Fold the menu under Home' : 'Show the menu under Home'}
+              title={menuOpen ? 'Fold the menu' : 'Show the menu'}
+            >
+              {menuOpen ? '▾' : '▸'}
+            </button>
+            <button className={`pnav__item ${isActive({ name: 'home' }) ? 'is-on' : ''}`} onClick={() => go({ name: 'home' })}>
+              <span className="pnav__icon">🏠</span> Dashboard
+              {triageCount > 0 && <span className="pnav__badge pnav__badge--quiet" title={`${triageCount} waiting in Triage (bottom of the Dashboard)`}>📥 {triageCount}</span>}
+              {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
+            </button>
+          </div>
+          {menuOpen && navItems.map((it) => {
+            const pop = POPOUT_VIEWS.find((v) => v === it.view.name)
+            const nm = it.view.name
+            return (
+              <div
+                key={it.label}
+                className={`pnav__line pnav__line--sub ${navDrag === nm ? 'is-dragging' : ''} ${navOver === nm && navDrag && navDrag !== nm ? 'is-navdrop' : ''}`}
+                draggable
+                title="Drag to change the menu order"
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(NAV_MIME, nm)
+                  e.dataTransfer.effectAllowed = 'move'
+                  setNavDrag(nm)
+                }}
+                onDragEnd={() => {
+                  setNavDrag(null)
+                  setNavOver(null)
+                }}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(NAV_MIME)) return
+                  e.preventDefault()
+                  setNavOver(nm)
+                }}
+                onDrop={(e) => {
+                  const from = e.dataTransfer.getData(NAV_MIME) as View["name"]
+                  if (!from) return
+                  e.preventDefault()
+                  if (from !== nm) moveNav(from, nm)
+                  setNavDrag(null)
+                  setNavOver(null)
+                }}
+              >
+                <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
+                  <span className="pnav__icon">{it.icon}</span> {it.label}
+                  {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
+                </button>
+                {pop && !isNative && (
+                  <button
+                    className="pnav__pop"
+                    onClick={() => openPopout(pop)}
+                    title={`Open ${it.label} in its own window, to keep it beside other screens`}
+                    aria-label={`Open ${it.label} in a new window`}
+                  >
+                    ⧉
+                  </button>
+                )}
+              </div>
+            )
+          })}
+          <div
+            className={`pnav__sep ${dragProject ? 'is-droppable' : ''} ${dropOn === 'top' ? 'is-drop' : ''}`}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(PROJECT_MIME)) return
+              e.preventDefault()
+              setDropOn('top')
+            }}
+            onDragLeave={() => setDropOn(null)}
+            onDrop={(e) => {
+              const id = e.dataTransfer.getData(PROJECT_MIME)
+              setDropOn(null)
+              if (id) setProjectParent(id, null)
+            }}
+          >
+            Projects{dragProject && <span className="pnav__drophint"> · drop here for top level</span>}
+          </div>
+          {areaGroups(projectTree((x) => x.status === 'active')).map((g) => (
+            <Fragment key={g.key}>
+            {g.key !== 'all' && (
+              <div
+                className={`pnav__area ${dropOn === `area:${g.key}` ? 'is-drop' : ''} ${g.area && isActive({ name: 'area', id: g.area.id }) ? 'is-on' : ''}`}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(PROJECT_MIME)) return
+                  e.preventDefault()
+                  setDropOn(`area:${g.key}`)
+                }}
+                onDragLeave={() => setDropOn((d) => (d === `area:${g.key}` ? null : d))}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  const id = e.dataTransfer.getData(PROJECT_MIME)
+                  setDropOn(null)
+                  if (id) setProjectArea(id, g.area?.id ?? null)
+                }}
+              >
+                {g.area ? (
+                  <button className="pnav__arealink" onClick={() => go({ name: 'area', id: g.area!.id })} title={`Open the ${g.area.name} area`}>
+                    <span className="pnav__areadot" style={{ background: g.area.color }}>{g.area.icon}</span>
+                    {g.area.name}
+                  </button>
+                ) : (
+                  <span className="pnav__arealink is-none">No area</span>
+                )}
+              </div>
+            )}
+            {g.entries.map(({ project: pr, depth }) => {
+            const isOpen = expanded.has(pr.id) || currentWs?.projectId === pr.id
+            return (
+              <div key={pr.id} className="pnav__group" style={depth ? { marginLeft: depth * 14 } : undefined}>
+                <div
+                  className={`pnav__item pnav__item--project ${isActive({ name: 'project', id: pr.id }) ? 'is-on' : ''} ${depth ? 'is-child' : ''} ${dropOn === pr.id ? 'is-drop' : ''} ${dragProject === pr.id ? 'is-dragging' : ''}`}
+                  draggable
+                  title="Drag onto another project to nest it inside"
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(PROJECT_MIME, pr.id)
+                    e.dataTransfer.effectAllowed = 'move'
+                    setDragProject(pr.id)
+                  }}
+                  onDragEnd={() => {
+                    setDragProject(null)
+                    setDropOn(null)
+                  }}
+                  onDragOver={(e) => {
+                    if (!e.dataTransfer.types.includes(PROJECT_MIME) || dragProject === pr.id) return
+                    e.preventDefault()
+                    setDropOn(pr.id)
+                  }}
+                  onDragLeave={() => setDropOn((d) => (d === pr.id ? null : d))}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const id = e.dataTransfer.getData(PROJECT_MIME)
+                    setDropOn(null)
+                    if (id && !setProjectParent(id, pr.id)) nav.toast('A project can’t go inside itself or one of its own sub-projects')
+                  }}
+                >
+                  <button
+                    className="pnav__chev"
+                    onClick={() => toggleExpanded(pr.id)}
+                    aria-label={isOpen ? 'Hide workstreams' : 'Show workstreams'}
+                    aria-expanded={isOpen}
+                  >
+                    {isOpen ? '▾' : '▸'}
+                  </button>
+                  <button className="pnav__plink" onClick={() => go({ name: 'project', id: pr.id })}>
+                    <ProjectDot project={pr} /> <span className="pnav__pname">{pr.name}</span>
+                    <span className="pnav__count">{openTasks.filter((t) => t.projectId === pr.id).length || ''}</span>
+                  </button>
+                </div>
+                {isOpen && (
+                  <div className="pnav__ws">
+                    {workstreamsOf(pr.id).map((w) => {
+                      const all = p.list('tasks').filter((t) => t.workstreamId === w.id)
+                      const done = all.filter((t) => t.status === 'done').length
+                      const complete = all.length > 0 && done === all.length
+                      return (
+                        <button
+                          key={w.id}
+                          className={`pnav__wsitem ${isActive({ name: 'workstream', id: w.id }) ? 'is-on' : ''} ${complete ? 'is-complete' : ''}`}
+                          onClick={() => go({ name: 'workstream', id: w.id })}
+                          title={`${w.name}: ${done} of ${all.length} done — next: ${all.filter((t) => t.status !== 'done').sort(compareTasks)[0]?.title ?? 'nothing'}`}
+                        >
+                          <span className={`pnav__wscheck ${complete ? 'is-on' : ''}`} style={{ borderColor: wsColor(w, pr.color), background: complete ? wsColor(w, pr.color) : undefined }}>
+                            {complete ? '✓' : ''}
+                          </span>
+                          <span className="pnav__pname">
+                            <WsIcon ws={w} />
+                            {w.name}
+                          </span>
+                          <WsRoutineRing wsId={w.id} color={wsColor(w, pr.color)} size={18} />
+                          <WsMailIcon wsId={w.id} />
+                          <span className="pnav__count">{all.length ? `${done}/${all.length}` : ''}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+            </Fragment>
+          ))}
+          <div className="pnav__foot">
+            <SyncPill />
+          </div>
+        </nav>
+        )}
+        {!popout && !navPane.collapsed && <Grip pane={navPane} dir={1} label="Menu width" style={{ left: navW - 3 }} />}
+        {!popout && wsProjectId && <WsSidePanel projectId={wsProjectId} pane={wsPane} />}
+        {!popout && wsProjectId && !wsPane.collapsed && (
+          <Grip pane={wsPane} dir={1} label="Workstream panel width" style={{ left: navW + wsW - 3 }} />
+        )}
+        {navOpen && <button className="pnav__scrim" onClick={() => setNavOpen(false)} aria-label="Close the menu" />}
+        <main className="pmain">
+          <RunningTimerBar />
+          <EmojiAssist />
+          {body}
+        </main>
+        {taskId && taskPane.collapsed && (
+          <aside className="tpanel tpanel--rail" aria-label="Task pane (folded)">
+            <button className="pnav__railbtn" onClick={taskPane.toggle} aria-label="Show the task pane" title="Show the task pane">
+              «
+            </button>
+            <button className="pnav__railbtn" onClick={() => setTaskId(null)} aria-label="Close the task" title="Close (Esc)">
+              ✕
+            </button>
+            <span className="tpanel__railtitle">{p.get('tasks', taskId)?.title ?? ''}</span>
+          </aside>
+        )}
+        {taskId && !taskPane.collapsed && <TaskPanel key={taskId} taskId={taskId} onCollapse={taskPane.toggle} />}
+        {!popout && taskId && !taskPane.collapsed && (
+          <Grip pane={taskPane} dir={-1} label="Task pane width" style={{ right: `calc(min(${taskPane.width}px, 70vw) - 3px)` }} />
+        )}
+
+        {/* phone bottom bar */}
+        <div className="pbottom">
+          <button onClick={() => go({ name: 'today' })} className={view.name === 'today' ? 'is-on' : ''}>
+            ☀️<span>Today</span>
+          </button>
+          <button onClick={() => go({ name: 'master' })} className={view.name === 'master' ? 'is-on' : ''}>
+            📋<span>List</span>
+          </button>
+          <button className="pbottom__add" onClick={() => nav.quickAdd()} aria-label="Quick add">
+            +
+          </button>
+          <button onClick={() => go({ name: 'calendar' })} className={view.name === 'calendar' ? 'is-on' : ''}>
+            📆<span>Calendar</span>
+          </button>
+          <button onClick={() => go({ name: 'home' })} className={view.name === 'home' || view.name === 'project' || view.name === 'workstream' ? 'is-on' : ''}>
+            🏠<span>Dashboard</span>
+          </button>
+        </div>
+
+        {!popout && <NotificationAlert />}
+        {qa && <QuickAddModal defaults={qa} onClose={() => setQa(null)} />}
+        <UndoToast message={toastMsg} onClose={() => setToastMsg(null)} />
+      </div>
+    </NavContext.Provider>
+  )
+}

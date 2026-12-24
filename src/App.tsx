@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { DashboardState, TileCustom, WidgetInstance } from './lib/types'
+import { HOME_TAB_ID } from './lib/types'
 import {
   loadState,
   saveState,
@@ -12,26 +13,66 @@ import { getWidget } from './widgets/registry'
 import { TabBar } from './components/TabBar'
 import { DashboardGrid } from './components/DashboardGrid'
 import { WidgetPicker } from './components/WidgetPicker'
-import { GmailAuthBar } from './components/GmailAuthBar'
+import { GoogleAuthBar } from './components/GoogleAuthBar'
+import { CategoryBar } from './components/CategoryBar'
+import { TabStrip } from './components/TabStrip'
+import { ActionsMenu } from './components/ActionsMenu'
+import { leaveLocalOnly } from './components/AuthGate'
+import { getSupabase } from './lib/supabase'
 import { GlobalSettings } from './components/GlobalSettings'
-import { isNative, shareTextFile } from './lib/native'
-import { useIsPhone } from './lib/hooks'
+import { AuthDiagnostics } from './components/AuthDiagnostics'
+import { WeeklyBriefing } from './components/WeeklyBriefing'
+// The planner (and its Supabase / Microsoft sign-in code) loads on first use.
+const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ default: m.PlannerApp })))
 
 export default function App() {
   const [state, setState] = useState<DashboardState>(() => loadState())
   const [pickerIndex, setPickerIndex] = useState<number | null>(null)
   const [showGlobalSettings, setShowGlobalSettings] = useState(false)
-  // Bumped when settings close, so the Gmail status re-reads the client ID.
-  const [settingsVersion, setSettingsVersion] = useState(0)
-  const phone = useIsPhone()
+  const [account, setAccount] = useState<string | null>(null)
+  useEffect(() => {
+    const c = getSupabase()
+    if (!c) return
+    void c.auth.getSession().then(({ data }) => setAccount(data.session?.user.email ?? null))
+    const { data: sub } = c.auth.onAuthStateChange((_e, s) => setAccount(s?.user.email ?? null))
+    return () => sub.subscription.unsubscribe()
+  }, [])
+  const [showDiagnostics, setShowDiagnostics] = useState(false)
+  // Why Google sign-in last failed — a sentence, so it gets its own row.
+  const [authProblem, setAuthProblem] = useState('')
+  // Bumped by the Actions menu to remount the digest iframe.
+  const [digestReload, setDigestReload] = useState(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [mode, setMode] = useState<'dashboards' | 'planner'>(() =>
+    localStorage.getItem('nexus.mode') === 'planner' ? 'planner' : 'dashboards',
+  )
+  const switchMode = (m: 'dashboards' | 'planner') => {
+    setMode(m)
+    localStorage.setItem('nexus.mode', m)
+  }
+
+  // Planner widgets on the dashboard ask to open the planner at a view/task.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const d = (e as CustomEvent<{ view?: string; projectId?: string; taskId?: string }>).detail ?? {}
+      if (d.projectId) localStorage.setItem('nexus.planner.view', JSON.stringify({ name: 'project', id: d.projectId }))
+      else if (d.view) localStorage.setItem('nexus.planner.view', JSON.stringify({ name: d.view }))
+      if (d.taskId) sessionStorage.setItem('nexus.planner.openTask', d.taskId)
+      switchMode('planner')
+    }
+    window.addEventListener('nexus:open-planner', onOpen)
+    return () => window.removeEventListener('nexus:open-planner', onOpen)
+  }, [])
 
   useEffect(() => {
     saveState(state)
   }, [state])
 
+  const onHome = state.activeTabId === HOME_TAB_ID
+
+  // Only meaningful when a tile tab is active; the homepage has no tiles.
   const activeTab = useMemo(
-    () => state.tabs.find((t) => t.id === state.activeTabId) ?? state.tabs[0],
+    () => state.tabs.find((t) => t.id === state.activeTabId) ?? null,
     [state],
   )
 
@@ -41,15 +82,14 @@ export default function App() {
   const addTab = () =>
     setState((s) => {
       const tab = makeTab(`Dashboard ${s.tabs.length + 1}`)
-      return { tabs: [...s.tabs, tab], activeTabId: tab.id }
+      return { ...s, tabs: [...s.tabs, tab], activeTabId: tab.id }
     })
 
   const removeTab = (id: string) =>
     setState((s) => {
-      if (s.tabs.length <= 1) return s
       const tabs = s.tabs.filter((t) => t.id !== id)
-      const activeTabId = s.activeTabId === id ? tabs[0].id : s.activeTabId
-      return { tabs, activeTabId }
+      const activeTabId = s.activeTabId === id ? HOME_TAB_ID : s.activeTabId
+      return { ...s, tabs, activeTabId }
     })
 
   const renameTab = (id: string, name: string) =>
@@ -125,13 +165,6 @@ export default function App() {
   // --- dashboard import / export -----------------------------------------
   const doExport = () => {
     const json = exportDashboard(state, new Date().toISOString())
-    if (isNative) {
-      // Web views can't download blobs.
-      shareTextFile('nexus-dashboard.json', json).catch((e) =>
-        alert(e instanceof Error ? e.message : 'Export failed'),
-      )
-      return
-    }
     const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -156,49 +189,72 @@ export default function App() {
     reader.readAsText(file)
   }
 
-  const openImport = () => fileInputRef.current?.click()
-
-  const filledCount = activeTab.tiles.filter(Boolean).length
-
-  const tabBar = (
-    <TabBar
-      tabs={state.tabs}
-      activeTabId={state.activeTabId}
-      onSelect={selectTab}
-      onAdd={addTab}
-      onRemove={removeTab}
-      onRename={renameTab}
-      phone={phone}
-    />
-  )
+  const filledCount = activeTab ? activeTab.tiles.filter(Boolean).length : 0
 
   return (
-    <div className={`app ${phone ? 'app--phone' : ''}`}>
+    <div className="app">
       <header className="app__header">
+        {/* Phones: opens the planner's slide-in menu, which lives in PlannerApp. */}
+        {mode === 'planner' && (
+          <button className="menubtn" onClick={() => window.dispatchEvent(new CustomEvent('nexus:planner-menu'))} aria-label="Menu">
+            ☰
+          </button>
+        )}
         <div className="brand">
           <span className="brand__mark">◲</span>
           <span className="brand__name">Nexus</span>
         </div>
-        {!phone && tabBar}
+        <div className="modeswitch" role="tablist">
+          <button
+            className={`modeswitch__btn ${mode === 'dashboards' ? 'is-on' : ''}`}
+            onClick={() => switchMode('dashboards')}
+          >
+            ▦ Dashboards
+          </button>
+          <button
+            className={`modeswitch__btn ${mode === 'planner' ? 'is-on' : ''}`}
+            onClick={() => switchMode('planner')}
+          >
+            ✓ Planner
+          </button>
+        </div>
+        {mode === 'dashboards' && (
+        <TabBar
+          tabs={state.tabs}
+          activeTabId={state.activeTabId}
+          onSelect={selectTab}
+          onAdd={addTab}
+          onRemove={removeTab}
+          onRename={renameTab}
+        />
+        )}
         <div className="app__meta">
-          <GmailAuthBar key={settingsVersion} />
-          {!phone && (
-            <>
-              <span className="app__count">
-                {filledCount}/{activeTab.tiles.length} tiles
-              </span>
-              <button className="btn btn--sm" onClick={doExport} title="Export dashboard">
-                Export
-              </button>
-              <button
-                className="btn btn--sm"
-                onClick={openImport}
-                title="Import dashboard"
-              >
-                Import
-              </button>
-            </>
+          <GoogleAuthBar onProblem={setAuthProblem} />
+          {mode === 'dashboards' && activeTab && (
+            <span className="app__count">
+              {filledCount}/{activeTab.tiles.length} tiles
+            </span>
           )}
+          <ActionsMenu
+            onExport={doExport}
+            onImport={() => fileInputRef.current?.click()}
+            onReload={() => setDigestReload((n) => n + 1)}
+            onSettings={() => setShowGlobalSettings(true)}
+            onDiagnostics={() => setShowDiagnostics(true)}
+            account={account}
+            onSignOut={() => {
+              if (confirm('Sign out of Nexus on this device? Your data stays here and in your account.')) void getSupabase()?.auth.signOut()
+            }}
+            onSignIn={() => {
+              leaveLocalOnly()
+              location.reload()
+            }}
+            onPlannerExchange={() => {
+              localStorage.setItem('nexus.planner.view', JSON.stringify({ name: 'exchange' }))
+              switchMode('planner')
+              window.dispatchEvent(new CustomEvent('nexus:planner-go', { detail: { name: 'exchange' } }))
+            }}
+          />
           <input
             ref={fileInputRef}
             type="file"
@@ -206,28 +262,57 @@ export default function App() {
             hidden
             onChange={onImportFile}
           />
-          <button
-            className="btn btn--sm"
-            onClick={() => setShowGlobalSettings(true)}
-            title="Global settings"
-          >
-            ⚙
-          </button>
         </div>
       </header>
 
-      <main className="app__main">
-        <DashboardGrid
-          tab={activeTab}
-          onAdd={(index) => setPickerIndex(index)}
-          onRemove={removeWidget}
-          onUpdate={updateTile}
-          onMove={moveWidget}
-          phone={phone}
-        />
-      </main>
+      {authProblem && (
+        <div className="authproblem" role="status">
+          <span className="authproblem__icon" aria-hidden="true">
+            ⚠️
+          </span>
+          <span className="authproblem__text">{authProblem}</span>
+          <button
+            className="btn btn--sm"
+            onClick={() => setShowDiagnostics(true)}
+          >
+            Diagnostics
+          </button>
+          <button className="btn btn--sm" onClick={() => setAuthProblem('')}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
-      {phone && <nav className="app__tabs">{tabBar}</nav>}
+      {/* One filter for the whole digest, above the sections it governs. It
+          sits outside the iframe because it applies to every tab at once, and
+          because the page it drives is rebuilt weekly — a control written into
+          that file would keep having to be put back. */}
+      {mode === 'dashboards' && onHome && (
+        <div className="digestbar">
+          <CategoryBar />
+          <TabStrip />
+        </div>
+      )}
+
+      {mode === 'planner' ? (
+        <Suspense fallback={<main className="app__main">Loading planner…</main>}>
+          <PlannerApp />
+        </Suspense>
+      ) : (
+      <main className={`app__main ${onHome ? 'app__main--home' : ''}`}>
+        {onHome || !activeTab ? (
+          <WeeklyBriefing reloadSignal={digestReload} />
+        ) : (
+          <DashboardGrid
+            tab={activeTab}
+            onAdd={(index) => setPickerIndex(index)}
+            onRemove={removeWidget}
+            onUpdate={updateTile}
+            onMove={moveWidget}
+          />
+        )}
+      </main>
+      )}
 
       {pickerIndex !== null && (
         <WidgetPicker
@@ -238,13 +323,11 @@ export default function App() {
       )}
 
       {showGlobalSettings && (
-        <GlobalSettings
-          onClose={() => {
-            setShowGlobalSettings(false)
-            setSettingsVersion((v) => v + 1)
-          }}
-          backup={phone ? { onExport: doExport, onImport: openImport } : undefined}
-        />
+        <GlobalSettings onClose={() => setShowGlobalSettings(false)} />
+      )}
+
+      {showDiagnostics && (
+        <AuthDiagnostics onClose={() => setShowDiagnostics(false)} />
       )}
     </div>
   )

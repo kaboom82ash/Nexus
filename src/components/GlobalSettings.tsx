@@ -8,17 +8,9 @@ import {
   disconnect,
 } from '../lib/gmail'
 import { getApiKey, setApiKey } from '../lib/llm'
-import { isNative } from '../lib/native'
 
 /** App-wide settings shared by all widgets: Gmail sign-in + AI key. */
-export function GlobalSettings({
-  onClose,
-  backup,
-}: {
-  onClose: () => void
-  /** Phone layout: export / import live here instead of in the header. */
-  backup?: { onExport: () => void; onImport: () => void }
-}) {
+export function GlobalSettings({ onClose }: { onClose: () => void }) {
   const [clientId, setClientIdInput] = useState(getClientId())
   const [apiKey, setApiKeyInput] = useState(getApiKey())
   const [connected, setConnected] = useState(isConnected())
@@ -43,12 +35,9 @@ export function GlobalSettings({
 
         <h4 className="settings__section">Gmail</h4>
         <label className="field">
-          <span>Google OAuth Client ID{isNative && ' (type: iOS)'}</span>
+          <span>Google OAuth Client ID</span>
           <input
             type="text"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
             placeholder="xxxx.apps.googleusercontent.com (blank = sample data)"
             value={clientId}
             onChange={(e) => {
@@ -83,19 +72,10 @@ export function GlobalSettings({
           {error && <span className="widget__error"> {error}</span>}
         </p>
         <p className="settings__hint">
-          {isNative ? (
-            <>
-              Create an OAuth Client ID of type <strong>iOS</strong> in Google Cloud
-              with bundle ID <code>io.github.kaboom82ash.nexus</code> (or the one you
-              signed the app with). The website’s client ID won’t work here.
-            </>
-          ) : (
-            <>
-              Create a Web OAuth Client ID in Google Cloud with the{' '}
-              <code>gmail.readonly</code> scope and this site's origin in “Authorized
-              JavaScript origins”.
-            </>
-          )}
+          Create a Web OAuth Client ID in Google Cloud with the{' '}
+          <code>gmail.readonly</code> scope — add{' '}
+          <code>calendar.readonly</code> too for the Weekly Briefing's live
+          calendar — and this site's origin in “Authorized JavaScript origins”.
         </p>
 
         <div className="settings__divider" />
@@ -114,29 +94,9 @@ export function GlobalSettings({
           />
         </label>
         <p className="settings__hint">
-          Shared by every AI Prompt widget. Stored only in{' '}
-          {isNative ? 'this iPhone’s Keychain' : 'this browser'} and sent directly to
-          Anthropic.
+          Shared by every AI Prompt widget. Stored only in this browser and sent
+          directly to Anthropic.
         </p>
-
-        {backup && (
-          <>
-            <div className="settings__divider" />
-            <h4 className="settings__section">Dashboard file</h4>
-            <p className="settings__hint">
-              Move your tabs and widgets between devices. Importing replaces
-              everything here.
-            </p>
-            <div className="settings__row">
-              <button className="btn" onClick={backup.onExport}>
-                Export
-              </button>
-              <button className="btn" onClick={backup.onImport}>
-                Import
-              </button>
-            </div>
-          </>
-        )}
 
         <div className="settings__actions">
           <button className="btn btn--primary" onClick={onClose}>

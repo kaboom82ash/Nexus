@@ -9,8 +9,8 @@
  * MOCK mode (no key): "types out" a canned response so the prompt tile still
  * demonstrates streaming output with zero setup.
  */
-import { KEYS, kvGet, kvSet } from './kv'
 
+const KEY_STORAGE = 'nexus.anthropic.key'
 const API_URL = 'https://api.anthropic.com/v1/messages'
 const AGENTS_URL = 'https://api.anthropic.com/v1/agents'
 /** Beta header gating the Managed Agents API. */
@@ -18,7 +18,7 @@ const AGENTS_BETA = 'managed-agents-2026-04-01'
 
 export function getApiKey(): string {
   try {
-    return (kvGet(KEYS.anthropicKey) ?? '').trim()
+    return (localStorage.getItem(KEY_STORAGE) ?? '').trim()
   } catch {
     return ''
   }
@@ -26,7 +26,9 @@ export function getApiKey(): string {
 
 export function setApiKey(key: string): void {
   try {
-    kvSet(KEYS.anthropicKey, key.trim() || null)
+    const t = key.trim()
+    if (t) localStorage.setItem(KEY_STORAGE, t)
+    else localStorage.removeItem(KEY_STORAGE)
   } catch {
     /* ignore */
   }
