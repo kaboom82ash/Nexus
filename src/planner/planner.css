@@ -5373,7 +5373,6 @@ a.hsum__line:hover {
 }
 .planner.planner--popout {
   grid-template-columns: 1fr;
-  min-height: 100vh;
 }
 .planner--popout .pnav,
 .planner--popout .pbottom {
@@ -8816,7 +8815,9 @@ body.is-resizing iframe { pointer-events: none; }
     color: var(--text);
     font-size: 17px;
   }
-  .app__header:has(.menubtn) .brand { display: none; }
+  /* Beside the planner's menu button there is only room for the bolt. */
+  .app__header:has(.menubtn) .brand__name,
+  .app__header:has(.menubtn) .modeswitch__icon { display: none; }
   .modeswitch__btn { min-height: 32px; white-space: nowrap; }
   .app__meta { gap: 6px; }
   .app__meta .btn { min-height: 36px; }

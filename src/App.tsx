@@ -219,13 +219,13 @@ export default function App() {
             className={`modeswitch__btn ${mode === 'dashboards' ? 'is-on' : ''}`}
             onClick={() => switchMode('dashboards')}
           >
-            ▦ Dashboards
+            <span className="modeswitch__icon">▦ </span>Dashboards
           </button>
           <button
             className={`modeswitch__btn ${mode === 'planner' ? 'is-on' : ''}`}
             onClick={() => switchMode('planner')}
           >
-            ✓ Planner
+            <span className="modeswitch__icon">✓ </span>Planner
           </button>
         </div>
         {mode === 'dashboards' && (

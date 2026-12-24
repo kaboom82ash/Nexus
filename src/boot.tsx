@@ -1,6 +1,7 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import logo from './logo.svg'
 import { AuthGate } from './components/AuthGate'
 import { isNative } from './lib/native'
 import { keepPushRegistered, openNotifications } from './lib/push'
@@ -34,6 +35,12 @@ createRoot(rootEl).render(
     <AuthGate>
       {popout ? (
         <div className="app app--popout">
+          <header className="app__header">
+            <div className="brand">
+              <img className="brand__mark" src={logo} alt="" />
+              <span className="brand__name">Nexus</span>
+            </div>
+          </header>
           <Suspense fallback={<main className="app__main">Loading…</main>}>
             <PlannerApp popout={popout} />
           </Suspense>
