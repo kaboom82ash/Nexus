@@ -194,6 +194,12 @@ export default function App() {
   return (
     <div className="app">
       <header className="app__header">
+        {/* Phones: opens the planner's slide-in menu, which lives in PlannerApp. */}
+        {mode === 'planner' && (
+          <button className="menubtn" onClick={() => window.dispatchEvent(new CustomEvent('nexus:planner-menu'))} aria-label="Menu">
+            ☰
+          </button>
+        )}
         <div className="brand">
           <span className="brand__mark">◲</span>
           <span className="brand__name">Nexus</span>

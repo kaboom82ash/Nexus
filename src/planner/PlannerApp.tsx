@@ -158,8 +158,14 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
       const v = (e as CustomEvent<View>).detail
       if (v && typeof v.name === 'string') go(v)
     }
+    // On phones the menu button sits in the app header.
+    const onMenu = () => setNavOpen((o) => !o)
     window.addEventListener('nexus:planner-go', onGo)
-    return () => window.removeEventListener('nexus:planner-go', onGo)
+    window.addEventListener('nexus:planner-menu', onMenu)
+    return () => {
+      window.removeEventListener('nexus:planner-go', onGo)
+      window.removeEventListener('nexus:planner-menu', onMenu)
+    }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.documentElement.dataset.theme = p.settings.theme
@@ -545,9 +551,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
         {!popout && wsProjectId && !wsPane.collapsed && (
           <Grip pane={wsPane} dir={1} label="Workstream panel width" style={{ left: navW + wsW - 3 }} />
         )}
-        <button className="pnav__toggle" onClick={() => setNavOpen((o) => !o)} aria-label="Menu">
-          ☰
-        </button>
+        {navOpen && <button className="pnav__scrim" onClick={() => setNavOpen(false)} aria-label="Close the menu" />}
         <main className="pmain">
           <RunningTimerBar />
           <EmojiAssist />

@@ -278,7 +278,8 @@ code {
   margin-top: auto;
   padding: 10px 6px 0;
 }
-.pnav__toggle {
+.menubtn,
+.pnav__scrim {
   display: none;
 }
 .syncpill {
@@ -794,7 +795,7 @@ textarea.notes {
 }
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
   gap: 14px;
   align-items: start;
 }
@@ -924,7 +925,7 @@ button.mailrow:hover {
 }
 .contactgrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 12px;
   align-items: start;
 }
@@ -1820,7 +1821,7 @@ button.mailrow:hover {
   }
   .cols,
   .cal-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .span-2 {
     grid-column: 1 / -1;
@@ -1849,23 +1850,8 @@ button.mailrow:hover {
   .pnav.is-open {
     transform: none;
   }
-  .pnav__toggle {
-    display: block;
-    position: fixed;
-    top: 64px;
-    left: 8px;
-    z-index: 30;
-    border: 1px solid var(--border-strong);
-    background: var(--bg-elev);
-    color: var(--text);
-    border-radius: var(--radius-sm);
-    padding: 4px 9px;
-  }
   .pmain {
     padding: 12px 12px 90px;
-  }
-  .view__head {
-    padding-left: 40px;
   }
   .view__head h2 {
     font-size: 19px;
@@ -4533,6 +4519,7 @@ body {
 /* ---------- Home: sections under the tiles ---------- */
 .home-below {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   margin-top: 20px;
 }
@@ -4561,7 +4548,7 @@ body {
   margin: 0 0 6px;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: 4px 16px;
 }
 .openr__row {
@@ -5389,7 +5376,6 @@ a.hsum__line:hover {
   min-height: 100vh;
 }
 .planner--popout .pnav,
-.planner--popout .pnav__toggle,
 .planner--popout .pbottom {
   display: none !important;
 }
@@ -8343,7 +8329,7 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 body.is-resizing iframe { pointer-events: none; }
 
 /* menu: fold button and icon rail */
-.pnav { position: relative; }
+@media (min-width: 761px) { .pnav { position: relative; } }
 .pnav__fold {
   align-self: flex-end;
   border: 1px solid var(--border);
@@ -8787,3 +8773,87 @@ body.is-resizing iframe { pointer-events: none; }
 .psched-sum__day { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font-size: 10px; background: var(--bg-elev-2); color: var(--text-faint); }
 .psched-sum__day.is-on { background: var(--pc, var(--accent)); color: #fff; }
 @media (max-width: 640px) { .psched__week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* =====================================================================
+   Phones. Kept last so nothing above overrides it.
+   ===================================================================== */
+@media (max-width: 760px) {
+  /* The page fills the screen; the menu slides over it and takes no room. */
+  .planner,
+  .planner.has-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .planner .pnav {
+    width: min(300px, 84vw);
+    background: var(--bg-elev);
+    backdrop-filter: none;
+    overscroll-behavior: contain;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .planner .pnav:not(.is-open) { box-shadow: none; }
+  .pnav__scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.45);
+  }
+
+  /* header: one tidy row where it fits */
+  .menubtn {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    flex: none;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev-2);
+    color: var(--text);
+    font-size: 17px;
+  }
+  .app__header:has(.menubtn) .brand { display: none; }
+  .modeswitch__btn { min-height: 32px; white-space: nowrap; }
+  .app__meta { gap: 6px; }
+  .app__meta .btn { min-height: 36px; }
+  .authbar--services { padding: 0; border: 0; background: none; }
+  .svc { position: relative; justify-content: center; width: 36px; height: 36px; padding: 0; }
+  .svc__icon { font-size: 16px; }
+  .svc__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .svc__state {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    width: 15px;
+    height: 15px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--bg-elev);
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  /* segmented filters scroll instead of squashing their labels */
+  .pl-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .pl-seg::-webkit-scrollbar { display: none; }
+  .pl-seg__btn { flex: none; white-space: nowrap; }
+  .tri__bar .pl-seg { flex-wrap: wrap; gap: 6px; padding: 0; border: 0; overflow: visible; }
+  .tri__bar .pl-seg__btn { min-height: 34px; border: 1px solid var(--border-strong); border-radius: 999px; }
+
+  /* rows: the title gets a full line, details and buttons go under it */
+  .chip--project { max-width: 100%; white-space: normal; }
+  .openr__row { flex-wrap: wrap; padding: 8px 0; }
+  .openr__title { flex: 1 1 calc(100% - 56px); white-space: normal; }
+  .remrow { flex-wrap: wrap; }
+  .remrow__main { flex: 1 1 calc(100% - 60px); }
+  .remrow__acts { flex-wrap: wrap; }
+}
+@media (max-width: 380px) {
+  .app__header { gap: 6px; padding: 8px; }
+  .modeswitch__btn { padding: 5px 7px; font-size: 12px; }
+}
