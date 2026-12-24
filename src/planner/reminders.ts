@@ -1,3 +1,4 @@
+import { pushState } from '../lib/push'
 import { newId, store } from './store'
 import type { Reminder, ReminderRepeat } from './types'
 
@@ -139,7 +140,8 @@ export async function setPopups(on: boolean): Promise<boolean> {
 }
 
 export function firePopups() {
-  if (!popupsOn()) return
+  // The server already notifies this device.
+  if (!popupsOn() || pushState() === 'on') return
   let shown: string[] = []
   try {
     shown = JSON.parse(localStorage.getItem(SHOWN_KEY) ?? '[]')

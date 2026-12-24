@@ -1,5 +1,6 @@
 import { type SupabaseClient, type Session } from '@supabase/supabase-js'
 import { getSupabase, looksLikeServiceKey, storeSupabaseConfig } from '../lib/supabase'
+import { releasePush } from '../lib/push'
 import { useSyncExternalStore } from 'react'
 import { COLLECTIONS, TABLES, type CollectionName } from './types'
 import { store, type PendingOp } from './store'
@@ -73,6 +74,7 @@ export { signInWithGoogle, signInWithEmail } from '../lib/supabase'
 
 export async function signOut() {
   const c = getClient()
+  await releasePush()
   await c?.auth.signOut()
   stopRealtime()
   setStatus({ state: 'signed-out', email: null })

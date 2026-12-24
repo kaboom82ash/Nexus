@@ -598,7 +598,10 @@ this device straight away; the setup steps below are optional.
   test it with **🔊 Sound** / **Test sound** on the Notifications page (browsers
   only play sound after you have clicked somewhere on the page once). A task's
   **When** tab has **🔔 Remind me**. Turn on **Browser pop-ups** to also get a
-  system notification while the planner is open.
+  system notification while the planner is open. Under **📱 Notify this
+  iPhone / device**, press **Turn on** to get reminders in Notification Center
+  and on the Lock Screen even when Nexus is closed (see *Notifications when
+  Nexus is closed*).
 - **Sidebar menu.** The first item is **🏠 Dashboard** (the old Home page),
   with a 📥 count of what is waiting in Triage. Drag the items under it
   (Calendar, Timeline, Routines, Assistant, Notifications, Email, Bookmarks,
@@ -902,7 +905,7 @@ Imported tasks start with a 30-minute estimate so they can be scheduled.
 ### Save to Supabase (sync between devices)
 
 1. Create a free project at supabase.com and run the files in
-   `supabase/migrations/` in order (0001 to 0025) in its SQL Editor. Every table has
+   `supabase/migrations/` in order (0001 to 0026) in its SQL Editor. Every table has
    row-level security, so each signed-in user sees only their own rows.
 2. Put the **Project URL** and the **anon / publishable key** in Planner →
    Settings (or `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`). Never use the
@@ -914,6 +917,19 @@ Changes are saved on the device first and synced when online, so the planner
 keeps working offline. Google and Microsoft sign-ins stay in the browser and
 are never stored in Supabase; for files, only names and links are stored, never
 their contents.
+
+### Notifications when Nexus is closed
+
+The database checks once a minute for reminders that have come up, and the
+`push` Edge Function sends them to each device that asked. A notification holds
+the reminder's title and note, encrypted so that only the device can read them.
+
+1. Run `supabase/migrations/0026_push.sql`.
+2. Deploy the function: `supabase functions deploy push --no-verify-jwt`. It does
+   its own checks, and needs no secrets: it makes its sending keys on first use.
+3. On each device, press **Turn on** on the Notifications page. On an iPhone
+   (iOS 16.4 or later) first add Nexus to the Home Screen and open it from there;
+   Apple doesn't allow this in a Safari tab.
 
 ### Project files folder
 
