@@ -1,3 +1,4 @@
+import { openNotifications, releasePush } from './lib/push'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { DashboardState, TileCustom, WidgetInstance } from './lib/types'
 import { HOME_TAB_ID } from './lib/types'
@@ -60,8 +61,16 @@ export default function App() {
       if (d.taskId) sessionStorage.setItem('nexus.planner.openTask', d.taskId)
       switchMode('planner')
     }
+    // A tapped reminder, while the app is open behind it (see sw.js).
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'nexus:open-notifications') openNotifications()
+    }
     window.addEventListener('nexus:open-planner', onOpen)
-    return () => window.removeEventListener('nexus:open-planner', onOpen)
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('nexus:open-planner', onOpen)
+      navigator.serviceWorker?.removeEventListener('message', onMessage)
+    }
   }, [])
 
   useEffect(() => {
@@ -243,7 +252,7 @@ export default function App() {
             onDiagnostics={() => setShowDiagnostics(true)}
             account={account}
             onSignOut={() => {
-              if (confirm('Sign out of Nexus on this device? Your data stays here and in your account.')) void getSupabase()?.auth.signOut()
+              if (confirm('Sign out of Nexus on this device? Your data stays here and in your account.')) void releasePush().then(() => getSupabase()?.auth.signOut())
             }}
             onSignIn={() => {
               leaveLocalOnly()

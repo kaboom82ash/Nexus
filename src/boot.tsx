@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { AuthGate } from './components/AuthGate'
 import { isNative } from './lib/native'
+import { keepPushRegistered, openNotifications } from './lib/push'
 
 const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ default: m.PlannerApp })))
 
@@ -10,6 +11,13 @@ const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ defa
 const POPOUTS = ['calendar', 'timeline', 'routines', 'contacts'] as const
 const popoutParam = new URLSearchParams(location.search).get('popout')
 const popout = POPOUTS.find((v) => v === popoutParam)
+
+// Tapping a reminder when Nexus was closed opens it at "?open=notifications".
+if (new URLSearchParams(location.search).get('open') === 'notifications') {
+  openNotifications()
+  history.replaceState(null, '', location.pathname + location.hash)
+}
+if (!popout) keepPushRegistered()
 
 const rootEl = document.getElementById('root')
 if (!rootEl) throw new Error('Root element #root not found')
