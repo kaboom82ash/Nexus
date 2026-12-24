@@ -2,7 +2,7 @@
  * Bridge to the iPhone app shell (see `ios/`). In a normal browser `isNative`
  * is false and the rest of this file is unused.
  */
-import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core'
+import { Capacitor, CapacitorHttp, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core'
 
 export const isNative = Capacitor.isNativePlatform()
 
@@ -117,4 +117,15 @@ export function routeGoogleFetch(): void {
     const empty = res.status === 204 || res.status === 304
     return new Response(empty ? null : data, { status: res.status, headers: { 'content-type': type } })
   }
+}
+
+/** Keep the clock and battery readable: dark on the light theme, light on dark. */
+export function followThemeInStatusBar(): void {
+  const root = document.documentElement
+  const apply = () =>
+    void SystemBars.setStyle({
+      style: root.dataset.theme === 'light' ? SystemBarsStyle.Light : SystemBarsStyle.Dark,
+    }).catch(() => {})
+  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-theme'] })
+  apply()
 }

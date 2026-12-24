@@ -8837,6 +8837,9 @@ body.is-resizing iframe { pointer-events: none; }
     font-size: 10px;
     line-height: 1;
   }
+  /* "Connect" is a word, too long for the badge. */
+  .svc--off .svc__state { font-size: 0; }
+  .svc--off .svc__state::before { content: '+'; font-size: 12px; }
 
   /* segmented filters scroll instead of squashing their labels */
   .pl-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }

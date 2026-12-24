@@ -1,6 +1,6 @@
 import './index.css'
 import './planner/planner.css'
-import { isNative, routeGoogleFetch, shareDownloads } from './lib/native'
+import { followThemeInStatusBar, isNative, routeGoogleFetch, shareDownloads } from './lib/native'
 
 async function start() {
   if (isNative) {
@@ -9,6 +9,7 @@ async function start() {
     await (await import('./lib/nativeStorage')).setUpNativeStorage()
     routeGoogleFetch()
     shareDownloads()
+    followThemeInStatusBar()
   }
   await import('./boot')
 }
