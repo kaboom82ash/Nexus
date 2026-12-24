@@ -119,7 +119,7 @@ function CriteriaEditor({ project, labels, onDone }: { project: Project; labels:
 }
 
 /** "+ Task" from an email: choose the workstream (and priority); remembered per project. */
-function TaskFromEmail({ project, projectIds, t, onDone }: { project: Project; projectIds: string[]; t: ThreadSummary; onDone: () => void }) {
+export function TaskFromEmail({ project, projectIds, t, onDone }: { project: Project; projectIds: string[]; t: ThreadSummary; onDone: () => void }) {
   const p = usePlanner()
   const nav = useNav()
   const groups = projectIds.map((pid) => ({ pr: p.get('projects', pid), ws: workstreamsOf(pid) })).filter((g) => g.pr)

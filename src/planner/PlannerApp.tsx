@@ -1,3 +1,5 @@
+import { installVisitTracking } from './siteMap'
+import { NotificationAlert } from './components/NotificationAlert'
 import { AssistantView } from './views/Assistant'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { usePlanner } from './store'
@@ -21,7 +23,8 @@ import { WsRoutineRing } from './components/RoutineRings'
 import { wsColor } from './components/WsStyle'
 import { WsMailIcon } from './components/WsMail'
 import { NotificationsView, useNow } from './components/Notifications'
-import { BookmarksView, FilesView, InboxView } from './views/Hubs'
+import { BookmarksView, FilesView } from './views/Hubs'
+import { EmailView } from './views/EmailView'
 import { dueReminders } from './reminders'
 import { RunningTimerBar } from './components/Timer'
 import { Grip, WsSidePanel, usePane } from './components/Panes'
@@ -50,8 +53,6 @@ const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
   { view: { name: 'calendar' }, icon: '📆', label: 'Calendar' },
   { view: { name: 'timeline' }, icon: '▤', label: 'Timeline' },
   { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
-  { view: { name: 'triage' }, icon: '📥', label: 'Triage' },
-  { view: { name: 'review' }, icon: '🧭', label: 'Weekly review' },
   { view: { name: 'assistant' }, icon: '✨', label: 'Assistant' },
   { view: { name: 'notifications' }, icon: '🔔', label: 'Notifications' },
   { view: { name: 'inbox' }, icon: '📧', label: 'Email' },
@@ -60,6 +61,25 @@ const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
   { view: { name: 'contacts' }, icon: '👤', label: 'Contacts' },
   { view: { name: 'settings' }, icon: '⚙', label: 'Settings' },
 ]
+
+/** The order you dragged the menu items into (by view name); new items go last. */
+const NAV_ORDER_KEY = 'nexus.planner.navOrder.v1'
+const NAV_MIME = 'application/x-nexus-nav'
+function readNavOrder(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(NAV_ORDER_KEY) ?? '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+function orderedNav(order: string[]) {
+  const rank = (n: string) => {
+    const i = order.indexOf(n)
+    return i < 0 ? 1000 + NAV_ITEMS.findIndex((x) => x.view.name === n) : i
+  }
+  return [...NAV_ITEMS].sort((a, b) => rank(a.view.name) - rank(b.view.name))
+}
 
 function SyncPill() {
   const s = useSyncStatus()
@@ -241,7 +261,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
       body = <AssistantView />
       break
     case 'inbox':
-      body = <InboxView />
+      body = <EmailView />
       break
     case 'bookmarks':
       body = <BookmarksView />
@@ -270,6 +290,17 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
   const openTasks = p.list('tasks').filter((t) => t.status !== 'done')
   const dueCount = dueReminders(now).length
   const triageCount = useTriage().items.length
+  useEffect(() => installVisitTracking(), [])
+  const [navOrder, setNavOrder] = useState<string[]>(readNavOrder)
+  const [navDrag, setNavDrag] = useState<string | null>(null)
+  const [navOver, setNavOver] = useState<string | null>(null)
+  const navItems = orderedNav(navOrder)
+  const moveNav = (from: View["name"], to: View["name"]) => {
+    const names: string[] = navItems.map((x) => x.view.name).filter((n) => n !== from)
+    names.splice(names.indexOf(to), 0, from)
+    localStorage.setItem(NAV_ORDER_KEY, JSON.stringify(names))
+    setNavOrder(names)
+  }
 
   return (
     <NavContext.Provider value={nav}>
@@ -285,7 +316,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
             <button className="pnav__railbtn pnav__railbtn--qa" onClick={() => nav.quickAdd()} aria-label="Quick add" title="Quick add (n)">
               +
             </button>
-            {[{ view: { name: 'home' } as View, icon: '🏠', label: 'Home' }, ...NAV_ITEMS].map((it) => (
+            {[{ view: { name: 'home' } as View, icon: '🏠', label: 'Dashboard' }, ...navItems].map((it) => (
               <button
                 key={it.label}
                 className={`pnav__railbtn ${isActive(it.view) ? 'is-on' : ''}`}
@@ -295,7 +326,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
               >
                 {it.icon}
                 {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__raildot" />}
-                {it.view.name === 'triage' && triageCount > 0 && <span className="pnav__raildot" />}
+                {it.view.name === 'home' && triageCount > 0 && <span className="pnav__raildot" />}
               </button>
             ))}
             <span className="pnav__railsep" />
@@ -330,18 +361,46 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
               {menuOpen ? '▾' : '▸'}
             </button>
             <button className={`pnav__item ${isActive({ name: 'home' }) ? 'is-on' : ''}`} onClick={() => go({ name: 'home' })}>
-              <span className="pnav__icon">🏠</span> Home
+              <span className="pnav__icon">🏠</span> Dashboard
+              {triageCount > 0 && <span className="pnav__badge pnav__badge--quiet" title={`${triageCount} waiting in Triage (bottom of the Dashboard)`}>📥 {triageCount}</span>}
               {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
             </button>
           </div>
-          {menuOpen && NAV_ITEMS.map((it) => {
+          {menuOpen && navItems.map((it) => {
             const pop = POPOUT_VIEWS.find((v) => v === it.view.name)
+            const nm = it.view.name
             return (
-              <div key={it.label} className="pnav__line pnav__line--sub">
+              <div
+                key={it.label}
+                className={`pnav__line pnav__line--sub ${navDrag === nm ? 'is-dragging' : ''} ${navOver === nm && navDrag && navDrag !== nm ? 'is-navdrop' : ''}`}
+                draggable
+                title="Drag to change the menu order"
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(NAV_MIME, nm)
+                  e.dataTransfer.effectAllowed = 'move'
+                  setNavDrag(nm)
+                }}
+                onDragEnd={() => {
+                  setNavDrag(null)
+                  setNavOver(null)
+                }}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(NAV_MIME)) return
+                  e.preventDefault()
+                  setNavOver(nm)
+                }}
+                onDrop={(e) => {
+                  const from = e.dataTransfer.getData(NAV_MIME) as View["name"]
+                  if (!from) return
+                  e.preventDefault()
+                  if (from !== nm) moveNav(from, nm)
+                  setNavDrag(null)
+                  setNavOver(null)
+                }}
+              >
                 <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
                   <span className="pnav__icon">{it.icon}</span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
-                  {it.view.name === 'triage' && triageCount > 0 && <span className="pnav__badge pnav__badge--quiet">{triageCount}</span>}
                 </button>
                 {pop && (
                   <button
@@ -525,10 +584,11 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
             📆<span>Calendar</span>
           </button>
           <button onClick={() => go({ name: 'home' })} className={view.name === 'home' || view.name === 'project' || view.name === 'workstream' ? 'is-on' : ''}>
-            🏠<span>Projects</span>
+            🏠<span>Dashboard</span>
           </button>
         </div>
 
+        {!popout && <NotificationAlert />}
         {qa && <QuickAddModal defaults={qa} onClose={() => setQa(null)} />}
         <UndoToast message={toastMsg} onClose={() => setToastMsg(null)} />
       </div>

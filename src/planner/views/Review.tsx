@@ -418,7 +418,7 @@ function StatusStep({ onSaved }: { onSaved: () => void }) {
 
 // ---- the page ----------------------------------------------------------------
 
-export function ReviewView() {
+export function ReviewView({ embedded = false }: { embedded?: boolean } = {}) {
   usePlanner()
   const nav = useNav()
   const triage = useTriage()
@@ -444,9 +444,9 @@ export function ReviewView() {
   const go = (n: number) => update({ step: n })
 
   return (
-    <div className="view rev">
-      <div className="view__head">
-        <h2>🧭 Weekly review</h2>
+    <div className={embedded ? 'rev rev--embed' : 'view rev'} id={embedded ? 'home-review' : undefined}>
+      <div className={embedded ? 'home-sec__head' : 'view__head'}>
+        {embedded ? <h3>🧭 Weekly review</h3> : <h2>🧭 Weekly review</h2>}
         <span className="small dim">{st.lastAt ? `Last done ${agoText(st.lastAt)}` : 'Not done yet'}</span>
       </div>
       <ol className="rev__steps" aria-label="Steps">
@@ -467,9 +467,11 @@ export function ReviewView() {
           <h3>Review done</h3>
           <p className="dim">Next one is due {new Date(Date.parse(st.lastAt ?? new Date().toISOString()) + WEEK).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}.</p>
           <div className="row wrap">
-            <button className="btn btn--primary" onClick={() => nav.go({ name: 'home' })}>
-              🏠 Home
-            </button>
+            {!embedded && (
+              <button className="btn btn--primary" onClick={() => nav.go({ name: 'home' })}>
+                🏠 Dashboard
+              </button>
+            )}
             <button className="btn" onClick={() => go(0)}>
               Start again
             </button>
@@ -523,9 +525,7 @@ export function ReviewView() {
           </div>
         </section>
       )}
-      <p className="small dim rev__foot">
-        Your place in the review is kept, so you can stop and come back. <button className="linkbtn small" onClick={() => nav.go({ name: 'triage' })}>Open Triage on its own ›</button>
-      </p>
+      <p className="small dim rev__foot">Your place in the review is kept, so you can stop and come back.</p>
     </div>
   )
 }

@@ -1,3 +1,5 @@
+import { TriageList } from './Triage'
+import { ReviewView } from './Review'
 import { NewFromTemplate } from '../components/Templates'
 import { routineHours } from '../routines'
 import { LIGHT_LABEL, agoText, projectFreshness, workstreamFreshness } from '../freshness'
@@ -291,7 +293,7 @@ export function Home() {
   return (
     <div className="view">
       <div className="view__head">
-        <h2>Projects</h2>
+        <h2>Dashboard</h2>
         <div className="row">
           <input
             placeholder="New project name"
@@ -440,6 +442,16 @@ export function Home() {
       <div className="home-below">
         <OpenRoutinesCard personalOnly />
       </div>
+      <section className="home-sec" id="home-triage">
+        <div className="home-sec__head">
+          <h3>📥 Triage</h3>
+          <span className="small dim">New email, digest updates, notifications and follow-ups. Make a task, tag, snooze or dismiss.</span>
+        </div>
+        <TriageList />
+      </section>
+      <section className="home-sec">
+        <ReviewView embedded />
+      </section>
     </div>
   )
 }
@@ -498,6 +510,8 @@ function SubProjects({
 export { nextSession }
 
 /** Big entry points: the four things you do most. */
+const scrollToSec = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
 function Launchpad() {
   const p = usePlanner()
   const nav = useNav()
@@ -511,8 +525,8 @@ function Launchpad() {
     { icon: '☀️', title: 'Today', sub: dueNow ? `${dueNow} due or overdue` : 'nothing due', color: '#f59e0b', on: () => nav.go({ name: 'today' }) },
     { icon: '🗓', title: 'This week', sub: week ? `${week} flagged` : 'what’s planned', color: '#a855f7', on: () => nav.go({ name: 'week' }) },
     { icon: '📋', title: 'Master list', sub: `${open.length} open tasks`, color: '#ec4899', on: () => nav.go({ name: 'master' }) },
-    { icon: '📥', title: 'Triage', sub: triageCount ? `${triageCount} waiting` : 'all clear', color: '#0ea5e9', on: () => nav.go({ name: 'triage' }) },
-    { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => nav.go({ name: 'review' }) },
+    { icon: '📥', title: 'Triage', sub: triageCount ? `${triageCount} waiting` : 'all clear', color: '#0ea5e9', on: () => scrollToSec('home-triage') },
+    { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => scrollToSec('home-review') },
     { icon: '⏱', title: 'Next 90 minutes', sub: 'ask the assistant', color: '#f59e0b', on: () => nav.go({ name: 'assistant' }) },
     { icon: '✨', title: 'Plan my week', sub: 'fill your time slots', color: '#22c55e', on: () => nav.go({ name: 'calendar' }) },
     { icon: '▤', title: 'Timeline', sub: 'every workstream', color: '#06b6d4', on: () => nav.go({ name: 'timeline' }) },

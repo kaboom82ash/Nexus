@@ -371,8 +371,8 @@ export function TriageView() {
     <div className="view">
       <div className="view__head">
         <h2>📥 Triage</h2>
-        <button className="btn btn--sm" onClick={() => nav.go({ name: 'review' })}>
-          🧭 Weekly review
+        <button className="btn btn--sm" onClick={() => nav.go({ name: 'home' })}>
+          ← Dashboard
         </button>
       </div>
       <p className="settings__hint">

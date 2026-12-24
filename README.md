@@ -577,24 +577,46 @@ this device straight away; the setup steps below are optional.
 - **Done rings glow green.** A routine ring that is done for its current
   period (today, this week, month, quarter or year) glows green until the next
   period starts; a workstream ring glows when all its routines are done.
-- **Notifications.** **🔔 Notifications** (under Home in the sidebar) sets a
+- **Notifications.** **🔔 Notifications** (under Dashboard in the sidebar) sets a
   reminder for a date and time, once or repeating (daily, weekdays, weekly,
   monthly, quarterly, yearly), optionally for a project. When its time comes it
-  shows at the top of the Home page, with **1h**, **Tomorrow** (snooze) and
-  **✓ Done**; a repeating one then moves to its next time. The sidebar shows a
-  count of those up now. A task's **When** tab has **🔔 Remind me**. Turn on
-  **Browser pop-ups** to also get a system notification while the planner is
-  open.
-- **Sidebar menu folds under Home.** Click ▾ beside Home to fold Calendar,
-  Timeline, Routines, Notifications, Email, Bookmarks, Files, Contacts and
-  Settings away; it is remembered.
-- **Email, Bookmarks and Files pages.** **📧 Email** lists emails tagged to a
-  project or linked to a task, arranged by project and then workstream.
-  **🔖 Bookmarks** lists every bookmark by project and workstream, with Run,
-  Digest and add. **📂 Files** shows pinned files with a preview beside them,
+  pops up over whatever page is open, with a chime, and stays until you click
+  outside it (or choose **10 min**, **1 hour** or **✓ Done**). It also stays at
+  the top of the Dashboard until it is done; a repeating one then moves to its
+  next time. The sidebar shows a count of those up now. Turn the chime off or
+  test it with **🔊 Sound** / **Test sound** on the Notifications page (browsers
+  only play sound after you have clicked somewhere on the page once). A task's
+  **When** tab has **🔔 Remind me**. Turn on **Browser pop-ups** to also get a
+  system notification while the planner is open.
+- **Sidebar menu.** The first item is **🏠 Dashboard** (the old Home page),
+  with a 📥 count of what is waiting in Triage. Drag the items under it
+  (Calendar, Timeline, Routines, Assistant, Notifications, Email, Bookmarks,
+  Files, Contacts, Settings) up or down to change their order; the order is
+  remembered and syncs. Click ▾ beside Dashboard to fold them away.
+- **Email page.** **📧 Email** has two tabs.
+  **🧵 Chains by project** shows every email thread tagged to a project or
+  linked to a task as one card per chain, grouped by project and workstream,
+  with how long it has been quiet (green, then amber after 5 days, red after
+  14), its tasks, and **✓ Close** when you are done with it (Show closed
+  brings them back). **⟳ Refresh from Gmail** reads the latest message of each
+  open chain. **🔎 Saved filters** lists each project's inbox scan plus your
+  own Gmail searches (**＋ New filter**), ten results a page, with **📌 Tag…**
+  to a project (it then shows up as a chain), **+ Task…** and **👤+** to save
+  the sender as a contact. The header has **👤 + Contact** for adding anyone
+  quickly and **🖨 Print / PDF**, which prints just the page (choose "Save as
+  PDF" as the printer).
+- **Bookmarks page.** **🔖 Bookmarks** opens on a **🕸 Network** of every
+  website tagged anywhere: bookmarks on projects and workstreams and web links
+  on tasks. Projects are the big hubs; each site is a circle joined to the
+  projects that use it, and it grows with your visits (counted whenever you
+  open a web link from inside Nexus; the number is the count). Click a site to
+  see its pages and where each is tagged; **Most visited** ranks sites by
+  visits. **📋 By project** is the list of bookmarks by project and
+  workstream, with Run, Digest and add.
+- **Files page.** **📂 Files** shows pinned files with a preview beside them,
   then recent linked files by project; pick a project to also browse its
   connected folders. Each page filters by project (chips with counts) and has
-  a search box; Email filters tagged vs on tasks, Files by where the file is.
+  a search box; Files also filters by where the file is.
 - **References.** Files and folders, web pages (links and bookmarks) and
   notes or recordings (OneNote, Evernote, Otter) are one **📚 References**
   list on a project, a workstream and a task. Filter by type or 📌 Pinned,
@@ -741,8 +763,8 @@ this device straight away; the setup steps below are optional.
 
 ### Triage
 
-📥 **Triage** (in the menu under Home, and a tile on Home) is one list of
-everything new that needs a decision:
+📥 **Triage** sits near the bottom of the Dashboard (the Triage tile jumps to
+it) and is one list of everything new that needs a decision:
 
 - **Email** from the last 7 days that matches a project's saved inbox scan,
   or comes from the people on a workstream's tasks, and isn't tagged to a
@@ -763,7 +785,8 @@ with your setup when you're signed in.
 
 ### Weekly review
 
-🧭 **Weekly review** walks through six steps, one card at a time, and keeps
+🧭 **Weekly review** is the last section of the Dashboard (the Weekly review
+tile jumps to it). It walks through six steps, one card at a time, and keeps
 your place if you stop:
 
 1. **Quiet workstreams**: not worked on in 30 days. Add a next step for this

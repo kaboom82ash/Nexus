@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
-import { projectTree, workstreamsOf } from '../actions'
-import { Empty, ProjectDot, errorText, useNav } from '../ui'
+import { projectTree } from '../actions'
+import { Empty, ProjectDot, Segmented, errorText, useNav } from '../ui'
+import { allSites, layoutNetwork } from '../siteMap'
 import { ProjectFilterChips, useProjectFilter } from '../components/ProjectFilter'
 import { Bookmarks } from '../components/Bookmarks'
 import { PinnedFiles } from '../components/PinnedFiles'
@@ -42,143 +43,201 @@ function shownProjects(filter: string, has: (id: string) => boolean): Project[] 
     .filter((pr) => (filter ? pr.id === filter : has(pr.id)))
 }
 
-/* ---------------- Email ---------------- */
+/* ---------------- Bookmarks ---------------- */
 
-const meta = (l: LinkedItem) => (l.meta ?? {}) as { from?: string; fromEmail?: string; date?: string; snippet?: string; workstreamId?: string }
-const mailDate = (l: LinkedItem) => String(meta(l).date ?? l.updatedAt)
+function useVisitsTick() {
+  const [, set] = useState(0)
+  useEffect(() => {
+    const on = () => set((n) => n + 1)
+    window.addEventListener('nexus-visits', on)
+    window.addEventListener('storage', on)
+    return () => {
+      window.removeEventListener('nexus-visits', on)
+      window.removeEventListener('storage', on)
+    }
+  }, [])
+}
 
-export function InboxView() {
+/** Every site linked anywhere in the planner, drawn as a network: projects as hubs, sites sized by visits. */
+function SiteNetwork({ filter, term }: { filter: string; term: string }) {
   const p = usePlanner()
   const nav = useNav()
-  const [filter, setFilter] = useProjectFilter('inbox')
-  const [q, setQ] = useState('')
-  const [kind, setKind] = useState<'all' | 'project' | 'task'>('all')
-  const term = q.trim().toLowerCase()
-  const all = p.list('links').filter((l) => l.kind === 'email' && l.projectId)
-  const counts: Record<string, number> = {}
-  for (const l of all) counts[l.projectId!] = (counts[l.projectId!] ?? 0) + 1
-  const shown = all
-    .filter((l) => kind === 'all' || (kind === 'task' ? !!l.taskId : !l.taskId))
-    .filter((l) => !term || `${l.title} ${meta(l).from ?? ''} ${meta(l).fromEmail ?? ''} ${meta(l).snippet ?? ''}`.toLowerCase().includes(term))
-    .sort((a, b) => mailDate(b).localeCompare(mailDate(a)))
-  const projects = shownProjects(filter, (id) => shown.some((l) => l.projectId === id))
-
-  const row = (l: LinkedItem) => {
-    const m = meta(l)
-    const t = l.taskId ? p.get('tasks', l.taskId) : undefined
+  useVisitsTick()
+  const [sel, setSel] = useState<string | null>(null)
+  const sites = allSites(filter).filter((s) => !term || s.site.includes(term) || s.pages.some((pg) => `${pg.title} ${pg.url}`.toLowerCase().includes(term)))
+  const W = 960
+  const H = Math.max(420, Math.min(760, 260 + sites.length * 16))
+  const key = sites.map((s) => `${s.site}:${s.visits}:${s.projects.join(',')}`).join('|')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const net = useMemo(() => layoutNetwork(sites, W, H), [key, H])
+  const pos = new Map(net.nodes.map((n) => [n.id, n]))
+  const chosen = sites.find((s) => s.site === sel) ?? null
+  const top = sites.slice(0, 12)
+  const maxV = Math.max(1, ...top.map((s) => s.visits))
+  if (!sites.length)
     return (
-      <div key={l.id} className="mailrow mailrow--compact">
-        <a className="mailrow__main" href={l.url} target="_blank" rel="noreferrer">
-          <div className="mailrow__subject">{l.title || '(no subject)'}</div>
-          <div className="mailrow__meta">
-            {m.from ?? ''}
-            {m.date ? ` · ${new Date(m.date).toLocaleDateString()}` : ''}
-          </div>
-        </a>
-        {t && (
-          <button className="linkbtn small" onClick={() => nav.openTask(t.id)} title="Open the task">
-            ✅ {t.title}
-          </button>
-        )}
-      </div>
+      <Empty icon="🕸" title="No websites yet">
+        Bookmark a page on a project or workstream, or add a web link to a task; every site shows up here.
+      </Empty>
     )
-  }
-
+  const near = (id: string) => !sel || id === `s:${sel}` || (chosen?.projects.some((pid) => `p:${pid}` === id) ?? false)
   return (
-    <div className="view hub">
-      <div className="view__head">
-        <h2>📧 Email by project</h2>
-        <Search value={q} onChange={setQ} placeholder="Search subject or sender" />
+    <div className="snet">
+      <div className="snet__map">
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Network of ${sites.length} websites across projects`} onClick={() => setSel(null)}>
+          {net.edges.map(([a, b]) => {
+            const A = pos.get(a)!
+            const B = pos.get(b)!
+            const on = sel && b === `s:${sel}`
+            return <line key={a + b} x1={A.x} y1={A.y} x2={B.x} y2={B.y} className={`snet__edge ${on ? 'is-on' : ''} ${sel && !on ? 'is-dim' : ''}`} stroke={A.color} />
+          })}
+          {net.nodes.map((n) => (
+            <g
+              key={n.id}
+              className={`snet__node snet__node--${n.kind} ${near(n.id) ? '' : 'is-dim'} ${n.id === `s:${sel}` ? 'is-sel' : ''}`}
+              transform={`translate(${n.x},${n.y})`}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (n.kind === 'site') setSel(n.label)
+                else nav.go({ name: 'project', id: n.id.slice(2) })
+              }}
+              tabIndex={0}
+              role="button"
+              aria-label={n.kind === 'site' ? `${n.label}, ${sites.find((s) => s.site === n.label)?.visits ?? 0} visits` : `Project ${n.label}`}
+              onKeyDown={(e) => e.key === 'Enter' && (n.kind === 'site' ? setSel(n.label) : nav.go({ name: 'project', id: n.id.slice(2) }))}
+            >
+              <circle r={n.r} fill={n.kind === 'project' ? n.color : `${n.color}33`} stroke={n.color} strokeWidth={n.kind === 'project' ? 0 : 2} />
+              {n.kind === 'site' && <text className="snet__count" dy="0.35em">{sites.find((s) => s.site === n.label)?.visits || ''}</text>}
+              <text className="snet__label" y={n.r + 13}>
+                {n.label.length > 26 ? `${n.label.slice(0, 25)}…` : n.label}
+              </text>
+            </g>
+          ))}
+        </svg>
+        <div className="small dim snet__legend">Big circles are projects (click to open). Site circles grow with your visits from Nexus; the number is the visit count. Click a site to see its pages.</div>
       </div>
-      <p className="settings__hint">Emails you tagged to a project (📌 in a project’s Email tile) or linked to a task, arranged by project and workstream. Only links are kept; the mail stays in Gmail.</p>
-      <ProjectFilterChips value={filter} onChange={setFilter} counts={counts} />
-      <div className="pl-seg pl-seg--sm" role="group" aria-label="Which emails">
-        {(
-          [
-            ['all', 'All'],
-            ['project', '📌 Tagged to project'],
-            ['task', '✅ On tasks'],
-          ] as const
-        ).map(([k, label]) => (
-          <button key={k} className={`pl-seg__btn ${kind === k ? 'is-on' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      {projects.length === 0 && (
-        <Empty icon="📧" title={all.length ? 'Nothing matches' : 'No tagged email yet'}>
-          {all.length ? 'Try another project or search.' : 'Open a project’s Email tile and tap 📌 on a message, or link emails to a task.'}
-        </Empty>
-      )}
-      {projects.map((pr) => {
-        const mine = shown.filter((l) => l.projectId === pr.id)
-        const tagged = mine.filter((l) => !l.taskId)
-        const streams = workstreamsOf(pr.id)
-        const byWs = streams.map((w) => ({ w, items: mine.filter((l) => l.taskId && p.get('tasks', l.taskId)?.workstreamId === w.id) })).filter((x) => x.items.length)
-        const loose = mine.filter((l) => l.taskId && !streams.some((w) => w.id === p.get('tasks', l.taskId!)?.workstreamId))
-        return (
-          <ProjectBlock key={pr.id} pr={pr} count={mine.length}>
-            {mine.length === 0 && <p className="small dim">No emails here.</p>}
-            {tagged.length > 0 && (
-              <div className="hub__group">
-                <div className="hub__ghead">📌 Tagged to the project <span className="dim small">{tagged.length}</span></div>
-                {tagged.map(row)}
-              </div>
-            )}
-            {byWs.map(({ w, items }) => (
-              <div key={w.id} className="hub__group">
-                <div className="hub__ghead">
-                  <button className="linkbtn" onClick={() => nav.go({ name: 'workstream', id: w.id })}>
-                    🧭 {w.name}
-                  </button>{' '}
-                  <span className="dim small">{items.length}</span>
-                </div>
-                {items.map(row)}
-              </div>
-            ))}
-            {loose.length > 0 && (
-              <div className="hub__group">
-                <div className="hub__ghead">Other tasks <span className="dim small">{loose.length}</span></div>
-                {loose.map(row)}
-              </div>
-            )}
-          </ProjectBlock>
-        )
-      })}
+      <aside className="snet__side">
+        {chosen ? (
+          <div className="snet__detail">
+            <div className="row">
+              <b className="grow">🌐 {chosen.site}</b>
+              <button className="icon-btn" aria-label="Close" onClick={() => setSel(null)}>
+                ✕
+              </button>
+            </div>
+            <div className="small dim">
+              {chosen.visits} visit{chosen.visits === 1 ? '' : 's'}
+              {chosen.lastVisit ? ` · last ${new Date(chosen.lastVisit).toLocaleDateString()}` : ''} · {chosen.pages.length} page{chosen.pages.length === 1 ? '' : 's'}
+            </div>
+            <ul className="snet__pages">
+              {chosen.pages.map((pg, i) => {
+                const pr = p.get('projects', pg.projectId)
+                const ws = pg.workstreamId ? p.get('workstreams', pg.workstreamId) : undefined
+                const t = pg.taskId ? p.get('tasks', pg.taskId) : undefined
+                return (
+                  <li key={pg.url + i}>
+                    <a href={pg.url} target="_blank" rel="noreferrer">
+                      {pg.kind === 'bookmark' ? '🔖' : '🔗'} {pg.title || pg.url}
+                    </a>
+                    <div className="small dim">
+                      {pr && (
+                        <button className="linkbtn" onClick={() => nav.go({ name: 'project', id: pr.id })}>
+                          <ProjectDot project={pr} /> {pr.name}
+                        </button>
+                      )}
+                      {ws && (
+                        <>
+                          {' › '}
+                          <button className="linkbtn" onClick={() => nav.go({ name: 'workstream', id: ws.id })}>
+                            {ws.name}
+                          </button>
+                        </>
+                      )}
+                      {t && (
+                        <>
+                          {' › '}
+                          <button className="linkbtn" onClick={() => nav.openTask(t.id)}>
+                            {t.title}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ) : (
+          <div>
+            <div className="panel-sub">Most visited</div>
+            <ul className="snet__bars">
+              {top.map((s) => (
+                <li key={s.site}>
+                  <button className="snet__bar" onClick={() => setSel(s.site)} title={`${s.visits} visits · ${s.pages.length} pages · ${s.projects.length} project${s.projects.length === 1 ? '' : 's'}`}>
+                    <span className="snet__barname">{s.site}</span>
+                    <span className="snet__bartrack">
+                      <span style={{ width: `${(s.visits / maxV) * 100}%`, background: p.get('projects', s.projects[0])?.color }} />
+                    </span>
+                    <span className="snet__barn">{s.visits}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="small dim">{sites.length} sites · {sites.reduce((t, s) => t + s.pages.length, 0)} pages</div>
+          </div>
+        )}
+      </aside>
     </div>
   )
 }
-
-/* ---------------- Bookmarks ---------------- */
 
 export function BookmarksView() {
   const p = usePlanner()
   const [filter, setFilter] = useProjectFilter('bookmarks')
   const [q, setQ] = useState('')
+  const [tab, setTabState] = useState<'map' | 'list'>(() => (localStorage.getItem('nexus.planner.bookmarksTab') as 'map' | 'list') || 'map')
+  const setTab = (t: 'map' | 'list') => {
+    setTabState(t)
+    localStorage.setItem('nexus.planner.bookmarksTab', t)
+  }
   const term = q.trim().toLowerCase()
   const all = p.list('bookmarks')
   const counts: Record<string, number> = {}
-  for (const b of all) counts[b.projectId] = (counts[b.projectId] ?? 0) + 1
+  for (const s of allSites()) for (const pg of s.pages) counts[pg.projectId] = (counts[pg.projectId] ?? 0) + 1
   const matches = (id: string) => all.some((b) => b.projectId === id && (!term || `${b.title} ${b.url} ${b.notes}`.toLowerCase().includes(term)))
   const projects = shownProjects(filter, matches)
   return (
     <div className="view hub">
       <div className="view__head">
         <h2>🔖 Bookmarks</h2>
-        <Search value={q} onChange={setQ} placeholder="Search bookmarks" />
+        <Search value={q} onChange={setQ} placeholder="Search sites and pages" />
       </div>
-      <p className="settings__hint">Every saved page, arranged by project and workstream. Pick a project to add one there.</p>
+      <p className="settings__hint">Every website tagged on a project, workstream or task, as a network. Visits are counted when you open a link from Nexus.</p>
       <ProjectFilterChips value={filter} onChange={setFilter} counts={counts} />
-      {projects.length === 0 && (
-        <Empty icon="🔖" title={all.length ? 'Nothing matches' : 'No bookmarks yet'}>
-          {all.length ? 'Try another project or search.' : 'Pick a project above to add its first bookmark.'}
-        </Empty>
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'map', label: '🕸 Network' },
+          { value: 'list', label: '📋 By project' },
+        ]}
+      />
+      {tab === 'map' ? (
+        <SiteNetwork filter={filter} term={term} />
+      ) : (
+        <>
+          {projects.length === 0 && (
+            <Empty icon="🔖" title={all.length ? 'Nothing matches' : 'No bookmarks yet'}>
+              {all.length ? 'Try another project or search.' : 'Pick a project above to add its first bookmark.'}
+            </Empty>
+          )}
+          {projects.map((pr) => (
+            <ProjectBlock key={pr.id} pr={pr} count={all.filter((b) => b.projectId === pr.id).length}>
+              <Bookmarks projectId={pr.id} query={q} grouped />
+            </ProjectBlock>
+          ))}
+        </>
       )}
-      {projects.map((pr) => (
-        <ProjectBlock key={pr.id} pr={pr} count={all.filter((b) => b.projectId === pr.id).length}>
-          <Bookmarks projectId={pr.id} query={q} grouped />
-        </ProjectBlock>
-      ))}
     </div>
   )
 }

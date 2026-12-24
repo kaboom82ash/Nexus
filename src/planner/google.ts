@@ -70,6 +70,8 @@ export interface ThreadSummary {
   attachments: { name: string; mimeType: string }[]
   /** Gmail label ids on any message of the thread. */
   labelIds?: string[]
+  /** How many messages the thread has (when the whole thread was read). */
+  messageCount?: number
 }
 
 function parseAddress(raw: string): { name: string; email: string } {
@@ -146,6 +148,10 @@ interface GmailPart {
 }
 
 export async function getThread(id: string, interactive = false): Promise<ThreadSummary> {
+  if (googleMock()) {
+    const m = MOCK_THREADS.find((x) => x.id === id) ?? MOCK_THREADS[0]
+    return { ...m, id, messageCount: 3 }
+  }
   const t = await gfetch<{
     id: string
     messages: {
@@ -190,6 +196,7 @@ export async function getThread(id: string, interactive = false): Promise<Thread
     url: `https://mail.google.com/mail/u/0/#all/${t.id}`,
     attachments,
     labelIds: [...new Set(t.messages.flatMap((m) => m.labelIds ?? []))],
+    messageCount: t.messages.length,
   }
 }
 

@@ -1,3 +1,4 @@
+import { alertSoundOn, playChime, setAlertSound } from './NotificationAlert'
 import { useEffect, useState } from 'react'
 import { store, usePlanner } from '../store'
 import { sortedProjects } from '../actions'
@@ -225,6 +226,7 @@ export function NotificationsView() {
   const now = useNow()
   const [filter, setFilter] = useProjectFilter('notifications')
   const [pop, setPop] = useState(popupsOn())
+  const [sound, setSound] = useState(alertSoundOn())
   const [showDone, setShowDone] = useState(false)
   const all = p.list('reminders')
   const counts: Record<string, number> = {}
@@ -248,8 +250,12 @@ export function NotificationsView() {
           />{' '}
           Browser pop-ups
         </label>
+        <label className="small row" title="Play a chime when a notification pops up on the page">
+          <input type="checkbox" checked={sound} onChange={(e) => { setAlertSound(e.target.checked); setSound(e.target.checked); if (e.target.checked) playChime() }} /> 🔊 Sound
+        </label>
+        <button className="btn btn--sm btn--ghost" onClick={playChime}>Test sound</button>
       </div>
-      <p className="settings__hint">Set a notification and it shows at the top of the Home page when its time comes, until you mark it done or snooze it. Repeating ones come back each time.</p>
+      <p className="settings__hint">When a notification’s time comes it pops up over the page you are on, with a chime, until you click away. It also stays at the top of the Dashboard until you mark it done or snooze it. Repeating ones come back each time.</p>
       <section className="card remcard">
         <ReminderForm defaults={filter && filter !== 'none' ? { projectId: filter } : undefined} />
       </section>
