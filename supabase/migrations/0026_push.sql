@@ -3,7 +3,7 @@
 -- any, it calls the `push` Edge Function, which sends them (Web Push).
 -- As with google_grants, the browser cannot read any of these tables.
 create extension if not exists pg_cron;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 
 -- One row: the server's sending keys, filled in by the function on first use.
 create table if not exists public.push_config (
