@@ -151,6 +151,21 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     setExpanded(next)
     localStorage.setItem('nexus.planner.navExpanded', JSON.stringify([...next]))
   }
+  // Parent projects whose sub-projects are folded into them in the left panel.
+  const [foldedParents, setFoldedParents] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('nexus.planner.navFoldedParents') ?? '[]') as string[])
+    } catch {
+      return new Set()
+    }
+  })
+  const toggleParentFold = (id: string) => {
+    const next = new Set(foldedParents)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setFoldedParents(next)
+    localStorage.setItem('nexus.planner.navFoldedParents', JSON.stringify([...next]))
+  }
 
   useEffect(() => {
     void startSync()
@@ -438,7 +453,20 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
           >
             Projects{dragProject && <span className="pnav__drophint"> · drop here for top level</span>}
           </div>
-          {areaGroups(projectTree((x) => x.status === 'active')).map((g) => (
+          {(() => {
+            const tree = projectTree((x) => x.status === 'active')
+            const kidCount = new Map<string, number>()
+            for (const { project: x } of tree) if (x.parentId) kidCount.set(x.parentId, (kidCount.get(x.parentId) ?? 0) + 1)
+            // A project is hidden when any project above it is folded.
+            const hiddenUnderFold = (x: { parentId?: string | null }) => {
+              let pid = x.parentId
+              for (let i = 0; pid && i < 20; i++) {
+                if (foldedParents.has(pid)) return true
+                pid = p.get('projects', pid)?.parentId
+              }
+              return false
+            }
+            return areaGroups(tree.filter((e) => !hiddenUnderFold(e.project))).map((g) => (
             <Fragment key={g.key}>
             {g.key !== 'all' && (
               <div
@@ -504,8 +532,21 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                   >
                     {isOpen ? '▾' : '▸'}
                   </button>
-                  <button className="pnav__plink" onClick={() => go({ name: 'project', id: pr.id })}>
+                  <button
+                    className="pnav__plink"
+                    onClick={() => {
+                      // A parent folds its sub-projects into itself (or lets them out again) as it opens.
+                      if (kidCount.get(pr.id)) toggleParentFold(pr.id)
+                      go({ name: 'project', id: pr.id })
+                    }}
+                    title={kidCount.get(pr.id) ? (foldedParents.has(pr.id) ? 'Open, and show its sub-projects' : 'Open, and fold its sub-projects into it') : undefined}
+                  >
                     <ProjectDot project={pr} /> <span className="pnav__pname">{pr.name}</span>
+                    {kidCount.get(pr.id) && foldedParents.has(pr.id) ? (
+                      <span className="pnav__kids" title={`${kidCount.get(pr.id)} sub-project${kidCount.get(pr.id) === 1 ? '' : 's'} folded in`}>
+                        +{kidCount.get(pr.id)}
+                      </span>
+                    ) : null}
                     <span className="pnav__count">{openTasks.filter((t) => t.projectId === pr.id).length || ''}</span>
                   </button>
                 </div>
@@ -541,7 +582,8 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
             )
           })}
             </Fragment>
-          ))}
+          ))
+          })()}
           <div className="pnav__foot">
             <SyncPill />
           </div>

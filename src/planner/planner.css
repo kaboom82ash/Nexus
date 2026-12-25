@@ -8890,6 +8890,43 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .pnav__railbtn.is-on .pnav__svg { opacity: 1; stroke-width: 2.1; }
 .pnav__railbtn .pnav__svg { width: 22px; height: 22px; }
 
+/* Dashboard: every section folds from the line above it. */
+.hfold { margin-top: 14px; }
+.hfold:first-of-type { margin-top: 4px; }
+.hfold__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  padding: 4px 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.hfold__bar:hover { color: var(--text); }
+.hfold__chev { width: 12px; }
+.hfold__sum { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-dim); font-size: 13px; }
+.hfold.is-folded .hfold__bar { padding: 10px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-elev); }
+.hfold > .home-sec, .hfold > .home-below { margin-top: 0; }
+.hfold > .homenotes { margin-bottom: 0; }
+.hfold:has(> .home-below:empty) { display: none; }
+.hfold + .tbp, .hfold + section { margin-top: 14px; }
+/* Sidebar: count of sub-projects folded into a parent. */
+.pnav__kids {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+}
+
 /* Dashboard: the Assistant folded into the notifications card. */
 .homenotes__ast { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .homenotes__asthead {
