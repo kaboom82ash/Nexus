@@ -8847,19 +8847,17 @@ body.is-resizing iframe { pointer-events: none; }
 [data-theme='light'] ::highlight(neon-o),
 [data-theme='light'] ::highlight(neon-b) { text-shadow: 0 0 3px currentColor; }
 
-/* Icon badges and tiles: vivid emoji with a neon rim. */
+/* Icon badges and tiles: vivid emoji with a neon rim (not the sidebar menu). */
 html.neon :is(.pnav__icon, .qlinks__icon, .launch__icon, .pcard__icon, .xtile__icon, .xbig-tab__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .tpl__icon, .tout__icon,
   .subcard__icon, .rsetup__micon, .rprompt__icon, .prout__icon, .plot__icon, .pl-empty__icon, .pinned__icon, .phead__icon, .parea__icon, .linkrow__icon,
   .linkfile__icon, .gstay__icon, .frow__icon, .bmark__icon, .wiz__icon, .xdrop__icon, .xconfirm__icon) {
   filter: saturate(1.5) brightness(1.08);
 }
-html.neon :is(.pnav__icon, .qlinks__icon, .launch__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .wiz__icon) {
+html.neon :is(.qlinks__icon, .launch__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .wiz__icon) {
   --nc: var(--ni, var(--qc, var(--accent)));
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--nc) 85%, #fff), 0 0 10px color-mix(in srgb, var(--nc) 70%, transparent), inset 0 0 8px color-mix(in srgb, var(--nc) 35%, transparent);
 }
 html.neon .launch__icon { --nc: var(--c, var(--accent)); }
-html.neon .pnav__item.is-on .pnav__icon,
-html.neon .pnav__item:hover .pnav__icon,
 html.neon .qlinks__btn:hover .qlinks__icon,
 html.neon .launch__tile:hover .launch__icon { box-shadow: 0 0 0 2px var(--nc), 0 0 16px var(--nc), inset 0 0 10px color-mix(in srgb, var(--nc) 45%, transparent); }
 /* Rings and SVG marks glow too. */
