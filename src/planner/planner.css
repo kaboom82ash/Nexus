@@ -115,7 +115,7 @@ a.btn {
   clip: rect(0 0 0 0);
 }
 kbd {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'Nexus Neon', ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
   padding: 1px 5px;
   border: 1px solid var(--border-strong);
@@ -125,7 +125,7 @@ kbd {
   color: var(--text-dim);
 }
 code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'Nexus Neon', ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.92em;
   background: var(--bg-elev-2);
   padding: 1px 4px;
@@ -2253,10 +2253,13 @@ button.mailrow:hover {
   place-items: center;
   font-size: 27px;
   border-radius: 15px;
-  background: var(--c);
+  /* A dark plate in both themes, lit in the tile's own colour. */
+  background: radial-gradient(circle at 35% 20%, color-mix(in srgb, var(--c) 38%, #14122b), #0c0a1c 80%);
   color: #fff;
+  font-palette: normal;
   margin-bottom: 8px;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--c) 45%, transparent);
+  border: 1.5px solid var(--c);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 30%, transparent);
 }
 .launch__title {
   font-size: 18px;
@@ -3112,7 +3115,8 @@ body {
 .pnav__item.is-on .pnav__icon {
   background: var(--grad);
 }
-.planner h2 {
+.planner h2:not(:has(.htext)),
+.planner .htext {
   background: linear-gradient(90deg, var(--text) 30%, var(--accent-soft));
   -webkit-background-clip: text;
   background-clip: text;
@@ -8991,4 +8995,15 @@ body.is-resizing iframe { pointer-events: none; }
     bottom: auto;
     height: 100vh;
   }
+}
+
+/* Neon icons (src/neon-icons.css): deeper colours on light pages and on paper,
+   white on anything filled with the accent. */
+:root[data-theme='light'] { font-palette: --neon-light; }
+@media print { :root { font-palette: --neon-light; } }
+.btn--primary, .modeswitch__btn.is-on, .pl-seg__btn.is-on, .dow.is-on, .qa-seg .is-on,
+.pnav__qa, .pnav__railbtn--qa, .pnav__item.is-on .pnav__icon, .is-on > .xtile__icon,
+.ptile__width button.is-on, .rsetup__chip.is-on, .tcheck.is-on, .tabstrip__btn.is-on, .catchip--all.is-on,
+.pnav__areadot, .pnav__badge, .tsec.is-on, .rfilter__chip.is-on, .is-on > .xbig-tab__icon {
+  font-palette: --neon-white;
 }

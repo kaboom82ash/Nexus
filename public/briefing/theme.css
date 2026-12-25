@@ -12,6 +12,8 @@
  * OS light/dark and explicit data-theme.
  */
 
+@import './neon-icons.css';
+
 :root:root {
   /* Nexus shell palette (see src/index.css) */
   --bg: #0b0d12;
@@ -52,7 +54,7 @@
    the app; the Fraunces display face and the IBM Plex Mono data tokens are the
    briefing's own voice and stay. */
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+  font-family: 'Nexus Neon', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     Helvetica, Arial, sans-serif;
 }
 
@@ -64,4 +66,13 @@ select,
 textarea {
   color-scheme: dark;
   accent-color: var(--accent);
+}
+
+/* White icons on the selected (accent-filled) tab. */
+@font-palette-values --neon-white {
+  font-family: 'Nexus Neon';
+  base-palette: 2;
+}
+.tab-btn[aria-selected='true'] {
+  font-palette: --neon-white;
 }

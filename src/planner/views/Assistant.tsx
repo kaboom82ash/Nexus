@@ -375,7 +375,7 @@ export function AssistantView() {
   return (
     <div className="view ast">
       <div className="view__head">
-        <h2>✨ Assistant</h2>
+        <h2>✨ <span className="htext">Assistant</span></h2>
       </div>
       {!hasClaudeKey() ? (
         <Empty icon="✨" title="Add a Claude API key to use the assistant">

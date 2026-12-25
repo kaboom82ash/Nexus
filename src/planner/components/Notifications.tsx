@@ -298,7 +298,7 @@ export function NotificationsView() {
   return (
     <div className="view">
       <div className="view__head">
-        <h2>🔔 Notifications</h2>
+        <h2>🔔 <span className="htext">Notifications</span></h2>
         {!isAppleMobile && push !== 'on' && (
           <label className="small row" title="Also pop up a browser notification while the planner is open">
             <input
