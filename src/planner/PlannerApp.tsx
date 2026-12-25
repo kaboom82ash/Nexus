@@ -1,4 +1,5 @@
 import { installVisitTracking } from './siteMap'
+import { BottomBar } from './components/BottomBar'
 import { NotificationAlert } from './components/NotificationAlert'
 import { AssistantView } from './views/Assistant'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
@@ -575,23 +576,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
         )}
 
         {/* phone bottom bar */}
-        <div className="pbottom">
-          <button onClick={() => go({ name: 'today' })} className={view.name === 'today' ? 'is-on' : ''}>
-            ☀️<span>Today</span>
-          </button>
-          <button onClick={() => go({ name: 'master' })} className={view.name === 'master' ? 'is-on' : ''}>
-            📋<span>List</span>
-          </button>
-          <button className="pbottom__add" onClick={() => nav.quickAdd()} aria-label="Quick add">
-            +
-          </button>
-          <button onClick={() => go({ name: 'calendar' })} className={view.name === 'calendar' ? 'is-on' : ''}>
-            📆<span>Calendar</span>
-          </button>
-          <button onClick={() => go({ name: 'home' })} className={view.name === 'home' || view.name === 'project' || view.name === 'workstream' ? 'is-on' : ''}>
-            🏠<span>Dashboard</span>
-          </button>
-        </div>
+        <BottomBar view={view.name} go={go} onAdd={() => nav.quickAdd()} />
 
         {!popout && <NotificationAlert />}
         {qa && <QuickAddModal defaults={qa} onClose={() => setQa(null)} />}

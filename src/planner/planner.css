@@ -1897,45 +1897,96 @@ button.mailrow:hover {
     height: 22px;
   }
   .pbottom {
+    --neon-1: #7df9ff;
+    --neon-2: #5b8cff;
+    --neon-3: #e04dff;
     display: flex;
-    position: fixed;
+    /* Placed in the planner, not `fixed`: on a Home Screen app iOS can put the
+       bottom of the fixed area above the bottom of the screen. */
+    position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
     z-index: 35;
-    background: var(--bg-elev);
-    border-top: 1px solid var(--border);
-    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    /* Only as far up as the iPhone's home bar needs. */
+    padding: 8px 6px max(8px, calc(env(safe-area-inset-bottom) - 10px));
     justify-content: space-around;
     align-items: center;
+    background: linear-gradient(180deg, #14122b, #090912);
+    box-shadow: 0 -10px 30px -8px rgba(124, 92, 255, 0.45);
+  }
+  /* The neon line along the top edge. */
+  .pbottom::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1.5px;
+    background: linear-gradient(90deg, transparent, var(--neon-1) 20%, var(--neon-2) 50%, var(--neon-3) 80%, transparent);
+    box-shadow: 0 0 10px var(--neon-2);
   }
   .pbottom button {
+    position: relative;
     border: 0;
     background: transparent;
-    color: var(--text-dim);
+    color: #a3a8c9;
     display: flex;
     flex-direction: column;
     align-items: center;
-    font-size: 18px;
-    gap: 1px;
-    min-width: 56px;
+    gap: 3px;
+    min-width: 60px;
+    min-height: 44px;
+    justify-content: center;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .pbottom__icon {
+    width: 28px;
+    height: 28px;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.9;
+    transition: transform 0.18s, opacity 0.18s;
   }
   .pbottom button span {
-    font-size: 10.5px;
+    font-size: 11px;
+    font-weight: 600;
   }
   .pbottom button.is-on {
-    color: var(--accent-soft);
+    color: #fff;
+  }
+  .pbottom button.is-on .pbottom__icon {
+    opacity: 1;
+    stroke-width: 2.1;
+    transform: translateY(-1px) scale(1.08);
+    filter: drop-shadow(0 0 3px var(--neon-2)) drop-shadow(0 0 9px var(--neon-3));
+  }
+  .pbottom button.is-on span {
+    text-shadow: 0 0 10px var(--neon-2);
   }
   .pbottom .pbottom__add {
-    width: 48px;
-    height: 48px;
-    min-width: 48px;
+    width: 54px;
+    height: 54px;
+    min-width: 54px;
     border-radius: 50%;
-    background: var(--accent);
+    margin-top: -24px;
     color: #fff;
-    font-size: 26px;
-    margin-top: -18px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    border: 2px solid transparent;
+    background:
+      radial-gradient(circle at 35% 25%, #4a37b8, #17113a 75%) padding-box,
+      linear-gradient(140deg, var(--neon-1), var(--neon-2) 45%, var(--neon-3)) border-box;
+    box-shadow: 0 0 16px rgba(91, 140, 255, 0.7), 0 0 30px rgba(224, 77, 255, 0.4);
+  }
+  .pbottom__add .pbottom__icon {
+    width: 27px;
+    height: 27px;
+    stroke-width: 2.4;
+    opacity: 1;
+    filter: drop-shadow(0 0 5px var(--neon-1));
+  }
+  .pbottom__add:active .pbottom__icon {
+    transform: scale(0.88);
   }
   .pl-toast {
     bottom: 78px;
@@ -8910,5 +8961,34 @@ body.is-resizing iframe { pointer-events: none; }
   }
   .pl-toast {
     bottom: calc(78px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Opened from the Home Screen, iOS can make 100% (and the bottom of anything
+   `fixed`) one status bar short of the screen, leaving a gap at the bottom.
+   100vh is the whole screen there. Safari tabs are the other way round, so this
+   is only for the installed app. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+  }
+  .modal__backdrop,
+  .nalert,
+  .pnav__scrim {
+    bottom: auto;
+    height: 100vh;
+  }
+}
+@media (max-width: 1100px) and (display-mode: standalone), (max-width: 1100px) and (display-mode: fullscreen) {
+  .planner.has-panel .tpanel {
+    bottom: auto;
+    height: 100vh;
+  }
+}
+@media (max-width: 760px) and (display-mode: standalone), (max-width: 760px) and (display-mode: fullscreen) {
+  .planner .pnav {
+    bottom: auto;
+    height: 100vh;
   }
 }
