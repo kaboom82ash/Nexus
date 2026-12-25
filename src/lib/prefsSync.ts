@@ -12,7 +12,6 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * one unchanged here but newer on the server is downloaded.
  */
 export const SYNCED_KEYS = [
-  'nexus.dashboard.v1',
   'nexus.planner.settings.v1',
   'nexus.planner.calendars.v1',
   'nexus.planner.layout.v1',
