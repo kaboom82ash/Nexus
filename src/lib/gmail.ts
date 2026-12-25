@@ -10,6 +10,8 @@
  *    API directly from the browser — no backend required.
  */
 
+import { isNative } from './native'
+
 const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.readonly'
 /** Public alias — other modules compose scope sets from this. */
 export const GMAIL_READONLY_SCOPE = GMAIL_SCOPE
@@ -674,6 +676,18 @@ async function acquireToken(
 ): Promise<string> {
   const clientId = getClientId()
   if (!clientId) throw new Error('No Google Client ID configured')
+  if (isNative) {
+    // Google's own sign-in can't run in a web view. Reaching this point means
+    // the account's server sign-in (tried first) doesn't cover the request.
+    if (!interactive) {
+      noteSilentFailure(scope, 'not covered by the server sign-in')
+      throw new NeedsConnectError()
+    }
+    const message =
+      'To connect Google in the app: open the Nexus website, go to Planner → Settings, press “Keep me signed in”, then reopen the app'
+    noteAuthError(scope, message)
+    throw new Error(message)
+  }
 
   const google = await loadGis()
   return new Promise<string>((resolve, reject) => {

@@ -1,3 +1,5 @@
+import logo from './logo.svg'
+import { openNotifications, releasePush } from './lib/push'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { DashboardState, TileCustom, WidgetInstance } from './lib/types'
 import { HOME_TAB_ID } from './lib/types'
@@ -60,8 +62,16 @@ export default function App() {
       if (d.taskId) sessionStorage.setItem('nexus.planner.openTask', d.taskId)
       switchMode('planner')
     }
+    // A tapped reminder, while the app is open behind it (see sw.js).
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'nexus:open-notifications') openNotifications()
+    }
     window.addEventListener('nexus:open-planner', onOpen)
-    return () => window.removeEventListener('nexus:open-planner', onOpen)
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('nexus:open-planner', onOpen)
+      navigator.serviceWorker?.removeEventListener('message', onMessage)
+    }
   }, [])
 
   useEffect(() => {
@@ -194,8 +204,14 @@ export default function App() {
   return (
     <div className="app">
       <header className="app__header">
+        {/* Phones: opens the planner's slide-in menu, which lives in PlannerApp. */}
+        {mode === 'planner' && (
+          <button className="menubtn" onClick={() => window.dispatchEvent(new CustomEvent('nexus:planner-menu'))} aria-label="Menu">
+            ☰
+          </button>
+        )}
         <div className="brand">
-          <span className="brand__mark">◲</span>
+          <img className="brand__mark" src={logo} alt="" />
           <span className="brand__name">Nexus</span>
         </div>
         <div className="modeswitch" role="tablist">
@@ -203,13 +219,13 @@ export default function App() {
             className={`modeswitch__btn ${mode === 'dashboards' ? 'is-on' : ''}`}
             onClick={() => switchMode('dashboards')}
           >
-            ▦ Dashboards
+            <span className="modeswitch__icon">▦ </span>Dashboards
           </button>
           <button
             className={`modeswitch__btn ${mode === 'planner' ? 'is-on' : ''}`}
             onClick={() => switchMode('planner')}
           >
-            ✓ Planner
+            <span className="modeswitch__icon">✓ </span>Planner
           </button>
         </div>
         {mode === 'dashboards' && (
@@ -237,7 +253,7 @@ export default function App() {
             onDiagnostics={() => setShowDiagnostics(true)}
             account={account}
             onSignOut={() => {
-              if (confirm('Sign out of Nexus on this device? Your data stays here and in your account.')) void getSupabase()?.auth.signOut()
+              if (confirm('Sign out of Nexus on this device? Your data stays here and in your account.')) void releasePush().then(() => getSupabase()?.auth.signOut())
             }}
             onSignIn={() => {
               leaveLocalOnly()

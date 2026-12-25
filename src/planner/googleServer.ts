@@ -8,6 +8,7 @@ import {
   setGoogleServerSource,
   type ServerTokenReply,
 } from '../lib/gmail'
+import { isNative } from '../lib/native'
 import { SCOPES } from './google'
 import { currentAccessToken, getSupabaseConfig, onSupabaseSignedIn } from './sync'
 
@@ -135,6 +136,7 @@ function wantedScopes(): string[] {
 
 /** One Google window, once: hand the code to the server, which keeps the key. */
 export async function keepSignedIn(): Promise<void> {
+  if (isNative) throw new Error('Set this up once on the Nexus website (Planner → Settings), then reopen the app. It works for every device on your account.')
   const clientId = getClientId()
   if (!clientId) throw new Error('Set the Google Client ID in Nexus ⚙ Global settings first.')
   if (!currentAccessToken()) throw new Error('Sign in to the planner’s sync (above) first — the key is kept with your account.')

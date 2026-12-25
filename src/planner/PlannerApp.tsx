@@ -1,9 +1,11 @@
 import { installVisitTracking } from './siteMap'
+import { BottomBar } from './components/BottomBar'
 import { NotificationAlert } from './components/NotificationAlert'
 import { AssistantView } from './views/Assistant'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { usePlanner } from './store'
 import { PROJECT_MIME, compareTasks, projectTree, setProjectParent, workstreamsOf } from './actions'
+import { isNative } from '../lib/native'
 import { startSync, useSyncStatus } from './sync'
 import './googleServer'
 import { NavContext, ProjectDot, UndoToast, type Nav, type View } from './ui'
@@ -159,8 +161,14 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
       const v = (e as CustomEvent<View>).detail
       if (v && typeof v.name === 'string') go(v)
     }
+    // On phones the menu button sits in the app header.
+    const onMenu = () => setNavOpen((o) => !o)
     window.addEventListener('nexus:planner-go', onGo)
-    return () => window.removeEventListener('nexus:planner-go', onGo)
+    window.addEventListener('nexus:planner-menu', onMenu)
+    return () => {
+      window.removeEventListener('nexus:planner-go', onGo)
+      window.removeEventListener('nexus:planner-menu', onMenu)
+    }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.documentElement.dataset.theme = p.settings.theme
@@ -404,7 +412,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                   <span className="pnav__icon" style={{ ['--ni' as string]: NEON[navItems.indexOf(it) % NEON.length] }}>{it.icon}</span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
                 </button>
-                {pop && (
+                {pop && !isNative && (
                   <button
                     className="pnav__pop"
                     onClick={() => openPopout(pop)}
@@ -547,9 +555,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
         {!popout && wsProjectId && !wsPane.collapsed && (
           <Grip pane={wsPane} dir={1} label="Workstream panel width" style={{ left: navW + wsW - 3 }} />
         )}
-        <button className="pnav__toggle" onClick={() => setNavOpen((o) => !o)} aria-label="Menu">
-          ☰
-        </button>
+        {navOpen && <button className="pnav__scrim" onClick={() => setNavOpen(false)} aria-label="Close the menu" />}
         <main className="pmain">
           <RunningTimerBar />
           <EmojiAssist />
@@ -572,23 +578,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
         )}
 
         {/* phone bottom bar */}
-        <div className="pbottom">
-          <button onClick={() => go({ name: 'today' })} className={view.name === 'today' ? 'is-on' : ''}>
-            ☀️<span>Today</span>
-          </button>
-          <button onClick={() => go({ name: 'master' })} className={view.name === 'master' ? 'is-on' : ''}>
-            📋<span>List</span>
-          </button>
-          <button className="pbottom__add" onClick={() => nav.quickAdd()} aria-label="Quick add">
-            +
-          </button>
-          <button onClick={() => go({ name: 'calendar' })} className={view.name === 'calendar' ? 'is-on' : ''}>
-            📆<span>Calendar</span>
-          </button>
-          <button onClick={() => go({ name: 'home' })} className={view.name === 'home' || view.name === 'project' || view.name === 'workstream' ? 'is-on' : ''}>
-            🏠<span>Dashboard</span>
-          </button>
-        </div>
+        <BottomBar view={view.name} go={go} onAdd={() => nav.quickAdd()} />
 
         {!popout && <NotificationAlert />}
         {qa && <QuickAddModal defaults={qa} onClose={() => setQa(null)} />}

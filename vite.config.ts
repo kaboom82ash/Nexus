@@ -140,6 +140,35 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(networkFirst(req))
   }
 })
+
+// Reminders sent by the push Edge Function (src/lib/push.ts).
+self.addEventListener('push', (e) => {
+  let m = {}
+  try {
+    m = e.data.json()
+  } catch (err) {
+    // Still show something: browsers withdraw permission for silent pushes.
+  }
+  e.waitUntil(
+    self.registration.showNotification(m.title || 'Nexus', {
+      body: m.body || '',
+      tag: m.tag,
+      icon: 'icon-192.png',
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then((all) => {
+      const open = all.find((c) => !c.url.includes('popout='))
+      if (!open) return self.clients.openWindow('./?open=notifications')
+      open.postMessage({ type: 'nexus:open-notifications' })
+      return open.focus()
+    }),
+  )
+})
 `
       writeFileSync(resolve(dir, 'sw.js'), sw)
     },

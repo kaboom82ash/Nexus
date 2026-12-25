@@ -1,6 +1,8 @@
+import logo from '../logo.svg'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { getSupabase, signInWithEmail, signInWithGoogle } from '../lib/supabase'
+import { isNative } from '../lib/native'
 import { resetPrefsMeta, syncPrefs } from '../lib/prefsSync'
 import { PasscodeGate } from './PasscodeGate'
 
@@ -155,7 +157,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       <div className="gate">
         <div className="gate__card gate__card--loading">
           <div className="gate__brand">
-            <span className="brand__mark">◲</span>
+            <img className="brand__mark" src={logo} alt="" />
             <span className="brand__name">Nexus</span>
           </div>
           <p className="gate__sub">Signing you in…</p>
@@ -176,7 +178,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     <div className="gate">
       <div className="gate__card">
         <div className="gate__brand">
-          <span className="brand__mark">◲</span>
+          <img className="brand__mark" src={logo} alt="" />
           <span className="brand__name">Nexus</span>
         </div>
         <h1 className="gate__title">Sign in to Nexus</h1>
@@ -192,27 +194,32 @@ export function AuthGate({ children }: { children: ReactNode }) {
           </svg>
           Continue with Google
         </button>
-        <div className="gate__or">or</div>
-        <form
-          className="gate__email"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (email.trim()) run(() => signInWithEmail(email.trim()), 'Check your inbox for the sign-in link.')
-          }}
-        >
-          <input
-            className="gate__input"
-            type="email"
-            autoComplete="email"
-            placeholder="Email me a sign-in link"
-            aria-label="Email address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <button className="btn" type="submit" disabled={busy || !email.trim()}>
-            Send
-          </button>
-        </form>
+        {/* An emailed link would open Safari, not the app. */}
+        {!isNative && (
+          <>
+            <div className="gate__or">or</div>
+            <form
+              className="gate__email"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (email.trim()) run(() => signInWithEmail(email.trim()), 'Check your inbox for the sign-in link.')
+              }}
+            >
+              <input
+                className="gate__input"
+                type="email"
+                autoComplete="email"
+                placeholder="Email me a sign-in link"
+                aria-label="Email address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <button className="btn" type="submit" disabled={busy || !email.trim()}>
+                Send
+              </button>
+            </form>
+          </>
+        )}
         {msg && <p className="gate__error" role="status">{msg}</p>}
         <button
           type="button"

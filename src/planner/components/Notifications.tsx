@@ -1,5 +1,7 @@
 import { alertSoundOn, playChime, setAlertSound } from './NotificationAlert'
 import { useEffect, useState } from 'react'
+import { isNative } from '../../lib/native'
+import { isAppleMobile, testPush, turnOffPush, turnOnPush, usePushState, type PushState } from '../../lib/push'
 import { store, usePlanner } from '../store'
 import { sortedProjects } from '../actions'
 import { Empty, ProjectDot, useNav } from '../ui'
@@ -220,11 +222,69 @@ export function TaskReminders({ taskId, projectId, title }: { taskId: string; pr
   )
 }
 
+const DEVICE = isAppleMobile ? 'iPhone' : 'device'
+const PUSH_HINT: Record<PushState, string> = {
+  on: isNative
+    ? 'On, even when Nexus is closed. Reminders you set on another device are added when you open this app.'
+    : 'On. Reminders arrive within about a minute, even when Nexus is closed.',
+  off: `Get reminders ${isAppleMobile ? 'on the Lock Screen and in Notification Center' : 'on this device'}, even when Nexus is closed.`,
+  blocked: isAppleMobile
+    ? 'Turned off in iOS. Open the Settings app → Notifications → Nexus and turn on Allow Notifications.'
+    : 'Blocked in this browser. Allow notifications for this site in the browser’s settings.',
+  'needs-home-screen':
+    'Apple only allows this from the Home Screen. In Safari tap Share → Add to Home Screen, open Nexus from its new icon, then turn this on here.',
+  unsupported: isAppleMobile ? 'This needs iOS 16.4 or later.' : 'This browser can’t receive notifications.',
+}
+
+/** Turn on notifications outside the app: Notification Center on an iPhone. */
+function DeviceAlerts() {
+  const state = usePushState()
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const run = (what: () => Promise<void>, done: string) => {
+    setBusy(true)
+    setMsg('')
+    what()
+      .then(() => setMsg(done))
+      .catch((e) => setMsg(e instanceof Error ? e.message : String(e)))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <section className="card remcard">
+      <div className="row wrap">
+        <b>📱 Notify this {DEVICE}</b>
+        {state === 'off' && (
+          <button className="btn btn--sm btn--primary" disabled={busy} onClick={() => run(turnOnPush, '')}>
+            Turn on
+          </button>
+        )}
+        {state === 'on' && (
+          <>
+            <button className="btn btn--sm" disabled={busy} onClick={() => run(testPush, 'Test sent. It should appear in a few seconds.')}>
+              Send a test
+            </button>
+            <button className="btn btn--sm btn--ghost" disabled={busy} onClick={() => run(turnOffPush, '')}>
+              Turn off
+            </button>
+          </>
+        )}
+      </div>
+      <p className="settings__hint">{PUSH_HINT[state]}</p>
+      {msg && (
+        <p className="settings__hint" role="status">
+          {msg}
+        </p>
+      )}
+    </section>
+  )
+}
+
 /** The Notifications page: set them, see what's up, coming and past. */
 export function NotificationsView() {
   const p = usePlanner()
   const now = useNow()
   const [filter, setFilter] = useProjectFilter('notifications')
+  const push = usePushState()
   const [pop, setPop] = useState(popupsOn())
   const [sound, setSound] = useState(alertSoundOn())
   const [showDone, setShowDone] = useState(false)
@@ -239,23 +299,26 @@ export function NotificationsView() {
     <div className="view">
       <div className="view__head">
         <h2>🔔 Notifications</h2>
-        <label className="small row" title="Also pop up a browser notification while the planner is open">
-          <input
-            type="checkbox"
-            checked={pop}
-            onChange={async (e) => {
-              const ok = await setPopups(e.target.checked)
-              setPop(ok)
-            }}
-          />{' '}
-          Browser pop-ups
-        </label>
+        {!isAppleMobile && push !== 'on' && (
+          <label className="small row" title="Also pop up a browser notification while the planner is open">
+            <input
+              type="checkbox"
+              checked={pop}
+              onChange={async (e) => {
+                const ok = await setPopups(e.target.checked)
+                setPop(ok)
+              }}
+            />{' '}
+            Browser pop-ups
+          </label>
+        )}
         <label className="small row" title="Play a chime when a notification pops up on the page">
           <input type="checkbox" checked={sound} onChange={(e) => { setAlertSound(e.target.checked); setSound(e.target.checked); if (e.target.checked) playChime() }} /> 🔊 Sound
         </label>
         <button className="btn btn--sm btn--ghost" onClick={playChime}>Test sound</button>
       </div>
       <p className="settings__hint">When a notification’s time comes it pops up over the page you are on, with a chime, until you click away. It also stays at the top of the Dashboard until you mark it done or snooze it. Repeating ones come back each time.</p>
+      <DeviceAlerts />
       <section className="card remcard">
         <ReminderForm defaults={filter && filter !== 'none' ? { projectId: filter } : undefined} />
       </section>

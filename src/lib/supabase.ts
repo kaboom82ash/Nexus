@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { isNative, NATIVE_REDIRECT, signInSheet } from './native'
 
 /**
  * The one Supabase connection the whole app shares: the sign-in screen, the
@@ -63,6 +64,21 @@ export function authRedirectUrl(): string {
 export async function signInWithGoogle(): Promise<void> {
   const c = getSupabase()
   if (!c) throw new Error('Supabase is not set up for this site.')
+  if (isNative) {
+    // Google refuses to sign in inside a web view: use the system sheet.
+    const { data, error } = await c.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: NATIVE_REDIRECT, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
+    })
+    if (error) throw error
+    const back = await signInSheet(data.url)
+    const access_token = back.get('access_token')
+    const refresh_token = back.get('refresh_token')
+    if (!access_token || !refresh_token) throw new Error(back.get('error_description') || back.get('error') || 'Sign-in did not finish')
+    const { error: failed } = await c.auth.setSession({ access_token, refresh_token })
+    if (failed) throw failed
+    return
+  }
   const { error } = await c.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: authRedirectUrl(), queryParams: { prompt: 'select_account' } },

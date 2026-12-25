@@ -55,6 +55,10 @@ button {
   border-bottom: 1px solid var(--border);
   background: var(--bg-elev);
   flex-wrap: wrap;
+  /* Its blur makes it a layer of its own, so without this the Actions menu opens
+     behind the page. Above the phone bottom bar (35), below side panels (40+). */
+  position: relative;
+  z-index: 36;
 }
 
 .brand {
@@ -65,8 +69,8 @@ button {
   letter-spacing: 0.2px;
 }
 .brand__mark {
-  color: var(--accent-soft);
-  font-size: 20px;
+  height: 28px;
+  filter: drop-shadow(0 0 5px rgba(110, 90, 255, 0.75));
 }
 .brand__name {
   font-size: 16px;
@@ -900,6 +904,9 @@ a.mailrow__main--link:hover .mailrow__subject {
   top: calc(100% + 6px);
   z-index: 50;
   min-width: 200px;
+  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
   padding: 6px;
   border-radius: var(--radius);
   border: 1px solid var(--border-strong);
@@ -1572,4 +1579,142 @@ a.btn {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------- Dashboard tiles on a phone: one column (DashboardGrid) ---------- */
+/* Feed of tiles, each as tall as its content. */
+.grid.grid--feed {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  max-width: 640px;
+}
+.grid__empty {
+  margin: 20vh 0 8px;
+  text-align: center;
+  color: var(--text-dim);
+}
+.grid__add {
+  min-height: 52px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 15px;
+}
+.grid--feed .tile {
+  aspect-ratio: auto;
+}
+.grid--feed .tile--filled {
+  cursor: auto;
+}
+.grid--feed .tile__topbar {
+  position: static;
+  height: 5px;
+  border-bottom: none;
+}
+.grid--feed .tile__handle {
+  display: none;
+}
+.grid--feed .tile__content {
+  position: static;
+}
+.grid--feed .tile__bar {
+  position: static;
+  height: 44px;
+  gap: 0;
+}
+.tile__feedbtns {
+  display: flex;
+  margin-right: auto;
+}
+.grid--feed .tile__barbtn {
+  min-width: 44px;
+  height: 44px;
+  font-size: 17px;
+  color: var(--text-dim);
+}
+.grid--feed .tile__barbtn:disabled {
+  opacity: 0.3;
+}
+.grid--feed .widget {
+  height: auto;
+  padding: 14px;
+}
+.grid--feed .widget__head {
+  font-size: 13px;
+}
+.grid--feed .widget__inline-btn {
+  min-width: 44px;
+  min-height: 32px;
+  font-size: 17px;
+}
+.grid--feed .widget__body {
+  flex: 0 0 auto;
+  min-height: 56px;
+  max-height: 420px;
+  margin-top: 6px;
+}
+.grid--feed .widget__foot {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.grid--feed .widget__foot:empty {
+  display: none;
+}
+.grid--feed .gmail-widget .widget__body:not(.widget__center) {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 40px;
+}
+.grid--feed .gmail-widget .stat__value {
+  font-size: 40px;
+}
+.grid--feed .stat__label,
+.grid--feed .widget__hint,
+.grid--feed .widget__error,
+.grid--feed .skill__desc {
+  font-size: 13px;
+}
+.grid--feed .badge,
+.grid--feed .mailrow__time,
+.grid--feed .newsrow__time {
+  font-size: 12px;
+}
+.grid--feed .prompt-output,
+.grid--feed .mailrow,
+.grid--feed .newsrow,
+.grid--feed .skill__name {
+  font-size: 15px;
+}
+.grid--feed .mailrow,
+.grid--feed .newsrow {
+  padding: 10px 2px;
+}
+.grid--feed .mailrow__main {
+  gap: 3px;
+}
+.grid--feed .mailrow__en {
+  width: 40px;
+  height: 40px;
+  font-size: 18px;
+}
+.grid--feed .mailcounts {
+  gap: 8px;
+  padding-top: 8px;
+}
+.grid--feed .mailcounts__btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.grid--feed .maillist__more {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+
+.boot-error {
+  padding: 25vh 24px 0;
+  text-align: center;
 }
