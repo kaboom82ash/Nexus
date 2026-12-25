@@ -4,9 +4,8 @@ on:
   # Deploy on pushes to these branches so you can preview the app live.
   push:
     branches:
-      - main
-      - claude/live-dashboard-widgets-24mazs
-      - claude/weekly-briefing-homepage-a0o51r
+      # Only the branch with the current app deploys. This old branch must never overwrite the live site.
+      - claude/kind-newton-a00v4j
   # Allow manual runs from the Actions tab.
   workflow_dispatch:
 
