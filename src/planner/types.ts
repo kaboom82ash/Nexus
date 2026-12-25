@@ -451,6 +451,8 @@ export interface PlannerSettings {
   /** Allow overflow into general working hours. */
   useGeneralTime: boolean
   theme: 'dark' | 'light'
+  /** Glowing neon icons (on unless turned off). */
+  neonIcons?: boolean
   onboardingDismissed: boolean
 }
 

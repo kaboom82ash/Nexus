@@ -475,6 +475,9 @@ function SchedulingCard() {
             <option value="light">Light</option>
           </select>
         </label>
+        <label>
+          <input type="checkbox" checked={s.neonIcons !== false} onChange={(e) => store.setSettings({ neonIcons: e.target.checked })} /> ✨ Neon icons
+        </label>
       </div>
       <div className="row">
         Work days:

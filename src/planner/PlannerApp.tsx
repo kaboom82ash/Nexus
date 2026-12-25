@@ -25,6 +25,7 @@ import { WsMailIcon } from './components/WsMail'
 import { NotificationsView, useNow } from './components/Notifications'
 import { BookmarksView, FilesView } from './views/Hubs'
 import { EmailView } from './views/EmailView'
+import { NEON, setNeon } from './neon'
 import { dueReminders } from './reminders'
 import { RunningTimerBar } from './components/Timer'
 import { Grip, WsSidePanel, usePane } from './components/Panes'
@@ -164,6 +165,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
   useEffect(() => {
     document.documentElement.dataset.theme = p.settings.theme
   }, [p.settings.theme])
+  useEffect(() => setNeon(p.settings.neonIcons !== false), [p.settings.neonIcons])
 
   const go = useCallback(
     (v: View) => {
@@ -361,7 +363,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
               {menuOpen ? '▾' : '▸'}
             </button>
             <button className={`pnav__item ${isActive({ name: 'home' }) ? 'is-on' : ''}`} onClick={() => go({ name: 'home' })}>
-              <span className="pnav__icon">🏠</span> Dashboard
+              <span className="pnav__icon" style={{ ['--ni' as string]: NEON[1] }}>🏠</span> Dashboard
               {triageCount > 0 && <span className="pnav__badge pnav__badge--quiet" title={`${triageCount} waiting in Triage (bottom of the Dashboard)`}>📥 {triageCount}</span>}
               {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
             </button>
@@ -399,7 +401,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                 }}
               >
                 <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
-                  <span className="pnav__icon">{it.icon}</span> {it.label}
+                  <span className="pnav__icon" style={{ ['--ni' as string]: NEON[navItems.indexOf(it) % NEON.length] }}>{it.icon}</span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
                 </button>
                 {pop && (

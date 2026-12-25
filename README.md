@@ -751,6 +751,12 @@ this device straight away; the setup steps below are optional.
 - **Calendars on dashboards.** The calendars on Home and the project
   dashboard have a chip per Google calendar and per planner layer to show or
   hide each one.
+- **Neon icons.** Every emoji icon glows in its own neon colour (cyan,
+  magenta, yellow, green, orange or blue; the same emoji always gets the same
+  colour), and the icon badges in the menu, the quick links and the Dashboard
+  tiles get a neon rim that brightens on hover. Turn it off with **✨ Neon
+  icons** in Settings. Older browsers without the CSS Highlight API show the
+  rims only.
 - **Phones.** Every view fits a phone screen: tiles stack, the quick links
   show icons only, the header starts folded and dialogs fill the screen.
 - **Bookmarks & web.** Save links on a project (a dashboard tile) or a

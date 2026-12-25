@@ -8787,3 +8787,44 @@ body.is-resizing iframe { pointer-events: none; }
 .psched-sum__day { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; font-size: 10px; background: var(--bg-elev-2); color: var(--text-faint); }
 .psched-sum__day.is-on { background: var(--pc, var(--accent)); color: #fff; }
 @media (max-width: 640px) { .psched__week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Neon icons ---------- */
+:root {
+  --neon-c: #00f0ff;
+  --neon-m: #ff2bd6;
+  --neon-y: #e6ff00;
+  --neon-g: #39ff14;
+  --neon-o: #ff9a1f;
+  --neon-b: #5b8cff;
+}
+/* Every emoji glows in its own colour (see neon.ts). */
+::highlight(neon-c) { text-shadow: 0 0 4px var(--neon-c), 0 0 10px var(--neon-c); }
+::highlight(neon-m) { text-shadow: 0 0 4px var(--neon-m), 0 0 10px var(--neon-m); }
+::highlight(neon-y) { text-shadow: 0 0 4px var(--neon-y), 0 0 10px var(--neon-y); }
+::highlight(neon-g) { text-shadow: 0 0 4px var(--neon-g), 0 0 10px var(--neon-g); }
+::highlight(neon-o) { text-shadow: 0 0 4px var(--neon-o), 0 0 10px var(--neon-o); }
+::highlight(neon-b) { text-shadow: 0 0 4px var(--neon-b), 0 0 10px var(--neon-b); }
+[data-theme='light'] ::highlight(neon-c),
+[data-theme='light'] ::highlight(neon-m),
+[data-theme='light'] ::highlight(neon-y),
+[data-theme='light'] ::highlight(neon-g),
+[data-theme='light'] ::highlight(neon-o),
+[data-theme='light'] ::highlight(neon-b) { text-shadow: 0 0 3px currentColor; }
+
+/* Icon badges and tiles: vivid emoji with a neon rim. */
+html.neon :is(.pnav__icon, .qlinks__icon, .launch__icon, .pcard__icon, .xtile__icon, .xbig-tab__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .tpl__icon, .tout__icon,
+  .subcard__icon, .rsetup__micon, .rprompt__icon, .prout__icon, .plot__icon, .pl-empty__icon, .pinned__icon, .phead__icon, .parea__icon, .linkrow__icon,
+  .linkfile__icon, .gstay__icon, .frow__icon, .bmark__icon, .wiz__icon, .xdrop__icon, .xconfirm__icon) {
+  filter: saturate(1.5) brightness(1.08);
+}
+html.neon :is(.pnav__icon, .qlinks__icon, .launch__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .wiz__icon) {
+  --nc: var(--ni, var(--qc, var(--accent)));
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--nc) 85%, #fff), 0 0 10px color-mix(in srgb, var(--nc) 70%, transparent), inset 0 0 8px color-mix(in srgb, var(--nc) 35%, transparent);
+}
+html.neon .launch__icon { --nc: var(--c, var(--accent)); }
+html.neon .pnav__item.is-on .pnav__icon,
+html.neon .pnav__item:hover .pnav__icon,
+html.neon .qlinks__btn:hover .qlinks__icon,
+html.neon .launch__tile:hover .launch__icon { box-shadow: 0 0 0 2px var(--nc), 0 0 16px var(--nc), inset 0 0 10px color-mix(in srgb, var(--nc) 45%, transparent); }
+/* Rings and SVG marks glow too. */
+html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent)); }
