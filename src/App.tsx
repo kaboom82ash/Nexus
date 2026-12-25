@@ -150,7 +150,7 @@ export default function App() {
     <div className="app">
       <header className="app__header">
         <div className="brand">
-          <span className="brand__mark">◲</span>
+          <img className="brand__mark" src={`${import.meta.env.BASE_URL}nexus-logo.svg`} alt="" width={30} height={30} />
           <span className="brand__name">Nexus</span>
         </div>
         <TabBar

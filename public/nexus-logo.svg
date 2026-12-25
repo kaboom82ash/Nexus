@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" width="512" height="512">
+  <title>Nexus</title>
+  <defs>
+    <!-- Comic panel ground: deep night teal with a burst of light behind the letter -->
+    <radialGradient id="ground" cx="0.5" cy="0.48" r="0.7">
+      <stop offset="0" stop-color="#14532D"/>
+      <stop offset="0.55" stop-color="#062A1E"/>
+      <stop offset="1" stop-color="#03110C"/>
+    </radialGradient>
+    <!-- Halftone dots, as printed comics have -->
+    <pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(20)">
+      <circle cx="6" cy="6" r="2.2" fill="#34D399" fill-opacity="0.22"/>
+    </pattern>
+    <radialGradient id="dotFade" cx="0.5" cy="0.5" r="0.55">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.6" stop-color="#fff" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="1"/>
+    </radialGradient>
+    <mask id="dotMask"><rect width="512" height="512" fill="url(#dotFade)"/></mask>
+    <clipPath id="panel"><rect width="512" height="512" rx="112"/></clipPath>
+
+    <!-- Green stems: lit face and dark extrusion -->
+    <linearGradient id="greenFace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#A7F3D0"/>
+      <stop offset="0.35" stop-color="#34D399"/>
+      <stop offset="1" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="greenSide" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#065F46"/>
+      <stop offset="1" stop-color="#022C22"/>
+    </linearGradient>
+    <!-- Gold bolt: lit face and dark extrusion -->
+    <linearGradient id="goldFace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFBEB"/>
+      <stop offset="0.25" stop-color="#FDE047"/>
+      <stop offset="0.7" stop-color="#FACC15"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#B45309"/>
+      <stop offset="1" stop-color="#5B2106"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="0.35" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Neon glows -->
+    <filter id="glowGreen" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="14" result="b"/>
+      <feFlood flood-color="#22FF9C" flood-opacity="0.85"/>
+      <feComposite in2="b" operator="in"/>
+    </filter>
+    <filter id="glowGold" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="16" result="b"/>
+      <feFlood flood-color="#FFD60A" flood-opacity="0.95"/>
+      <feComposite in2="b" operator="in"/>
+    </filter>
+
+    <rect id="stemL" x="96" y="104" width="84" height="300" rx="8"/>
+    <rect id="stemR" x="320" y="104" width="84" height="300" rx="8"/>
+    <path id="bolt" d="M 92 92 L 214 92 L 312 236 L 258 236 L 418 416 L 296 416 L 192 276 L 246 276 Z"/>
+  </defs>
+
+  <g clip-path="url(#panel)">
+    <rect width="512" height="512" fill="url(#ground)"/>
+    <!-- Action rays bursting from behind the letter -->
+    <g fill="#10B981" fill-opacity="0.13" transform="translate(256 250)">
+      <path d="M0 0 L-40 -400 L40 -400 Z"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(30)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(60)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(90)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(120)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(150)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(180)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(210)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(240)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(270)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(300)"/>
+      <path d="M0 0 L-40 -400 L40 -400 Z" transform="rotate(330)"/>
+    </g>
+    <rect width="512" height="512" fill="url(#dots)" mask="url(#dotMask)"/>
+  </g>
+  <!-- Neon rim of the panel -->
+  <rect x="6" y="6" width="500" height="500" rx="106" fill="none" stroke="#34D399" stroke-opacity="0.55" stroke-width="4"/>
+
+  <!-- GREEN STEMS: glow, ink outline, extrusion, face -->
+  <use xlink:href="#stemL" filter="url(#glowGreen)"/>
+  <use xlink:href="#stemL" filter="url(#glowGreen)"/>
+  <use xlink:href="#stemR" filter="url(#glowGreen)"/>
+  <use xlink:href="#stemR" filter="url(#glowGreen)"/>
+  <g stroke="#000" stroke-width="12" stroke-linejoin="round">
+    <use xlink:href="#stemL" transform="translate(18 18)" fill="#000"/>
+    <use xlink:href="#stemR" transform="translate(18 18)" fill="#000"/>
+    <use xlink:href="#stemL" fill="#000"/>
+    <use xlink:href="#stemR" fill="#000"/>
+  </g>
+  <g fill="url(#greenSide)">
+    <use xlink:href="#stemL" transform="translate(18 18)"/><use xlink:href="#stemL" transform="translate(14 14)"/>
+    <use xlink:href="#stemL" transform="translate(10 10)"/><use xlink:href="#stemL" transform="translate(6 6)"/><use xlink:href="#stemL" transform="translate(3 3)"/>
+    <use xlink:href="#stemR" transform="translate(18 18)"/><use xlink:href="#stemR" transform="translate(14 14)"/>
+    <use xlink:href="#stemR" transform="translate(10 10)"/><use xlink:href="#stemR" transform="translate(6 6)"/><use xlink:href="#stemR" transform="translate(3 3)"/>
+  </g>
+  <use xlink:href="#stemL" fill="url(#greenFace)" stroke="#000" stroke-width="5"/>
+  <use xlink:href="#stemR" fill="url(#greenFace)" stroke="#000" stroke-width="5"/>
+  <rect x="106" y="114" width="12" height="200" rx="6" fill="#ECFDF5" fill-opacity="0.75"/>
+  <rect x="330" y="114" width="12" height="200" rx="6" fill="#ECFDF5" fill-opacity="0.75"/>
+
+  <!-- GOLD BOLT: neon glow, heavy ink outline, deep extrusion, face, shine -->
+  <use xlink:href="#bolt" filter="url(#glowGold)"/>
+  <use xlink:href="#bolt" filter="url(#glowGold)"/>
+  <g stroke="#000" stroke-width="16" stroke-linejoin="round" fill="#000">
+    <use xlink:href="#bolt" transform="translate(22 22)"/>
+    <use xlink:href="#bolt"/>
+  </g>
+  <g fill="url(#goldSide)">
+    <use xlink:href="#bolt" transform="translate(22 22)"/><use xlink:href="#bolt" transform="translate(18 18)"/>
+    <use xlink:href="#bolt" transform="translate(14 14)"/><use xlink:href="#bolt" transform="translate(10 10)"/>
+    <use xlink:href="#bolt" transform="translate(6 6)"/><use xlink:href="#bolt" transform="translate(3 3)"/>
+  </g>
+  <use xlink:href="#bolt" fill="url(#goldFace)" stroke="#000" stroke-width="6" stroke-linejoin="round"/>
+  <use xlink:href="#bolt" fill="url(#shine)"/>
+  <!-- Comic-style highlight streaks on the bolt -->
+  <path d="M 120 104 L 196 104 L 214 130 L 140 130 Z" fill="#FFFFFF" fill-opacity="0.8"/>
+  <path d="M 280 318 L 300 318 L 380 404 L 360 404 Z" fill="#FFFFFF" fill-opacity="0.55"/>
+  <!-- Little sparks off the strike -->
+  <g stroke="#FFF7AE" stroke-width="6" stroke-linecap="round">
+    <line x1="228" y1="78" x2="248" y2="52"/>
+    <line x1="246" y1="92" x2="280" y2="80"/>
+    <line x1="440" y1="430" x2="466" y2="446"/>
+    <line x1="74" y1="78" x2="52" y2="60"/>
+  </g>
+</svg>
