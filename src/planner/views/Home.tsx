@@ -527,7 +527,7 @@ function Launchpad() {
     { icon: '📋', title: 'Master list', sub: `${open.length} open tasks`, color: '#ec4899', on: () => nav.go({ name: 'master' }) },
     { icon: '📥', title: 'Triage', sub: triageCount ? `${triageCount} waiting` : 'all clear', color: '#0ea5e9', on: () => scrollToSec('home-triage') },
     { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => scrollToSec('home-review') },
-    { icon: '⏱', title: 'Next 90 minutes', sub: 'ask the assistant', color: '#f59e0b', on: () => nav.go({ name: 'assistant' }) },
+    { icon: '⏱', title: 'Next 90 minutes', sub: 'ask the assistant', color: '#f59e0b', on: () => window.dispatchEvent(new CustomEvent('nexus:open-assistant')) },
     { icon: '✨', title: 'Plan my week', sub: 'fill your time slots', color: '#22c55e', on: () => nav.go({ name: 'calendar' }) },
     { icon: '▤', title: 'Timeline', sub: 'every workstream', color: '#06b6d4', on: () => nav.go({ name: 'timeline' }) },
   ]

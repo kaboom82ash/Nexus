@@ -1,7 +1,7 @@
 import { installVisitTracking } from './siteMap'
 import { BottomBar } from './components/BottomBar'
 import { NotificationAlert } from './components/NotificationAlert'
-import { AssistantView } from './views/Assistant'
+import { LineIcon, type LineIconName } from './components/LineIcon'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { usePlanner } from './store'
 import { PROJECT_MIME, compareTasks, projectTree, setProjectParent, workstreamsOf } from './actions'
@@ -27,7 +27,7 @@ import { WsMailIcon } from './components/WsMail'
 import { NotificationsView, useNow } from './components/Notifications'
 import { BookmarksView, FilesView } from './views/Hubs'
 import { EmailView } from './views/EmailView'
-import { NEON, setNeon } from './neon'
+import { setNeon } from './neon'
 import { dueReminders } from './reminders'
 import { RunningTimerBar } from './components/Timer'
 import { Grip, WsSidePanel, usePane } from './components/Panes'
@@ -52,17 +52,17 @@ function loadView(): View {
 }
 
 /** Menu items that sit (and fold away) under Home. */
-const NAV_ITEMS: { view: View; icon: string; label: string }[] = [
-  { view: { name: 'calendar' }, icon: '📆', label: 'Calendar' },
-  { view: { name: 'timeline' }, icon: '▤', label: 'Timeline' },
-  { view: { name: 'routines' }, icon: '🔁', label: 'Routines' },
-  { view: { name: 'assistant' }, icon: '✨', label: 'Assistant' },
-  { view: { name: 'notifications' }, icon: '🔔', label: 'Notifications' },
-  { view: { name: 'inbox' }, icon: '📧', label: 'Email' },
-  { view: { name: 'bookmarks' }, icon: '🔖', label: 'Bookmarks' },
-  { view: { name: 'files' }, icon: '📂', label: 'Files' },
-  { view: { name: 'contacts' }, icon: '👤', label: 'Contacts' },
-  { view: { name: 'settings' }, icon: '⚙', label: 'Settings' },
+// The Assistant lives on the Dashboard, with the notifications.
+const NAV_ITEMS: { view: View; icon: LineIconName; label: string }[] = [
+  { view: { name: 'calendar' }, icon: 'calendar', label: 'Calendar' },
+  { view: { name: 'timeline' }, icon: 'timeline', label: 'Timeline' },
+  { view: { name: 'routines' }, icon: 'routines', label: 'Routines' },
+  { view: { name: 'notifications' }, icon: 'bell', label: 'Notifications' },
+  { view: { name: 'inbox' }, icon: 'mail', label: 'Email' },
+  { view: { name: 'bookmarks' }, icon: 'bookmark', label: 'Bookmarks' },
+  { view: { name: 'files' }, icon: 'folder', label: 'Files' },
+  { view: { name: 'contacts' }, icon: 'contacts', label: 'Contacts' },
+  { view: { name: 'settings' }, icon: 'settings', label: 'Settings' },
 ]
 
 /** The order you dragged the menu items into (by view name); new items go last. */
@@ -267,9 +267,6 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     case 'review':
       body = <ReviewView />
       break
-    case 'assistant':
-      body = <AssistantView />
-      break
     case 'inbox':
       body = <EmailView />
       break
@@ -326,7 +323,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
             <button className="pnav__railbtn pnav__railbtn--qa" onClick={() => nav.quickAdd()} aria-label="Quick add" title="Quick add (n)">
               +
             </button>
-            {[{ view: { name: 'home' } as View, icon: '🏠', label: 'Dashboard' }, ...navItems].map((it) => (
+            {[{ view: { name: 'home' } as View, icon: 'dashboard' as LineIconName, label: 'Dashboard' }, ...navItems].map((it) => (
               <button
                 key={it.label}
                 className={`pnav__railbtn ${isActive(it.view) ? 'is-on' : ''}`}
@@ -334,7 +331,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                 aria-label={it.label}
                 title={it.label}
               >
-                {it.icon}
+                <LineIcon name={it.icon} className="pnav__svg" />
                 {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__raildot" />}
                 {it.view.name === 'home' && triageCount > 0 && <span className="pnav__raildot" />}
               </button>
@@ -371,7 +368,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
               {menuOpen ? '▾' : '▸'}
             </button>
             <button className={`pnav__item ${isActive({ name: 'home' }) ? 'is-on' : ''}`} onClick={() => go({ name: 'home' })}>
-              <span className="pnav__icon" style={{ ['--ni' as string]: NEON[1] }}>🏠</span> Dashboard
+              <span className="pnav__icon"><LineIcon name="dashboard" className="pnav__svg" /></span> Dashboard
               {triageCount > 0 && <span className="pnav__badge pnav__badge--quiet" title={`${triageCount} waiting in Triage (bottom of the Dashboard)`}>📥 {triageCount}</span>}
               {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
             </button>
@@ -409,7 +406,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                 }}
               >
                 <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
-                  <span className="pnav__icon" style={{ ['--ni' as string]: NEON[navItems.indexOf(it) % NEON.length] }}>{it.icon}</span> {it.label}
+                  <span className="pnav__icon"><LineIcon name={it.icon} className="pnav__svg" /></span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
                 </button>
                 {pop && !isNative && (

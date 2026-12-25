@@ -8848,7 +8848,7 @@ body.is-resizing iframe { pointer-events: none; }
 [data-theme='light'] ::highlight(neon-b) { text-shadow: 0 0 3px currentColor; }
 
 /* Icon badges and tiles: vivid emoji with a neon rim (not the sidebar menu). */
-html.neon :is(.pnav__icon, .qlinks__icon, .launch__icon, .pcard__icon, .xtile__icon, .xbig-tab__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .tpl__icon, .tout__icon,
+html.neon :is(.qlinks__icon, .launch__icon, .pcard__icon, .xtile__icon, .xbig-tab__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .tpl__icon, .tout__icon,
   .subcard__icon, .rsetup__micon, .rprompt__icon, .prout__icon, .plot__icon, .pl-empty__icon, .pinned__icon, .phead__icon, .parea__icon, .linkrow__icon,
   .linkfile__icon, .gstay__icon, .frow__icon, .bmark__icon, .wiz__icon, .xdrop__icon, .xconfirm__icon) {
   filter: saturate(1.5) brightness(1.08);
@@ -8862,6 +8862,51 @@ html.neon .qlinks__btn:hover .qlinks__icon,
 html.neon .launch__tile:hover .launch__icon { box-shadow: 0 0 0 2px var(--nc), 0 0 16px var(--nc), inset 0 0 10px color-mix(in srgb, var(--nc) 45%, transparent); }
 /* Rings and SVG marks glow too. */
 html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent)); }
+
+/* Sidebar menu: the bottom bar's gradient line icons, no tile and no shadow. */
+.planner { --neon-1: #7df9ff; --neon-2: #5b8cff; --neon-3: #e04dff; }
+[data-theme='light'] .planner { --neon-1: #06b6d4; --neon-2: #3b6cff; --neon-3: #c026d3; }
+.pnav__icon,
+.pnav__item.is-on .pnav__icon {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  background: none;
+  box-shadow: none;
+  filter: none;
+}
+.pnav__svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.pnav__item:hover .pnav__svg,
+.pnav__railbtn:hover .pnav__svg { opacity: 1; }
+.pnav__item.is-on .pnav__svg,
+.pnav__railbtn.is-on .pnav__svg { opacity: 1; stroke-width: 2.1; }
+.pnav__railbtn .pnav__svg { width: 22px; height: 22px; }
+
+/* Dashboard: the Assistant folded into the notifications card. */
+.homenotes__ast { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.homenotes__asthead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding: 4px 0;
+  text-align: left;
+  cursor: pointer;
+}
+.homenotes__ast.is-open .ast { margin-top: 10px; }
 /* =====================================================================
    Phones. Kept last so nothing above overrides it.
    ===================================================================== */

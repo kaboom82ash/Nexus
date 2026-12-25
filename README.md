@@ -358,9 +358,11 @@ this device straight away; the setup steps below are optional.
   iPhone / device**, press **Turn on** to get reminders in Notification Center
   and on the Lock Screen even when Nexus is closed (see *Notifications when
   Nexus is closed*).
-- **Sidebar menu.** The first item is **🏠 Dashboard** (the old Home page),
+- **Sidebar menu.** Line icons in the same cyan-to-pink gradient as the phone's
+  bottom bar, with no tile or shadow behind them. The first item is
+  **Dashboard** (the old Home page),
   with a 📥 count of what is waiting in Triage. Drag the items under it
-  (Calendar, Timeline, Routines, Assistant, Notifications, Email, Bookmarks,
+  (Calendar, Timeline, Routines, Notifications, Email, Bookmarks,
   Files, Contacts, Settings) up or down to change their order; the order is
   remembered and syncs. Click ▾ beside Dashboard to fold them away.
 - **Email page.** **📧 Email** has two tabs.
@@ -620,7 +622,8 @@ Parent projects and nesting keep working as before.
 
 ### Assistant (Claude)
 
-✨ **Assistant** in the menu (and the "Next 90 minutes" tile on Home) uses
+✨ **Assistant** sits on the Dashboard inside the notifications card (click
+it to unfold; the "Next 90 minutes" tile opens it too). It uses
 your Claude API key from Settings. Requests go from the browser straight to
 Anthropic; each helper says what it sends, and file contents or email bodies
 are only sent if you paste them.
