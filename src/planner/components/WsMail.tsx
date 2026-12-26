@@ -5,6 +5,7 @@ import { store, usePlanner } from '../store'
 import { createTask, ensureContact } from '../actions'
 import { searchThreads, type ThreadSummary } from '../google'
 import { inboxesFor } from '../mailAccounts'
+import { ByInbox, InboxBadge } from './Inboxes'
 import { linkThread } from './TaskPanel'
 import { agoText } from '../freshness'
 import { useNav } from '../ui'
@@ -195,8 +196,9 @@ export function WsMailList({ wsId, onDone, compact = false }: { wsId: string; on
       ) : threads.length === 0 ? (
         <div className="dim">No recent email.</div>
       ) : (
+        <ByInbox items={threads} inboxOf={(t) => t.account} render={(part) => (
         <ul className="wsmaild__list">
-          {threads.map((t) => (
+          {part.map((t) => (
             <li key={t.id} className={freshIds.has(t.id) ? 'is-new' : ''}>
               <div className="grow">
                 <a href={t.url} target="_blank" rel="noopener noreferrer" className="wsmaild__subj">
@@ -204,7 +206,7 @@ export function WsMailList({ wsId, onDone, compact = false }: { wsId: string; on
                   {t.subject || '(no subject)'}
                 </a>
                 <div className="small dim">
-                  {t.from} · {agoText(t.date)}
+                  {t.from} · {agoText(t.date)} <InboxBadge account={t.account} />
                 </div>
                 {!compact && <div className="small wsmaild__snip">{t.snippet}</div>}
               </div>
@@ -214,6 +216,7 @@ export function WsMailList({ wsId, onDone, compact = false }: { wsId: string; on
             </li>
           ))}
         </ul>
+        )} />
       )}
       {fresh.length > 0 && (
         <div className="row wsmaild__foot">

@@ -1,3 +1,4 @@
+import { ByInbox, InboxBadge } from '../components/Inboxes'
 import { WsMeetings } from './Meetings'
 import { WorkTimeSummary } from '../components/WorkTime'
 import { useState } from 'react'
@@ -195,9 +196,9 @@ export function WorkstreamView({ id }: { id: string }) {
             {linkedMail.length > 0 && (
               <div className="pmail__sec">
                 <div className="pmail__head">🔗 Linked to tasks</div>
-                {linkedMail.map((l) => {
+                <ByInbox items={linkedMail} inboxOf={(l) => (l.meta as { account?: string } | null)?.account} render={(part) => part.map((l) => {
                   const t = p.get('tasks', l.taskId)
-                  const meta = (l.meta ?? {}) as { from?: string; date?: string }
+                  const meta = (l.meta ?? {}) as { from?: string; date?: string; account?: string }
                   return (
                     <div key={l.id} className="mailrow mailrow--compact">
                       <a className="mailrow__main" href={l.url} target="_blank" rel="noreferrer">
@@ -205,6 +206,7 @@ export function WorkstreamView({ id }: { id: string }) {
                         <div className="mailrow__meta">
                           {meta.from ?? ''}
                           {meta.date ? ` · ${new Date(meta.date).toLocaleDateString()}` : ''}
+                          <InboxBadge account={meta.account} />
                         </div>
                       </a>
                       {t && (
@@ -214,7 +216,7 @@ export function WorkstreamView({ id }: { id: string }) {
                       )}
                     </div>
                   )
-                })}
+                })} />
               </div>
             )}
             <div className="pmail__head">✉ Recent</div>
