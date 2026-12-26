@@ -685,6 +685,35 @@ notetaker) records a call and writes the notes.
 - There is no bot that joins calls on its own; Nexus records from your
   browser while you are in the call.
 
+### Videos & podcasts on a task
+
+Open a task, go to the Context tab and unfold **🎬 Videos & podcasts**.
+
+- **Find:** switch between YouTube and Spotify and search. On Spotify, a show
+  in the results lists its latest episodes. Or unfold **Paste a list of
+  links**: YouTube videos or a playlist, Spotify episodes or a show, one per
+  line.
+- **Summarize:** tick one or many and press **Summarize N selected**. They
+  run one after another with progress and a Stop button. With two or more,
+  **Also one combined summary** adds a joint brief to the task's notes.
+- **What each summary is based on** (shown on it):
+  1. a YouTube video's captions, when it has any;
+  2. a podcast episode's audio, found in the show's public RSS feed and
+     transcribed with your AssemblyAI key (tick "Transcribe episode audio";
+     this uses AssemblyAI credit and takes a few minutes per episode);
+  3. otherwise the description or show notes plus a web search, marked in
+     amber so you know it did not hear the content itself.
+- Each summary stays on the task (summary, key points with timestamps, link)
+  with **Add to notes**, **Summarize again** and **Remove**. The transcript
+  is not kept.
+- **Set up:** needs the Claude key and Supabase sign-in. YouTube search uses
+  your Google sign-in: the first search asks once for YouTube permission, and
+  the YouTube Data API v3 must be turned on in the same Google Cloud project
+  as the app's sign-in. Spotify search needs a free Spotify developer app:
+  put its client ID and secret in Supabase → Edge Functions → Secrets as
+  `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET`. The `media` Edge Function
+  does the caption, Spotify and feed lookups.
+
 ### Emoji
 
 - **In any text box:** click into a task title, note, quick add or any other

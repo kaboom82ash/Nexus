@@ -400,3 +400,21 @@ export const STATUS_LABEL: Record<Meeting['status'], string> = {
   done: 'Ready',
   error: 'Problem',
 }
+
+/** Transcribes a public audio link through AssemblyAI and waits for the text (no meeting record). */
+export async function transcribeAudioUrl(url: string, onStep?: (s: string) => void, signal?: AbortSignal): Promise<string> {
+  const r = await call({ action: 'url', url })
+  const id = String(r.id)
+  for (let i = 0; i < 360; i++) {
+    if (signal?.aborted) throw new Error('Stopped.')
+    await new Promise((ok) => setTimeout(ok, i < 6 ? 5000 : 10000))
+    const s = await call({ action: 'status', id })
+    if (s.status === 'error') throw new Error(String(s.error ?? 'Transcription failed'))
+    if (s.status === 'completed') {
+      const utts = (s.utterances as Utterance[]) ?? []
+      return utts.length ? utts.map((u) => `[${stamp(u.start)}] Speaker ${u.speaker}: ${u.text}`).join('\n') : String(s.text ?? '')
+    }
+    onStep?.(`Transcribing the audio… ${Math.round(((i + 1) * 8) / 60)} min`)
+  }
+  throw new Error('Transcription is taking too long.')
+}

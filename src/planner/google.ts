@@ -12,6 +12,7 @@ export const SCOPES = {
   calendarRead: 'https://www.googleapis.com/auth/calendar.readonly',
   calendarWrite: 'https://www.googleapis.com/auth/calendar.events',
   drive: 'https://www.googleapis.com/auth/drive.readonly',
+  youtube: 'https://www.googleapis.com/auth/youtube.readonly',
 }
 
 export class GoogleAuthNeeded extends Error {
@@ -600,4 +601,94 @@ export async function driveSearch(text: string, foldersOnly = false, interactive
   if (text) parts.push(`name contains '${esc(text)}'`)
   if (foldersOnly) parts.push(`mimeType = '${FOLDER}'`)
   return driveQuery(parts.join(' and '), interactive, 25)
+}
+
+// ---- YouTube ----------------------------------------------------------------------
+
+export interface YtVideo {
+  id: string
+  title: string
+  channel: string
+  url: string
+  thumb: string
+  published: string
+  durationSec: number
+  description: string
+}
+
+const isoDur = (d: string) => {
+  const m = d.match(/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/)
+  return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + +(m[4] ?? 0) : 0
+}
+
+const MOCK_VIDEOS: YtVideo[] = [
+  ['vid00000001', 'How to plan a product launch in 30 days', 'Launch School', 1260],
+  ['vid00000002', 'Product launch checklist, explained', 'Startup Notes', 845],
+  ['vid00000003', 'Pricing your launch: a teardown', 'Growth Lab', 2210],
+].map(([id, title, channel, dur]) => ({
+  id: id as string,
+  title: title as string,
+  channel: channel as string,
+  url: `https://www.youtube.com/watch?v=${id}`,
+  thumb: '',
+  published: '2026-11-02',
+  durationSec: dur as number,
+  description: `Sample video about ${(title as string).toLowerCase()}.`,
+}))
+
+/** Full details (duration, whole description) for up to 50 videos. */
+export async function youtubeVideos(ids: string[], interactive = false): Promise<YtVideo[]> {
+  if (!ids.length) return []
+  if (googleMock()) return ids.map((id, i) => MOCK_VIDEOS.find((v) => v.id === id) ?? { ...MOCK_VIDEOS[i % 3], id, url: `https://www.youtube.com/watch?v=${id}` })
+  const url = new URL('https://www.googleapis.com/youtube/v3/videos')
+  url.searchParams.set('part', 'snippet,contentDetails')
+  url.searchParams.set('id', ids.slice(0, 50).join(','))
+  const d = await gfetch<{
+    items?: { id: string; snippet: { title: string; channelTitle: string; publishedAt: string; description: string; thumbnails?: Record<string, { url: string }> }; contentDetails: { duration: string } }[]
+  }>(SCOPES.youtube, url.toString(), interactive)
+  const byId = new Map((d.items ?? []).map((v) => [v.id, v]))
+  return ids
+    .map((id) => byId.get(id))
+    .filter((v): v is NonNullable<typeof v> => !!v)
+    .map((v) => ({
+      id: v.id,
+      title: v.snippet.title,
+      channel: v.snippet.channelTitle,
+      url: `https://www.youtube.com/watch?v=${v.id}`,
+      thumb: v.snippet.thumbnails?.medium?.url ?? v.snippet.thumbnails?.default?.url ?? '',
+      published: v.snippet.publishedAt.slice(0, 10),
+      durationSec: isoDur(v.contentDetails.duration),
+      description: v.snippet.description,
+    }))
+}
+
+export async function youtubeSearch(q: string, interactive = false): Promise<YtVideo[]> {
+  if (googleMock()) return q ? MOCK_VIDEOS : []
+  const url = new URL('https://www.googleapis.com/youtube/v3/search')
+  url.searchParams.set('part', 'snippet')
+  url.searchParams.set('type', 'video')
+  url.searchParams.set('maxResults', '12')
+  url.searchParams.set('q', q)
+  const d = await gfetch<{ items?: { id: { videoId?: string } }[] }>(SCOPES.youtube, url.toString(), interactive)
+  return youtubeVideos((d.items ?? []).map((i) => i.id.videoId).filter((x): x is string => !!x), interactive)
+}
+
+/** The videos in a playlist, in order (up to 100). */
+export async function youtubePlaylist(id: string, interactive = false): Promise<YtVideo[]> {
+  if (googleMock()) return MOCK_VIDEOS
+  const ids: string[] = []
+  let pageToken: string | undefined
+  do {
+    const url = new URL('https://www.googleapis.com/youtube/v3/playlistItems')
+    url.searchParams.set('part', 'contentDetails')
+    url.searchParams.set('maxResults', '50')
+    url.searchParams.set('playlistId', id)
+    if (pageToken) url.searchParams.set('pageToken', pageToken)
+    const d = await gfetch<{ items?: { contentDetails: { videoId: string } }[]; nextPageToken?: string }>(SCOPES.youtube, url.toString(), interactive)
+    ids.push(...(d.items ?? []).map((i) => i.contentDetails.videoId))
+    pageToken = d.nextPageToken
+  } while (pageToken && ids.length < 100)
+  const out: YtVideo[] = []
+  for (let i = 0; i < ids.length; i += 50) out.push(...(await youtubeVideos(ids.slice(i, i + 50), interactive)))
+  return out
 }
