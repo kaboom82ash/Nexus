@@ -221,3 +221,93 @@ button.mtag.mtag.is-on,
   font-weight: 600;
 }
 .mtags { gap: 8px; }
+
+/* ---- Big checkboxes and checklists ---- */
+:root { --cb: 26px; --tick: 30px; }
+@media (pointer: coarse) { :root { --cb: 32px; --tick: 38px; } }
+
+input[type='checkbox'],
+.planner input[type='checkbox'],
+.wsheet__check.wsheet__check,
+.ast__item > input[type='checkbox'] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: var(--cb);
+  height: var(--cb);
+  min-width: var(--cb);
+  margin: 0 4px 0 0;
+  border-radius: 8px;
+  border: 2px solid var(--glass-border, rgba(255,255,255,.25));
+  border-color: color-mix(in srgb, var(--text) 35%, transparent);
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shine);
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background .15s, border-color .15s, transform .1s;
+  touch-action: manipulation;
+}
+input[type='checkbox']::after {
+  content: '';
+  width: 60%;
+  height: 60%;
+  background: #fff;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12.5l5 5L20 6.5' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform: scale(0);
+  transition: transform .12s;
+}
+input[type='checkbox']:checked {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 85%, #fff 15%), var(--accent));
+  border-color: color-mix(in srgb, var(--accent) 60%, #fff 40%);
+}
+input[type='checkbox']:checked::after { transform: scale(1); }
+input[type='checkbox']:hover { border-color: var(--accent); }
+input[type='checkbox']:active { transform: scale(.92); }
+input[type='checkbox']:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+input[type='checkbox']:disabled { opacity: .5; cursor: not-allowed; }
+
+input[type='radio'] {
+  width: var(--cb);
+  height: var(--cb);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Labels that hold a checkbox: one tall, tappable row. */
+label:has(> input[type='checkbox']),
+label:has(> input[type='radio']) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(var(--cb) + 12px);
+  cursor: pointer;
+}
+
+/* Round task ticks. */
+.tcheck.tcheck {
+  width: var(--tick);
+  height: var(--tick);
+  min-width: var(--tick);
+  border-width: 2.5px;
+  font-size: calc(var(--tick) * .5);
+  display: inline-grid;
+  place-items: center;
+  margin-top: 0;
+}
+.tcheck.tcheck--sm { width: calc(var(--tick) - 6px); height: calc(var(--tick) - 6px); min-width: calc(var(--tick) - 6px); font-size: calc(var(--tick) * .42); }
+
+/* Task checklists: roomy rows you can tap anywhere near. */
+.checklist { gap: 6px; }
+.subtask.subtask {
+  gap: 12px;
+  min-height: calc(var(--cb) + 18px);
+  padding: 6px 10px;
+  font-size: 15px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+.subtask.subtask:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); border-color: var(--border); }
+.subtask.subtask:has(input:checked) > :not(input) { text-decoration: line-through; opacity: .6; }
