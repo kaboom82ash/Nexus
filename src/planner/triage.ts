@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react'
 import { store, usePlanner } from './store'
 import { addDays, todayStr, ymd } from './dates'
 import { dueReminders } from './reminders'
+import { inboxesFor } from './mailAccounts'
 import { GoogleAuthNeeded, listGmailLabels, searchThreads, type GmailLabel, type ThreadSummary } from './google'
 import { buildMailQuery, criteriaIsSet } from './components/ProjectMailSearch'
 import { wsMailQuery } from './components/WsMail'
@@ -103,17 +104,20 @@ let labels: GmailLabel[] | null = null
 let labelsAsked = false
 let queue: Promise<void> = Promise.resolve()
 
-function fetchQuery(q: string) {
-  const hit = mail.get(q)
+function fetchQuery(key: string) {
+  const hit = mail.get(key)
   if (hit && (hit.pending || Date.now() - hit.at < TTL)) return
-  mail.set(q, { at: Date.now(), data: hit?.data ?? null, error: null, pending: true })
+  mail.set(key, { at: Date.now(), data: hit?.data ?? null, error: null, pending: true })
+  const cut = key.indexOf('|')
+  const inboxes = key.slice(0, cut).split(',')
+  const q = key.slice(cut + 1)
   // One search at a time and never a sign-in pop-up: this runs in the background.
   queue = queue.then(async () => {
     try {
-      const data = await searchThreads(q, 8, false)
-      mail.set(q, { at: Date.now(), data, error: null, pending: false })
+      const data = await searchThreads(q, 8, false, inboxes)
+      mail.set(key, { at: Date.now(), data, error: null, pending: false })
     } catch (error) {
-      mail.set(q, { at: Date.now(), data: null, error, pending: false })
+      mail.set(key, { at: Date.now(), data: null, error, pending: false })
     }
     changed()
   })
@@ -177,8 +181,9 @@ export function triageItems(now = new Date()): TriageItem[] {
   const known = new Set(store.list('links').filter((l) => l.kind === 'email' && l.externalId).map((l) => l.externalId))
   const seen = new Set<string>()
   for (const { q, projectId, workstreamId } of mailQueries()) {
-    fetchQuery(q)
-    for (const t of mail.get(q)?.data ?? []) {
+    const key = `${inboxesFor(projectId).join(',')}|${q}`
+    fetchQuery(key)
+    for (const t of mail.get(key)?.data ?? []) {
       const key = `mail:${t.id}`
       if (seen.has(t.id) || known.has(t.id) || hidden(key)) continue
       seen.add(t.id)

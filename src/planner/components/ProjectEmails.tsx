@@ -32,7 +32,7 @@ export function tagEmail(projectId: string, t: ThreadSummary) {
       externalId: t.id,
       title: t.subject,
       url: t.url,
-      meta: { from: t.from, fromEmail: t.fromEmail, date: t.date },
+      meta: { from: t.from, fromEmail: t.fromEmail, date: t.date, ...(t.account ? { account: t.account } : {}) },
       pinned: false,
     })
     logActivity(projectId, null, `Tagged email “${t.subject}”`)

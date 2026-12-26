@@ -106,6 +106,8 @@ interface GoogleGsi {
         client_id: string
         scope: string
         ux_mode: 'popup'
+        prompt?: string
+        login_hint?: string
         callback: (resp: { code?: string; error?: string; error_description?: string }) => void
         error_callback?: (err: TokenError) => void
       }) => { requestCode: () => void }

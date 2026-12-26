@@ -1,3 +1,5 @@
+import { inboxesFor } from '../mailAccounts'
+import { InboxBadge } from './Inboxes'
 import { MediaSummaries } from './MediaSummaries'
 import { TaskMeetings } from '../views/Meetings'
 import { useState } from 'react'
@@ -78,7 +80,7 @@ export function linkThread(task: Task, t: ThreadSummary) {
       externalId: t.id,
       title: t.subject,
       url: t.url,
-      meta: { from: t.from, fromEmail: t.fromEmail, date: t.date, snippet: t.snippet, attachments: t.attachments },
+      meta: { from: t.from, fromEmail: t.fromEmail, date: t.date, snippet: t.snippet, attachments: t.attachments, ...(t.account ? { account: t.account } : {}) },
       pinned: false,
     })
     logActivity(task.projectId, task.id, `Linked email “${t.subject}”`)
@@ -186,7 +188,8 @@ function EmailsTab({ task }: { task: Task }) {
     .join(' OR ') || project?.name || task.title
   const [q, setQ] = useState(defaultQ)
   const [interactive, setInteractive] = useState(false)
-  const res = useAsync(() => searchThreads(q, 8, interactive), [q, interactive])
+  const inboxes = inboxesFor(task.projectId)
+  const res = useAsync(() => searchThreads(q, 8, interactive, inboxes), [q, interactive, inboxes.join(',')])
   const linkedIds = new Set(links.map((l) => l.externalId))
 
   return (
@@ -210,7 +213,10 @@ function EmailsTab({ task }: { task: Task }) {
         .map((t) => (
           <div key={t.id} className="mailrow mailrow--compact">
             <a href={t.url} target="_blank" rel="noreferrer" className="mailrow__main">
-              <div className="mailrow__subject">{t.subject}</div>
+              <div className="mailrow__subject">
+                {t.subject}
+                <InboxBadge account={t.account} />
+              </div>
               <div className="mailrow__meta">
                 {t.from} · {new Date(t.date).toLocaleDateString()}
               </div>

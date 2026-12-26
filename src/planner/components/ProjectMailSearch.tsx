@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { store, usePlanner } from '../store'
 import { createTask, createWorkstream, ensureContact, workstreamsOf } from '../actions'
+import { InboxBadge, ProjectInboxes } from './Inboxes'
+import { accountLabel, inboxesFor } from '../mailAccounts'
 import { GoogleAuthNeeded, googleMock, labelSearchTerm, listGmailLabels, searchThreadsPage, type GmailLabel, type ThreadSummary } from '../google'
 import { errorText, useAsync, useNav } from '../ui'
 import { linkThread } from './TaskPanel'
@@ -198,7 +200,9 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined])
   const [page, setPage] = useState(0)
   const [taskFor, setTaskFor] = useState<string | null>(null)
-  const labelsRes = useAsync(() => listGmailLabels(interactive), [interactive])
+  const inboxes = inboxesFor(project.id)
+  const inboxKey = inboxes.join(',')
+  const labelsRes = useAsync(() => listGmailLabels(interactive, inboxes), [interactive, inboxKey])
   const labels = labelsRes.data ?? []
   const saved = criteriaIsSet(project.mailCriteria)
   const base = saved ? buildMailQuery(project.mailCriteria!, labels) : fallbackQuery
@@ -207,8 +211,8 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
   useEffect(() => {
     setTokens([undefined])
     setPage(0)
-  }, [query])
-  const res = useAsync(() => searchThreadsPage(query, PAGE, tokens[page], interactive), [query, page, tokens[page], interactive])
+  }, [query, inboxKey])
+  const res = useAsync(() => searchThreadsPage(query, PAGE, tokens[page], interactive, inboxes), [query, page, tokens[page], interactive, inboxKey])
   const byId = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels])
   const threads = res.data?.threads ?? []
   const next = res.data?.next ?? null
@@ -240,6 +244,12 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
           {saved ? 'Saved scan' : 'No scan saved yet, using'}: <code>{base || '(everything)'}</code>
         </div>
       )}
+      <ProjectInboxes projectId={project.id} />
+      {res.data?.failed?.map((f) => (
+        <p key={f.account} className="widget__error small">
+          {accountLabel(f.account)}: {f.message}
+        </p>
+      ))}
       {userTags.length > 0 && (
         <div className="mtags" role="group" aria-label="Filter by tag">
           <span className="small dim">Filter by tag:</span>
@@ -278,6 +288,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
                 <div className="mailrow__subject">
                   {t.labelIds?.includes('UNREAD') && <span className="munread" title="Unread" aria-label="Unread" />}
                   {t.subject}
+                  <InboxBadge account={t.account} />
                 </div>
                 <div className="mailrow__meta">
                   {t.from} · {new Date(t.date).toLocaleDateString()}

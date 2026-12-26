@@ -74,6 +74,8 @@ export interface Project extends Base {
   headerImage?: string | null
   /** What to scan the inbox for (the Email tile's saved search). */
   mailCriteria?: MailCriteria | null
+  /** Which Gmail inboxes this project's email comes from ('primary' = the main sign-in). Empty = primary only. */
+  mailAccounts?: string[] | null
   /** The area (Work, Family…) this project belongs to. */
   areaId?: string | null
 }

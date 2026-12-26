@@ -1,3 +1,5 @@
+import { allInboxes } from '../mailAccounts'
+import { InboxBadge } from './Inboxes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import {
@@ -282,7 +284,7 @@ function FromEmail({
     setBusy(true)
     setError(null)
     try {
-      setResults(await searchThreads(q, 10, interactive))
+      setResults(await searchThreads(q, 10, interactive, allInboxes()))
     } catch (e) {
       if (e instanceof GoogleAuthNeeded) setError('auth')
       else setError(errorText(e))
@@ -316,7 +318,7 @@ function FromEmail({
         externalId: t.id,
         title: t.subject,
         url: t.url,
-        meta: { from: t.from, date: t.date, snippet: t.snippet },
+        meta: { from: t.from, date: t.date, snippet: t.snippet, ...(t.account ? { account: t.account } : {}) },
         pinned: false,
       })
       return task.id
@@ -362,7 +364,10 @@ function FromEmail({
       <div className="qa-email__list">
         {results?.map((t) => (
           <button key={t.id} className="mailrow" onClick={() => make(t)} title="Make this a task">
-            <div className="mailrow__subject">{t.subject}</div>
+            <div className="mailrow__subject">
+              {t.subject}
+              <InboxBadge account={t.account} />
+            </div>
             <div className="mailrow__meta">
               {t.from} · {new Date(t.date).toLocaleDateString()}
             </div>

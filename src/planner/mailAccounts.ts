@@ -1,0 +1,215 @@
+import { useSyncExternalStore } from 'react'
+import { getClientId, isMockMode, loadGis } from '../lib/gmail'
+import { isNative } from '../lib/native'
+import { store } from './store'
+import { currentAccessToken, getSupabaseConfig, onSupabaseSignedIn } from './sync'
+
+/**
+ * Extra Gmail inboxes beyond the main Google sign-in.
+ *
+ * Each one is signed in once with Google's code flow; the google-token Edge
+ * Function keeps its refresh token encrypted (one row per inbox) and hands out
+ * one-hour, read-only Gmail tokens on request. Here only the list of inbox
+ * addresses, a nickname and a colour are kept, plus tokens in memory.
+ * Projects choose which inboxes their email comes from (Project.mailAccounts).
+ */
+
+export const PRIMARY = 'primary'
+const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly'
+const LIST_KEY = 'nexus.planner.mailAccounts.v1'
+const COLORS = ['#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#a78bfa', '#facc15']
+
+export interface MailAccount {
+  email: string
+  /** Short name shown on emails ("Work", "Side gig"). */
+  label: string
+  color: string
+}
+
+function read(): MailAccount[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(LIST_KEY) ?? '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+let accounts: MailAccount[] = read()
+const listeners = new Set<() => void>()
+function set(next: MailAccount[]) {
+  accounts = next
+  try {
+    localStorage.setItem(LIST_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
+  for (const l of listeners) l()
+}
+
+export const mailAccounts = () => accounts
+export function useMailAccounts(): MailAccount[] {
+  return useSyncExternalStore(
+    (fn) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+    () => accounts,
+  )
+}
+export const accountOf = (email: string) => accounts.find((a) => a.email === email)
+export function accountLabel(id: string | undefined): string {
+  if (!id || id === PRIMARY) return 'Main'
+  const a = accountOf(id)
+  return a?.label || id.split('@')[0]
+}
+export const accountColor = (id: string | undefined) => (!id || id === PRIMARY ? '#8b5cf6' : accountOf(id)?.color ?? '#94a3b8')
+
+export function renameAccount(email: string, label: string) {
+  set(accounts.map((a) => (a.email === email ? { ...a, label } : a)))
+}
+
+/** The inboxes a project reads: its own choice, else the main one. Unknown inboxes are skipped. */
+export function inboxesFor(projectId: string | null | undefined): string[] {
+  const pr = projectId ? store.get('projects', projectId) : undefined
+  const chosen = (pr?.mailAccounts ?? []).filter((x) => x === PRIMARY || accounts.some((a) => a.email === x))
+  return chosen.length ? chosen : [PRIMARY]
+}
+/** Every inbox: for the Email page and global searches. */
+export const allInboxes = () => [PRIMARY, ...accounts.map((a) => a.email)]
+
+export function linkProject(projectId: string, inbox: string, on: boolean) {
+  const pr = store.get('projects', projectId)
+  if (!pr) return
+  let cur = pr.mailAccounts?.length ? [...pr.mailAccounts] : [PRIMARY]
+  cur = on ? [...new Set([...cur, inbox])] : cur.filter((x) => x !== inbox)
+  if (!cur.length) cur = [PRIMARY]
+  const isDefault = cur.length === 1 && cur[0] === PRIMARY
+  store.patch('projects', projectId, { mailAccounts: isDefault ? null : cur }, on ? 'Linked an inbox' : 'Unlinked an inbox')
+}
+
+// ---- server ------------------------------------------------------------------
+
+class AcctError extends Error {
+  constructor(public code: string, message: string) {
+    super(message)
+  }
+}
+
+async function call(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const { url, key } = getSupabaseConfig()
+  const jwt = currentAccessToken()
+  if (!url || !key) throw new AcctError('no-supabase', 'Extra inboxes are kept signed in by the planner’s server: set up Supabase sync first.')
+  if (!jwt) throw new AcctError('signed-out', 'Sign in to the planner’s sync first: extra inboxes are kept with your account.')
+  let res: Response
+  try {
+    res = await fetch(`${url.replace(/\/$/, '')}/functions/v1/google-token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jwt}`, apikey: key },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new AcctError('offline', 'Could not reach the server.')
+  }
+  let data: Record<string, unknown> = {}
+  try {
+    data = (await res.json()) as Record<string, unknown>
+  } catch {
+    /* not JSON */
+  }
+  if (!res.ok) {
+    const code = String(data.error ?? res.status)
+    const msg: Record<string, string> = {
+      'not-configured': 'The server is missing GOOGLE_CLIENT_SECRET (Supabase → Edge Functions → Secrets).',
+      'no-refresh-token': 'Google didn’t hand over a long-lived key because this inbox was allowed before. Remove Nexus at myaccount.google.com → Security → Third-party access for that account, then add it again.',
+      'no-gmail': String(data.message ?? 'That account has no Gmail inbox.'),
+      revoked: 'Google withdrew access to this inbox. Add it again.',
+      'not-connected': 'This inbox is no longer connected. Add it again.',
+    }
+    throw new AcctError(code, msg[code] ?? String(data.message ?? code))
+  }
+  return data
+}
+
+const tokens = new Map<string, { token: string; until: number }>()
+const inflight = new Map<string, Promise<string>>()
+
+/** A read-only Gmail token for an extra inbox. Throws AcctError when it isn't connected. */
+export function accountToken(email: string): Promise<string> {
+  const t = tokens.get(email)
+  if (t && t.until > Date.now() + 60_000) return Promise.resolve(t.token)
+  let p = inflight.get(email)
+  if (!p) {
+    p = call({ action: 'acct-refresh', email })
+      .then((d) => {
+        const token = String(d.access_token ?? '')
+        tokens.set(email, { token, until: Date.now() + (Number(d.expires_in) || 3600) * 1000 })
+        return token
+      })
+      .finally(() => inflight.delete(email))
+    inflight.set(email, p)
+  }
+  return p
+}
+export const dropAccountToken = (email: string) => tokens.delete(email)
+
+/** One Google window: pick the account, allow read-only Gmail. Returns the inbox address. */
+export async function addAccount(): Promise<string> {
+  if (isMockMode()) {
+    const email = `sample${accounts.length + 1}@example.com`
+    set([...accounts, { email, label: `Inbox ${accounts.length + 2}`, color: COLORS[accounts.length % COLORS.length] }])
+    return email
+  }
+  if (isNative) throw new Error('Add inboxes once on the Nexus website (Settings), then reopen the app: they work on every device on your account.')
+  const clientId = getClientId()
+  if (!clientId) throw new Error('Set the Google Client ID in Settings first.')
+  if (!currentAccessToken()) throw new Error('Sign in to the planner’s sync first: extra inboxes are kept with your account.')
+  const google = await loadGis()
+  const init = google.accounts.oauth2.initCodeClient
+  if (!init) throw new Error('Google sign-in did not load. Reload and try again.')
+  const code = await new Promise<string>((resolve, reject) => {
+    init({
+      client_id: clientId,
+      scope: GMAIL_READ,
+      ux_mode: 'popup',
+      // Always show the account chooser, and ask consent so Google issues a long-lived key.
+      prompt: 'select_account consent',
+      callback: (r) => (r.code ? resolve(r.code) : reject(new Error(r.error_description || r.error || 'Google sign-in was cancelled'))),
+      error_callback: (e) => reject(new Error(e?.message || e?.type || 'Google sign-in was closed')),
+    }).requestCode()
+  })
+  const d = await call({ action: 'acct-exchange', code, clientId })
+  const email = String(d.email)
+  tokens.set(email, { token: String(d.access_token), until: Date.now() + (Number(d.expires_in) || 3600) * 1000 })
+  if (!accounts.some((a) => a.email === email)) set([...accounts, { email, label: email.split('@')[0], color: COLORS[accounts.length % COLORS.length] }])
+  return email
+}
+
+export async function removeAccount(email: string): Promise<void> {
+  if (!isMockMode()) await call({ action: 'acct-remove', email })
+  tokens.delete(email)
+  set(accounts.filter((a) => a.email !== email))
+  // Drop it from projects that read it.
+  store.transact('Removed an inbox', () => {
+    for (const pr of store.list('projects')) {
+      if (pr.mailAccounts?.includes(email)) {
+        const rest = pr.mailAccounts.filter((x) => x !== email)
+        store.patch('projects', pr.id, { mailAccounts: rest.length && !(rest.length === 1 && rest[0] === PRIMARY) ? rest : null })
+      }
+    }
+  })
+}
+
+/** Learn the inboxes this account holds (e.g. added on another device). */
+export async function refreshAccounts(): Promise<void> {
+  if (isMockMode()) return
+  const d = await call({ action: 'acct-list' })
+  const list = (d.accounts as { email: string }[] | undefined) ?? []
+  const keep = list.map((r, i) => accounts.find((a) => a.email === r.email) ?? { email: r.email, label: r.email.split('@')[0], color: COLORS[(accounts.length + i) % COLORS.length] })
+  set(keep)
+}
+
+onSupabaseSignedIn(() => {
+  refreshAccounts().catch(() => {
+    /* function not reachable: keep the cached list */
+  })
+})

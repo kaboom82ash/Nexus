@@ -4,6 +4,7 @@ import { Modal } from '../../components/Modal'
 import { store, usePlanner } from '../store'
 import { createTask, ensureContact } from '../actions'
 import { searchThreads, type ThreadSummary } from '../google'
+import { inboxesFor } from '../mailAccounts'
 import { linkThread } from './TaskPanel'
 import { agoText } from '../freshness'
 import { useNav } from '../ui'
@@ -24,17 +25,26 @@ const cache = new Map<string, Entry>()
 const listeners = new Set<() => void>()
 let queue: Promise<void> = Promise.resolve()
 
-function fetchQuery(q: string) {
-  const hit = cache.get(q)
+/** Cache key: the inboxes searched and the query. */
+function wsKey(wsId: string): string {
+  const q = wsMailQuery(wsId)
+  return q ? `${inboxesFor(store.get('workstreams', wsId)?.projectId).join(',')}|${q}` : ''
+}
+
+function fetchQuery(key: string) {
+  const hit = cache.get(key)
   if (hit && (hit.pending || Date.now() - hit.at < TTL)) return
-  cache.set(q, { at: Date.now(), data: hit?.data ?? null, error: null, pending: true })
+  cache.set(key, { at: Date.now(), data: hit?.data ?? null, error: null, pending: true })
+  const cut = key.indexOf('|')
+  const inboxes = key.slice(0, cut).split(',')
+  const q = key.slice(cut + 1)
   // One search at a time, never a sign-in popup: the icons are a background hint.
   queue = queue.then(async () => {
     try {
-      const data = await searchThreads(q, 6, false)
-      cache.set(q, { at: Date.now(), data, error: null, pending: false })
+      const data = await searchThreads(q, 6, false, inboxes)
+      cache.set(key, { at: Date.now(), data, error: null, pending: false })
     } catch (error) {
-      cache.set(q, { at: Date.now(), data: null, error, pending: false })
+      cache.set(key, { at: Date.now(), data: null, error, pending: false })
     }
     listeners.forEach((l) => l())
   })
@@ -79,10 +89,11 @@ export function useWsMail(wsId: string) {
     }
   }, [])
   const q = wsMailQuery(wsId)
+  const key = wsKey(wsId)
   useEffect(() => {
-    if (q) fetchQuery(q)
-  }, [q])
-  const entry = q ? cache.get(q) : undefined
+    if (key) fetchQuery(key)
+  }, [key])
+  const entry = key ? cache.get(key) : undefined
   const threads = entry?.data ?? []
   const seen = seenMap()[wsId]
   const since = seen ? Date.parse(seen) : Date.now() - DEFAULT_WINDOW
@@ -105,12 +116,12 @@ export function useMailVersion() {
 
 /** New-mail count for a workstream from what's cached (starts a search when needed). Pair with useMailVersion. */
 export function wsFreshCount(wsId: string): number {
-  const q = wsMailQuery(wsId)
-  if (!q) return 0
-  fetchQuery(q)
+  const key = wsKey(wsId)
+  if (!key) return 0
+  fetchQuery(key)
   const seen = seenMap()[wsId]
   const since = seen ? Date.parse(seen) : Date.now() - DEFAULT_WINDOW
-  return (cache.get(q)?.data ?? []).filter((t) => Date.parse(t.date) > since).length
+  return (cache.get(key)?.data ?? []).filter((t) => Date.parse(t.date) > since).length
 }
 
 /** ✉ with a count when a workstream has new email; click to read the list. Renders nothing otherwise. */

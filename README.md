@@ -685,6 +685,26 @@ notetaker) records a call and writes the notes.
 - There is no bot that joins calls on its own; Nexus records from your
   browser while you are in the call.
 
+### Several Gmail inboxes
+
+Settings → **Gmail inboxes** → **Add a Gmail inbox** opens Google's account
+chooser: pick another account and allow read-only Gmail. The `google-token`
+Edge Function keeps that inbox signed in (its key encrypted in
+`google_accounts`, never readable from the browser), so it works on every
+device signed in to your planner account. It needs Supabase sign-in and the
+`GOOGLE_CLIENT_SECRET` secret already used by "Keep me signed in".
+
+- Give each inbox a nickname and tick the projects that should read it, or
+  use the **Inboxes** chips on a project's Email tile. A project with no inbox
+  chosen reads the main one; untick Main to read only the extra inbox.
+- A project's Email tile, header summary, task email search, workstream mail
+  icons and triage search all the inboxes that project reads. Quick add and the
+  Email page's saved filters search every inbox (with an Inbox picker).
+- Once there is more than one inbox, each email shows a coloured badge for its
+  inbox, and links open it in the right Gmail account.
+- **Remove** disconnects the inbox at Google and takes it off its projects.
+  Nicknames and colours are kept per device.
+
 ### Utilities: video & podcast research
 
 **Utilities** in the menu holds tools that don't belong to one project. The

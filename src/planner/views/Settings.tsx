@@ -1,3 +1,4 @@
+import { PRIMARY, accountColor, addAccount, inboxesFor, linkProject, refreshAccounts, removeAccount, renameAccount, useMailAccounts } from '../mailAccounts'
 import { TemplatesCard } from '../components/Templates'
 import { deleteMeetingKey, meetingKeyStatus, saveMeetingKey } from '../meetings'
 import { useEffect, useRef, useState } from 'react'
@@ -8,6 +9,7 @@ import {
   ensureWorkstream,
   findProjectByName,
   workstreamsOf,
+  projectTree,
 } from '../actions'
 import { parseEvernoteHtml, type ImportResult } from '../importer'
 import {
@@ -406,6 +408,88 @@ function ConnectionsCard() {
   )
 }
 
+function InboxesCard() {
+  usePlanner()
+  const nav = useNav()
+  const list = useMailAccounts()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const projects = projectTree((x) => x.status === 'active').map((x) => x.project)
+  const add = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      const email = await addAccount()
+      nav.toast(`Added ${email}`)
+    } catch (e) {
+      setErr(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card title="Gmail inboxes">
+      <p className="settings__hint">
+        Add other Gmail accounts (work, side business…) and choose which projects read each one. Each inbox is allowed read-only once in a
+        Google window; the planner’s server keeps it signed in (encrypted, like the main sign-in), so it works on all your devices. A project’s
+        email tile, header, task email search and triage then search every inbox it’s linked to; emails show which inbox they came from.
+        Projects with no inbox chosen use the main one.
+      </p>
+      <div className="inboxacct">
+        <span className="inboxacct__dot" style={{ background: accountColor(PRIMARY) }} />
+        <b>Main</b>
+        <span className="small dim">The Google account you signed in with above</span>
+      </div>
+      {list.map((a) => {
+        const linked = projects.filter((pr) => inboxesFor(pr.id).includes(a.email))
+        return (
+          <div key={a.email} className="inboxacct">
+            <span className="inboxacct__dot" style={{ background: a.color }} />
+            <input className="inboxacct__name" value={a.label} onChange={(e) => renameAccount(a.email, e.target.value)} aria-label="Nickname" />
+            <span className="small grow">{a.email}</span>
+            <button
+              className="btn btn--sm btn--ghost btn--danger"
+              onClick={async () => {
+                if (!confirm(`Disconnect ${a.email}? Projects linked to it go back to their other inboxes.`)) return
+                try {
+                  await removeAccount(a.email)
+                } catch (e) {
+                  setErr(errorText(e))
+                }
+              }}
+            >
+              Remove
+            </button>
+            <div className="inboxacct__projects">
+              <span className="small dim">Projects:</span>
+              {projects.map((pr) => {
+                const on = linked.includes(pr)
+                return (
+                  <button key={pr.id} className={`mtag ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => linkProject(pr.id, a.email, !on)}>
+                    {pr.icon} {pr.name}
+                  </button>
+                )
+              })}
+              {!projects.length && <span className="small dim">No projects yet.</span>}
+            </div>
+          </div>
+        )
+      })}
+      <div className="row wrap">
+        <button className="btn btn--primary" disabled={busy} onClick={() => void add()}>
+          ＋ Add a Gmail inbox
+        </button>
+        {list.length > 0 && (
+          <button className="btn btn--sm" disabled={busy} onClick={() => void refreshAccounts().catch((e) => setErr(errorText(e)))}>
+            ↻ Check connections
+          </button>
+        )}
+      </div>
+      {err && <p className="danger-text">{err}</p>}
+    </Card>
+  )
+}
+
 function ClaudeCard() {
   const [has, setHas] = useState(hasClaudeKey())
   const [draft, setDraft] = useState('')
@@ -611,6 +695,7 @@ export function Settings() {
       <ImportCard />
       <SupabaseCard />
       <ConnectionsCard />
+      <InboxesCard />
       <ClaudeCard />
       <MeetingsCard />
       <SchedulingCard />

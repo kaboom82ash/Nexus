@@ -1,3 +1,4 @@
+import { inboxesFor } from '../mailAccounts'
 import { useRef, useState } from 'react'
 import { store, usePlanner } from '../store'
 import { isOverdue, projectStats } from '../actions'
@@ -267,7 +268,8 @@ export function HeaderSummary({ ids, emailQuery }: { ids: string[]; emailQuery: 
   const nav = useNav()
   const s = familySummary(ids)
   // Gmail is only asked when already connected; nothing pops up from here.
-  const mail = useAsync(() => searchThreads(`(${emailQuery}) is:unread newer_than:21d`, 5, false), [emailQuery])
+  const inboxes = [...new Set(ids.flatMap((id) => inboxesFor(id)))]
+  const mail = useAsync(() => searchThreads(`(${emailQuery}) is:unread newer_than:21d`, 5, false, inboxes), [emailQuery, inboxes.join(',')])
   const spent = s.hours.done + s.hours.routineSpent
   return (
     <div className="hsum">

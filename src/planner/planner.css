@@ -9226,3 +9226,10 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
   .util__draft { flex-wrap: wrap; }
 }
 @media (max-width: 700px) { .util__q { flex-basis: 100%; order: 3; } }
+
+/* ---- Multiple inboxes ---- */
+.inboxbadge { display: inline-block; font-size: 11px; line-height: 1.5; padding: 0 7px; border-radius: 999px; border: 1px solid; margin-left: 6px; vertical-align: middle; white-space: nowrap; font-weight: 600; }
+.inboxacct { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--pl-border, rgba(127,127,127,.2)); margin: 8px 0; }
+.inboxacct__dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.inboxacct__name { width: 140px; }
+.inboxacct__projects { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }

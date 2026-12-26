@@ -1,3 +1,5 @@
+import { InboxBadge } from '../components/Inboxes'
+import { PRIMARY, accountLabel, allInboxes, useMailAccounts } from '../mailAccounts'
 import { useEffect, useState } from 'react'
 import { newId, store, usePlanner } from '../store'
 import { projectTree, workstreamsOf } from '../actions'
@@ -126,6 +128,8 @@ interface Chain {
   key: string
   projectId: string
   threadId: string
+  /** The extra inbox the thread lives in (absent = main). */
+  account?: string
   subject: string
   url: string
   from: string
@@ -139,7 +143,7 @@ interface Chain {
   workstreamId: string | null
 }
 
-const metaOf = (l: LinkedItem) => (l.meta ?? {}) as { from?: string; fromEmail?: string; date?: string; snippet?: string; messageCount?: number; closed?: boolean }
+const metaOf = (l: LinkedItem) => (l.meta ?? {}) as { from?: string; fromEmail?: string; date?: string; snippet?: string; messageCount?: number; closed?: boolean; account?: string }
 
 function chainsOf(links: LinkedItem[]): Chain[] {
   const by = new Map<string, Chain>()
@@ -150,7 +154,7 @@ function chainsOf(links: LinkedItem[]): Chain[] {
     const task = l.taskId ? store.get('tasks', l.taskId) : undefined
     let c = by.get(key)
     if (!c) {
-      c = { key, projectId: l.projectId, threadId: l.externalId, subject: l.title || '(no subject)', url: l.url, from: m.from ?? '', fromEmail: m.fromEmail ?? '', date: String(m.date ?? l.updatedAt), snippet: m.snippet ?? '', count: m.messageCount ?? null, closed: !!m.closed, links: [], taskIds: [], workstreamId: null }
+      c = { key, projectId: l.projectId, threadId: l.externalId, account: m.account || undefined, subject: l.title || '(no subject)', url: l.url, from: m.from ?? '', fromEmail: m.fromEmail ?? '', date: String(m.date ?? l.updatedAt), snippet: m.snippet ?? '', count: m.messageCount ?? null, closed: !!m.closed, links: [], taskIds: [], workstreamId: null }
       by.set(key, c)
     }
     c.links.push(l)
@@ -187,6 +191,7 @@ function ChainCard({ c }: { c: Chain }) {
       <div className="chain__main">
         <a className="chain__subject" href={c.url} target="_blank" rel="noreferrer">
           🧵 {c.subject}
+          <InboxBadge account={c.account} />
         </a>
         <div className="small dim">
           {c.from}
@@ -239,7 +244,7 @@ function ChainsTab({ filter, term, showClosed }: { filter: string; term: string;
     let ok = 0
     try {
       for (const c of open) {
-        const t = await getThread(c.threadId, true)
+        const t = await getThread(c.threadId, true, c.account)
         store.transact('Refreshed email chain', () => {
           for (const l of c.links)
             store.patch('links', l.id, { title: t.subject || l.title, meta: { ...l.meta, from: t.from, fromEmail: t.fromEmail, date: t.date, snippet: t.snippet, messageCount: t.messageCount ?? null } })
@@ -312,17 +317,41 @@ function FilterResults({ query }: { query: string }) {
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined])
   const [page, setPage] = useState(0)
   const [taskFor, setTaskFor] = useState<{ t: ThreadSummary; pid: string } | null>(null)
+  const accounts = useMailAccounts()
+  const [inbox, setInbox] = useState('all')
+  const inboxes = inbox === 'all' ? allInboxes() : [inbox]
   useEffect(() => {
     setTokens([undefined])
     setPage(0)
-  }, [query])
-  const res = useAsync(() => searchThreadsPage(query, 10, tokens[page], interactive), [query, page, tokens[page], interactive])
+  }, [query, inbox])
+  const res = useAsync(() => searchThreadsPage(query, 10, tokens[page], interactive, inboxes), [query, page, tokens[page], interactive, inboxes.join(',')])
   const threads = res.data?.threads ?? []
   const next = res.data?.next ?? null
   const projects = projectTree((x) => x.status === 'active').map((x) => x.project)
   return (
     <div>
       {googleMock() && <p className="settings__hint">Sample emails until a Google Client ID is set.</p>}
+      {accounts.length > 0 && (
+        <div className="row small">
+          <label>
+            Inbox{' '}
+            <select value={inbox} onChange={(e) => setInbox(e.target.value)} aria-label="Inbox">
+              <option value="all">All inboxes</option>
+              <option value={PRIMARY}>{accountLabel(PRIMARY)}</option>
+              {accounts.map((a) => (
+                <option key={a.email} value={a.email}>
+                  {a.label} ({a.email})
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+      {res.data?.failed?.map((f) => (
+        <p key={f.account} className="widget__error small">
+          {accountLabel(f.account)}: {f.message}
+        </p>
+      ))}
       {res.error instanceof GoogleAuthNeeded ? (
         <p className="settings__hint">
           Gmail is not connected.{' '}
@@ -343,6 +372,7 @@ function FilterResults({ query }: { query: string }) {
                 <div className="mailrow__subject">
                   {t.labelIds?.includes('UNREAD') && <span className="munread" aria-label="Unread" />}
                   {t.subject}
+                  <InboxBadge account={t.account} />
                 </div>
                 <div className="mailrow__meta">
                   {t.from} · {new Date(t.date).toLocaleDateString()}
@@ -426,7 +456,7 @@ function FiltersTab() {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [query, setQuery] = useState('')
-  const labels = useAsync(() => listGmailLabels(false), []).data ?? []
+  const labels = useAsync(() => listGmailLabels(false, allInboxes()), []).data ?? []
   const pick = (id: string) => {
     setSel(id)
     localStorage.setItem('nexus.planner.emailFilterSel', id)

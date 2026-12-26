@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
   if (whoErr || !who?.user) return json({ error: 'signed-out' }, 401)
   const userId = who.user.id
 
-  let body: { action?: string; code?: string; clientId?: string } = {}
+  let body: { action?: string; code?: string; clientId?: string; email?: string } = {}
   try {
     body = await req.json()
   } catch {
@@ -106,6 +106,27 @@ Deno.serve(async (req) => {
       await admin.from('google_grants').delete().eq('user_id', userId)
     }
     return json({ connected: false })
+  }
+
+  // ---- extra Gmail inboxes (google_accounts) ----
+  if (action === 'acct-list') {
+    const { data } = await admin.from('google_accounts').select('email, updated_at').eq('user_id', userId).order('email')
+    return json({ accounts: (data ?? []).map((r) => ({ email: r.email, updatedAt: r.updated_at })), ready: !!CLIENT_SECRET })
+  }
+
+  if (action === 'acct-remove') {
+    const email = (body.email ?? '').trim().toLowerCase()
+    const { data } = await admin.from('google_accounts').select('refresh_token_enc').eq('user_id', userId).eq('email', email).maybeSingle()
+    if (data) {
+      try {
+        const rt = await unseal(data.refresh_token_enc)
+        await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(rt), { method: 'POST' })
+      } catch {
+        /* already revoked */
+      }
+      await admin.from('google_accounts').delete().eq('user_id', userId).eq('email', email)
+    }
+    return json({ removed: true })
   }
 
   if (!CLIENT_SECRET) {
@@ -166,6 +187,60 @@ Deno.serve(async (req) => {
       return json({ error: t.error ?? 'refresh-failed', message: t.error_description ?? '' }, 502)
     }
     if (t.scope) await admin.from('google_grants').update({ scopes: t.scope }).eq('user_id', userId)
+    return json({ access_token: t.access_token, expires_in: t.expires_in ?? 3600, scope: t.scope ?? '' })
+  }
+
+  if (action === 'acct-exchange') {
+    const clientId = PINNED_CLIENT_ID || (body.clientId ?? '').trim()
+    if (!body.code || !clientId) return json({ error: 'bad-request' }, 400)
+    const t = await googleToken({
+      code: body.code,
+      client_id: clientId,
+      client_secret: CLIENT_SECRET,
+      redirect_uri: 'postmessage',
+      grant_type: 'authorization_code',
+    })
+    if (!t.access_token) return json({ error: t.error ?? 'exchange-failed', message: t.error_description ?? '' }, 400)
+    // Which inbox this is: Gmail's own profile, so no extra scopes are needed.
+    const prof = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: `Bearer ${t.access_token}` } })
+    const email = prof.ok ? String(((await prof.json()) as { emailAddress?: string }).emailAddress ?? '').toLowerCase() : ''
+    if (!email) return json({ error: 'no-gmail', message: 'That Google account has no Gmail inbox, or Gmail access was not granted.' }, 400)
+    if (t.refresh_token) {
+      await admin.from('google_accounts').upsert({
+        user_id: userId,
+        email,
+        client_id: clientId,
+        refresh_token_enc: await seal(t.refresh_token),
+        scopes: t.scope ?? '',
+        updated_at: new Date().toISOString(),
+      })
+    } else {
+      const { data } = await admin.from('google_accounts').select('email').eq('user_id', userId).eq('email', email).maybeSingle()
+      if (!data) return json({ error: 'no-refresh-token', email }, 409)
+      await admin.from('google_accounts').update({ scopes: t.scope ?? '', updated_at: new Date().toISOString() }).eq('user_id', userId).eq('email', email)
+    }
+    return json({ email, access_token: t.access_token, expires_in: t.expires_in ?? 3600, scope: t.scope ?? '' })
+  }
+
+  if (action === 'acct-refresh') {
+    const email = (body.email ?? '').trim().toLowerCase()
+    const { data } = await admin.from('google_accounts').select('client_id, refresh_token_enc').eq('user_id', userId).eq('email', email).maybeSingle()
+    if (!data) return json({ error: 'not-connected' }, 404)
+    let rt: string
+    try {
+      rt = await unseal(data.refresh_token_enc)
+    } catch {
+      await admin.from('google_accounts').delete().eq('user_id', userId).eq('email', email)
+      return json({ error: 'not-connected' }, 404)
+    }
+    const t = await googleToken({ refresh_token: rt, client_id: data.client_id, client_secret: CLIENT_SECRET, grant_type: 'refresh_token' })
+    if (!t.access_token) {
+      if (t.error === 'invalid_grant') {
+        await admin.from('google_accounts').delete().eq('user_id', userId).eq('email', email)
+        return json({ error: 'revoked' }, 410)
+      }
+      return json({ error: t.error ?? 'refresh-failed', message: t.error_description ?? '' }, 502)
+    }
     return json({ access_token: t.access_token, expires_in: t.expires_in ?? 3600, scope: t.scope ?? '' })
   }
 

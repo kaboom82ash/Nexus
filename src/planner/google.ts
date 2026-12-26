@@ -1,5 +1,6 @@
 import { dropGoogleToken, getGoogleToken, isMockMode } from '../lib/gmail'
 import { addDays } from './dates'
+import { PRIMARY, accountToken, dropAccountToken } from './mailAccounts'
 
 /**
  * Gmail, Google Calendar and Google Drive lookups for the planner.
@@ -27,18 +28,38 @@ export class GoogleApiError extends Error {
   }
 }
 
-async function gfetch<T>(scope: string, url: string, interactive: boolean, init?: RequestInit): Promise<T> {
+/** An extra inbox could not be reached (not connected, revoked…). */
+export class InboxUnavailable extends Error {
+  constructor(public account: string, message: string) {
+    super(message)
+  }
+}
+
+async function gfetch<T>(scope: string, url: string, interactive: boolean, init?: RequestInit, account?: string): Promise<T> {
+  const extra = !!account && account !== PRIMARY
   let token: string
-  try {
-    token = await getGoogleToken(scope, interactive)
-  } catch {
-    throw new GoogleAuthNeeded(scope)
+  if (extra) {
+    try {
+      token = await accountToken(account!)
+    } catch (e) {
+      throw new InboxUnavailable(account!, e instanceof Error ? e.message : String(e))
+    }
+  } else {
+    try {
+      token = await getGoogleToken(scope, interactive)
+    } catch {
+      throw new GoogleAuthNeeded(scope)
+    }
   }
   const res = await fetch(url, {
     ...init,
     headers: { ...(init?.headers ?? {}), Authorization: `Bearer ${token}` },
   })
   if (res.status === 401) {
+    if (extra) {
+      dropAccountToken(account!)
+      throw new InboxUnavailable(account!, 'Google refused this inbox’s key. Try again, or add the inbox again in Settings.')
+    }
     dropGoogleToken(scope)
     throw new GoogleAuthNeeded(scope)
   }
@@ -73,6 +94,8 @@ export interface ThreadSummary {
   labelIds?: string[]
   /** How many messages the thread has (when the whole thread was read). */
   messageCount?: number
+  /** Which inbox it came from: an extra inbox's address, or absent for the main one. */
+  account?: string
 }
 
 function parseAddress(raw: string): { name: string; email: string } {
@@ -125,22 +148,45 @@ const MOCK_THREADS: ThreadSummary[] = [
   },
 ]
 
-export async function searchThreads(query: string, max = 8, interactive = false): Promise<ThreadSummary[]> {
+/** Gmail search across one or more inboxes (default: the main one), newest first. */
+export async function searchThreads(query: string, max = 8, interactive = false, inboxes: string[] = [PRIMARY]): Promise<ThreadSummary[]> {
+  if (inboxes.length > 1) {
+    const parts = await Promise.allSettled(inboxes.map((a) => searchThreads(query, max, interactive, [a])))
+    const ok = parts.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+    if (!ok.length) {
+      const bad = parts.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      const auth = bad.find((r) => r.reason instanceof GoogleAuthNeeded)
+      if (bad.length) throw (auth ?? bad[0]).reason
+    }
+    return ok.sort((a, b) => b.date.localeCompare(a.date)).slice(0, max)
+  }
+  const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
   if (googleMock()) {
     const q = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !w.includes(':'))
     const hits = MOCK_THREADS.filter((t) =>
       q.length === 0 || q.some((w) => (t.subject + ' ' + t.snippet + ' ' + t.from).toLowerCase().includes(w)),
     )
-    return hits.length ? hits : MOCK_THREADS.slice(0, 2)
+    return tagMock(hits.length ? hits : MOCK_THREADS.slice(0, 2), account)
   }
   const list = await gfetch<{ threads?: { id: string }[] }>(
     SCOPES.gmail,
     `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=${max}&q=${encodeURIComponent(query)}`,
     interactive,
+    undefined,
+    account,
   )
   const ids = (list.threads ?? []).map((t) => t.id)
-  return Promise.all(ids.map((id) => getThread(id, interactive)))
+  return Promise.all(ids.map((id) => getThread(id, interactive, account)))
 }
+
+/** Sample threads, marked as coming from an extra inbox (ids kept apart). */
+function tagMock(list: ThreadSummary[], account?: string): ThreadSummary[] {
+  if (!account) return list
+  return list.map((t) => ({ ...t, id: `${t.id}~${account}`, account, date: new Date(new Date(t.date).getTime() - 3600_000).toISOString() }))
+}
+
+/** Gmail's link to a thread in the right inbox. */
+export const threadUrl = (id: string, account?: string) => `https://mail.google.com/mail/u/${account ? encodeURIComponent(account) : '0'}/#all/${id}`
 
 interface GmailPart {
   filename?: string
@@ -148,10 +194,11 @@ interface GmailPart {
   parts?: GmailPart[]
 }
 
-export async function getThread(id: string, interactive = false): Promise<ThreadSummary> {
+export async function getThread(id: string, interactive = false, account?: string): Promise<ThreadSummary> {
+  if (account === PRIMARY) account = undefined
   if (googleMock()) {
-    const m = MOCK_THREADS.find((x) => x.id === id) ?? MOCK_THREADS[0]
-    return { ...m, id, messageCount: 3 }
+    const m = MOCK_THREADS.find((x) => x.id === id.split('~')[0]) ?? MOCK_THREADS[0]
+    return { ...m, id, messageCount: 3, ...(account ? { account } : {}) }
   }
   const t = await gfetch<{
     id: string
@@ -166,6 +213,8 @@ export async function getThread(id: string, interactive = false): Promise<Thread
     SCOPES.gmail,
     `https://gmail.googleapis.com/gmail/v1/users/me/threads/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc`,
     interactive,
+    undefined,
+    account,
   )
   const first = t.messages[0]
   const last = t.messages[t.messages.length - 1]
@@ -194,10 +243,11 @@ export async function getThread(id: string, interactive = false): Promise<Thread
     participants: Array.from(people.values()),
     snippet: last.snippet,
     date: new Date(Number(last.internalDate)).toISOString(),
-    url: `https://mail.google.com/mail/u/0/#all/${t.id}`,
+    url: threadUrl(t.id, account),
     attachments,
     labelIds: [...new Set(t.messages.flatMap((m) => m.labelIds ?? []))],
     messageCount: t.messages.length,
+    ...(account ? { account } : {}),
   }
 }
 
@@ -217,9 +267,18 @@ const SYSTEM_LABELS: GmailLabel[] = [
 const MOCK_LABELS: GmailLabel[] = [...SYSTEM_LABELS, { id: 'L1', name: 'Clients', type: 'user' }, { id: 'L2', name: 'Invoices', type: 'user' }, { id: 'L3', name: 'Vendors', type: 'user' }, { id: 'L4', name: 'Follow up', type: 'user' }]
 
 /** Your Gmail labels (tags), with the main system ones first. */
-export async function listGmailLabels(interactive = false): Promise<GmailLabel[]> {
-  if (googleMock()) return MOCK_LABELS
-  const r = await gfetch<{ labels?: { id: string; name: string; type: string }[] }>(SCOPES.gmail, 'https://gmail.googleapis.com/gmail/v1/users/me/labels', interactive)
+export async function listGmailLabels(interactive = false, inboxes: string[] = [PRIMARY]): Promise<GmailLabel[]> {
+  if (inboxes.length > 1) {
+    // Labels are matched by name in searches, so merge them by name.
+    const parts = await Promise.allSettled(inboxes.map((a) => listGmailLabels(interactive, [a])))
+    const ok = parts.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+    if (!ok.length && parts[0]?.status === 'rejected') throw parts[0].reason
+    const user = [...new Map(ok.filter((l) => l.type === 'user').map((l) => [l.name.toLowerCase(), l])).values()].sort((a, b) => a.name.localeCompare(b.name))
+    return [...SYSTEM_LABELS, ...user]
+  }
+  const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
+  if (googleMock()) return account ? [...MOCK_LABELS, { id: 'LX', name: 'Partners', type: 'user' }] : MOCK_LABELS
+  const r = await gfetch<{ labels?: { id: string; name: string; type: string }[] }>(SCOPES.gmail, 'https://gmail.googleapis.com/gmail/v1/users/me/labels', interactive, undefined, account)
   const user = (r.labels ?? []).filter((l) => l.type === 'user').map((l) => ({ id: l.id, name: l.name, type: 'user' as const })).sort((a, b) => a.name.localeCompare(b.name))
   return [...SYSTEM_LABELS, ...user]
 }
@@ -270,10 +329,47 @@ function mockMatches(t: ThreadSummary, query: string): boolean {
   return !words.length || words.some((w) => (t.subject + ' ' + t.snippet + ' ' + t.from).toLowerCase().includes(w))
 }
 
-/** One page of a Gmail search: threads, the token for the next page, and Gmail's estimate of the total. */
-export async function searchThreadsPage(query: string, pageSize = 10, pageToken?: string, interactive = false): Promise<{ threads: ThreadSummary[]; next: string | null; estimate: number }> {
+/**
+ * One page of a Gmail search: threads, the token for the next page, and Gmail's
+ * estimate of the total. With several inboxes, each page takes up to pageSize
+ * from every inbox that still has more, newest first; the token carries each
+ * inbox's own place.
+ */
+export async function searchThreadsPage(
+  query: string,
+  pageSize = 10,
+  pageToken?: string,
+  interactive = false,
+  inboxes: string[] = [PRIMARY],
+): Promise<{ threads: ThreadSummary[]; next: string | null; estimate: number; failed?: { account: string; message: string }[] }> {
+  if (inboxes.length > 1) {
+    const places: Record<string, string | null> = pageToken ? JSON.parse(pageToken) : Object.fromEntries(inboxes.map((a) => [a, '']))
+    const live = inboxes.filter((a) => places[a] !== null && places[a] !== undefined)
+    const parts = await Promise.allSettled(live.map((a) => searchThreadsPage(query, pageSize, places[a] || undefined, interactive, [a])))
+    const threads: ThreadSummary[] = []
+    const failed: { account: string; message: string }[] = []
+    let estimate = 0
+    const nextPlaces: Record<string, string | null> = {}
+    parts.forEach((r, i) => {
+      const a = live[i]
+      if (r.status === 'fulfilled') {
+        threads.push(...r.value.threads)
+        estimate += r.value.estimate
+        nextPlaces[a] = r.value.next
+      } else {
+        nextPlaces[a] = null
+        if (r.reason instanceof GoogleAuthNeeded && live.length === 1) throw r.reason
+        failed.push({ account: a, message: r.reason instanceof Error ? r.reason.message : String(r.reason) })
+      }
+    })
+    if (!threads.length && failed.length === live.length && parts[0]?.status === 'rejected') throw parts[0].reason
+    const more = Object.values(nextPlaces).some((v) => v)
+    threads.sort((a, b) => b.date.localeCompare(a.date))
+    return { threads, next: more ? JSON.stringify(nextPlaces) : null, estimate, failed: failed.length ? failed : undefined }
+  }
+  const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
   if (googleMock()) {
-    const hits = mockInbox().filter((t) => mockMatches(t, query))
+    const hits = tagMock(mockInbox().filter((t) => mockMatches(t, query)), account)
     const from = Number(pageToken ?? 0)
     const next = from + pageSize < hits.length ? String(from + pageSize) : null
     return { threads: hits.slice(from, from + pageSize), next, estimate: hits.length }
@@ -282,8 +378,10 @@ export async function searchThreadsPage(query: string, pageSize = 10, pageToken?
     SCOPES.gmail,
     `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=${pageSize}&q=${encodeURIComponent(query)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
     interactive,
+    undefined,
+    account,
   )
-  const threads = await Promise.all((list.threads ?? []).map((t) => getThread(t.id, interactive)))
+  const threads = await Promise.all((list.threads ?? []).map((t) => getThread(t.id, interactive, account)))
   return { threads, next: list.nextPageToken ?? null, estimate: list.resultSizeEstimate ?? threads.length }
 }
 
