@@ -446,7 +446,7 @@ export function ReviewView({ embedded = false }: { embedded?: boolean } = {}) {
   return (
     <div className={embedded ? 'rev rev--embed' : 'view rev'} id={embedded ? 'home-review' : undefined}>
       <div className={embedded ? 'home-sec__head' : 'view__head'}>
-        {embedded ? <h3>🧭 Weekly review</h3> : <h2>🧭 <span className="htext">Weekly review</span></h2>}
+        {embedded ? <h3>🧭 Weekly review</h3> : <h2>🧭 Weekly review</h2>}
         <span className="small dim">{st.lastAt ? `Last done ${agoText(st.lastAt)}` : 'Not done yet'}</span>
       </div>
       <ol className="rev__steps" aria-label="Steps">

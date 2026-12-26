@@ -1,4 +1,3 @@
-import './neon-icons.css'
 import './index.css'
 import './planner/planner.css'
 import { followThemeInStatusBar, isNative, routeGoogleFetch, shareDownloads } from './lib/native'

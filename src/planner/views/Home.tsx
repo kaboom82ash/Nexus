@@ -4,7 +4,8 @@ import { NewFromTemplate } from '../components/Templates'
 import { routineHours } from '../routines'
 import { LIGHT_LABEL, agoText, projectFreshness, workstreamFreshness } from '../freshness'
 import { RoutineRings } from '../components/RoutineRings'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
+import { dueReminders } from '../reminders'
 import { store, usePlanner } from '../store'
 import { PROJECT_MIME, childProjects, createProject, descendants, projectStats, setProjectParent, sortedProjects, workstreamsOf } from '../actions'
 import { CardOpenRoutines, OpenRoutinesCard } from '../components/OpenRoutines'
@@ -87,7 +88,9 @@ function Onboarding() {
     },
   ]
   if (p.settings.onboardingDismissed || steps.every((s) => s.done)) return null
+  const left = steps.filter((s) => !s.done).length
   return (
+    <Fold id="setup" title="Get set up" summary={`${left} step${left === 1 ? '' : 's'} left`}>
     <Card
       title="Get set up (every step can be skipped)"
       actions={
@@ -114,6 +117,7 @@ function Onboarding() {
         ))}
       </ol>
     </Card>
+    </Fold>
   )
 }
 
@@ -125,6 +129,8 @@ export function Home() {
   const [dragId, setDragId] = useState<string | null>(null)
   const [dropId, setDropId] = useState<string | null>(null)
   const toast = nav.toast
+  const dueNow = dueReminders(new Date()).length
+  const triageCount = useTriage().items.length
   const visible = sortedProjects().filter((x) => showPaused || x.status === 'active')
   const visibleIds = new Set(visible.map((x) => x.id))
   // Sub-projects live inside their parent's card; only roots get a card of their own.
@@ -336,11 +342,18 @@ export function Home() {
           </label>
         </div>
       </div>
-      <DayCard />
-      <HomeNotices />
+      <Fold id="today" title="Today">
+        <DayCard />
+      </Fold>
+      <Fold id="notes" title="Notifications & Assistant" summary={dueNow ? `${dueNow} up now` : 'nothing up'}>
+        <HomeNotices />
+      </Fold>
       <TimeByProject />
-      <Launchpad />
+      <Fold id="launch" title="Shortcuts" summary="Add tasks, Today, This week, Master list, Triage, Review…">
+        <Launchpad />
+      </Fold>
       <Onboarding />
+      <Fold id="projects" title="Projects" summary={`${projects.length} project${projects.length === 1 ? '' : 's'}`}>
       {projects.length === 0 ? (
         <Empty icon="📁" title="No projects yet">
           Type a name above and press Enter, or import your Evernote list in Settings.
@@ -439,9 +452,13 @@ export function Home() {
           })}
         </>
       )}
-      <div className="home-below">
-        <OpenRoutinesCard personalOnly />
-      </div>
+      </Fold>
+      <Fold id="routines" title="Open routines">
+        <div className="home-below">
+          <OpenRoutinesCard personalOnly />
+        </div>
+      </Fold>
+      <Fold id="triage" title="Triage" summary={triageCount ? `${triageCount} waiting` : 'all clear'}>
       <section className="home-sec" id="home-triage">
         <div className="home-sec__head">
           <h3>📥 Triage</h3>
@@ -449,9 +466,12 @@ export function Home() {
         </div>
         <TriageList />
       </section>
-      <section className="home-sec">
-        <ReviewView embedded />
-      </section>
+      </Fold>
+      <Fold id="review" title="Weekly review" summary={reviewSub()}>
+        <section className="home-sec">
+          <ReviewView embedded />
+        </section>
+      </Fold>
     </div>
   )
 }
@@ -507,10 +527,55 @@ function SubProjects({
   )
 }
 
+/* ---------- Foldable sections ---------- */
+
+const FOLD_KEY = 'nexus.planner.homeFolds.v1'
+function readFolds(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+
+/** Opens a folded Dashboard section (the launchpad uses it before scrolling there). */
+export function unfoldHomeSection(id: string) {
+  window.dispatchEvent(new CustomEvent('nexus:home-unfold', { detail: id }))
+}
+
+/** A Dashboard section with a fold line above it; folded, only the line and its summary show. Remembered per section. */
+function Fold({ id, title, summary, children }: { id: string; title: string; summary?: React.ReactNode; children: React.ReactNode }) {
+  const [folded, setFoldedState] = useState(() => !!readFolds()[id])
+  const setFolded = (v: boolean) => {
+    setFoldedState(v)
+    localStorage.setItem(FOLD_KEY, JSON.stringify({ ...readFolds(), [id]: v }))
+  }
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === id) setFolded(false)
+    }
+    window.addEventListener('nexus:home-unfold', on)
+    return () => window.removeEventListener('nexus:home-unfold', on)
+  }, [id])
+  return (
+    <div className={`hfold ${folded ? 'is-folded' : ''}`} data-fold={id}>
+      <button className="hfold__bar" onClick={() => setFolded(!folded)} aria-expanded={!folded}>
+        <span className="hfold__chev">{folded ? '▸' : '▾'}</span>
+        <span className="hfold__title">{title}</span>
+        {folded && summary ? <span className="hfold__sum">{summary}</span> : null}
+      </button>
+      {!folded && children}
+    </div>
+  )
+}
+
 export { nextSession }
 
 /** Big entry points: the four things you do most. */
-const scrollToSec = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+const scrollToSec = (id: string, fold?: string) => {
+  if (fold) unfoldHomeSection(fold)
+  requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+}
 
 function Launchpad() {
   const p = usePlanner()
@@ -525,9 +590,12 @@ function Launchpad() {
     { icon: '☀️', title: 'Today', sub: dueNow ? `${dueNow} due or overdue` : 'nothing due', color: '#f59e0b', on: () => nav.go({ name: 'today' }) },
     { icon: '🗓', title: 'This week', sub: week ? `${week} flagged` : 'what’s planned', color: '#a855f7', on: () => nav.go({ name: 'week' }) },
     { icon: '📋', title: 'Master list', sub: `${open.length} open tasks`, color: '#ec4899', on: () => nav.go({ name: 'master' }) },
-    { icon: '📥', title: 'Triage', sub: triageCount ? `${triageCount} waiting` : 'all clear', color: '#0ea5e9', on: () => scrollToSec('home-triage') },
-    { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => scrollToSec('home-review') },
-    { icon: '⏱', title: 'Next 90 minutes', sub: 'ask the assistant', color: '#f59e0b', on: () => nav.go({ name: 'assistant' }) },
+    { icon: '📥', title: 'Triage', sub: triageCount ? `${triageCount} waiting` : 'all clear', color: '#0ea5e9', on: () => scrollToSec('home-triage', 'triage') },
+    { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => scrollToSec('home-review', 'review') },
+    { icon: '⏱', title: 'Next 90 minutes', sub: 'ask the assistant', color: '#f59e0b', on: () => {
+      unfoldHomeSection('notes')
+      setTimeout(() => window.dispatchEvent(new CustomEvent('nexus:open-assistant')), 50)
+    } },
     { icon: '✨', title: 'Plan my week', sub: 'fill your time slots', color: '#22c55e', on: () => nav.go({ name: 'calendar' }) },
     { icon: '▤', title: 'Timeline', sub: 'every workstream', color: '#06b6d4', on: () => nav.go({ name: 'timeline' }) },
   ]

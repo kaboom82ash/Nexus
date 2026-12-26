@@ -365,7 +365,7 @@ function PrepTab() {
 
 /* ---------- Page ---------- */
 
-export function AssistantView() {
+export function AssistantView({ embedded = false }: { embedded?: boolean }) {
   const nav = useNav()
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'next')
   const setTab = (t: Tab) => {
@@ -373,10 +373,12 @@ export function AssistantView() {
     localStorage.setItem(TAB_KEY, t)
   }
   return (
-    <div className="view ast">
-      <div className="view__head">
-        <h2>✨ <span className="htext">Assistant</span></h2>
-      </div>
+    <div className={embedded ? 'ast ast--embedded' : 'view ast'}>
+      {!embedded && (
+        <div className="view__head">
+          <h2>✨ Assistant</h2>
+        </div>
+      )}
       {!hasClaudeKey() ? (
         <Empty icon="✨" title="Add a Claude API key to use the assistant">
           The key stays in this browser.{' '}

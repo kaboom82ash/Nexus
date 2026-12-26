@@ -7,12 +7,10 @@ import {
   connect,
   disconnect,
 } from '../lib/gmail'
-import { getApiKey, setApiKey } from '../lib/llm'
 
 /** App-wide settings shared by all widgets: Gmail sign-in + AI key. */
 export function GlobalSettings({ onClose }: { onClose: () => void }) {
   const [clientId, setClientIdInput] = useState(getClientId())
-  const [apiKey, setApiKeyInput] = useState(getApiKey())
   const [connected, setConnected] = useState(isConnected())
   const [error, setError] = useState<string | null>(null)
 
@@ -73,29 +71,9 @@ export function GlobalSettings({ onClose }: { onClose: () => void }) {
         </p>
         <p className="settings__hint">
           Create a Web OAuth Client ID in Google Cloud with the{' '}
-          <code>gmail.readonly</code> scope — add{' '}
-          <code>calendar.readonly</code> too for the Weekly Briefing's live
-          calendar — and this site's origin in “Authorized JavaScript origins”.
-        </p>
-
-        <div className="settings__divider" />
-
-        <h4 className="settings__section">AI Prompt</h4>
-        <label className="field">
-          <span>Anthropic API key</span>
-          <input
-            type="password"
-            placeholder="sk-ant-… (blank = demo mode)"
-            value={apiKey}
-            onChange={(e) => {
-              setApiKeyInput(e.target.value)
-              setApiKey(e.target.value)
-            }}
-          />
-        </label>
-        <p className="settings__hint">
-          Shared by every AI Prompt widget. Stored only in this browser and sent
-          directly to Anthropic.
+          <code>gmail.readonly</code> and <code>calendar.readonly</code> scopes
+          and this site's origin in “Authorized JavaScript origins”. The
+          planner's Claude key is in Planner → Settings.
         </p>
 
         <div className="settings__actions">

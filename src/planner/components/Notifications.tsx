@@ -1,3 +1,4 @@
+import { AssistantView } from '../views/Assistant'
 import { alertSoundOn, playChime, setAlertSound } from './NotificationAlert'
 import { useEffect, useState } from 'react'
 import { isNative } from '../../lib/native'
@@ -173,17 +174,35 @@ function ReminderRow({ r, now, big = false }: { r: Reminder; now: Date; big?: bo
 }
 
 /** Home page: notifications whose time has come, with what's next. */
+const AST_OPEN_KEY = 'nexus.planner.homeAssistOpen'
+
+/**
+ * The Dashboard's notifications card, with the Assistant folded in below.
+ * Fires on `nexus:open-assistant` (the launchpad's "Next 90 minutes") by unfolding and scrolling into view.
+ */
 export function HomeNotices() {
   usePlanner()
   const nav = useNav()
   const now = useNow()
   const due = dueReminders(now)
   const soon = upcomingReminders(now, 1)
-  if (!due.length && !soon.length) return null
+  const [open, setOpenState] = useState(() => localStorage.getItem(AST_OPEN_KEY) === '1')
+  const setOpen = (v: boolean) => {
+    setOpenState(v)
+    localStorage.setItem(AST_OPEN_KEY, v ? '1' : '0')
+  }
+  useEffect(() => {
+    const onOpen = () => {
+      setOpen(true)
+      requestAnimationFrame(() => document.getElementById('home-assist')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
+    window.addEventListener('nexus:open-assistant', onOpen)
+    return () => window.removeEventListener('nexus:open-assistant', onOpen)
+  }, [])
   return (
-    <section className={`homenotes ${due.length ? 'is-up' : ''}`} aria-label="Notifications">
+    <section id="home-assist" className={`homenotes ${due.length ? 'is-up' : ''}`} aria-label="Notifications and assistant">
       <div className="homenotes__head">
-        <span className="homenotes__title">🔔 {due.length ? `${due.length} notification${due.length > 1 ? 's' : ''}` : 'Coming up'}</span>
+        <span className="homenotes__title">🔔 {due.length ? `${due.length} notification${due.length > 1 ? 's' : ''}` : soon.length ? 'Coming up' : 'Notifications'}</span>
         <button className="linkbtn small" onClick={() => nav.go({ name: 'notifications' })}>
           All notifications ›
         </button>
@@ -196,6 +215,14 @@ export function HomeNotices() {
           Next 24h: {soon.map((r) => `${r.title} (${whenText(showsAt(r), now)})`).join(' · ')}
         </div>
       )}
+      {!due.length && !soon.length && <div className="homenotes__soon small dim">Nothing up in the next 24 hours.</div>}
+      <div className={`homenotes__ast ${open ? 'is-open' : ''}`}>
+        <button className="homenotes__asthead" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className="homenotes__title">✨ Assistant</span>
+          <span className="small dim">{open ? 'Fold ▴' : 'Next 90 minutes, meeting → tasks, status report, meeting prep ▾'}</span>
+        </button>
+        {open && <AssistantView embedded />}
+      </div>
     </section>
   )
 }
@@ -298,7 +325,7 @@ export function NotificationsView() {
   return (
     <div className="view">
       <div className="view__head">
-        <h2>🔔 <span className="htext">Notifications</span></h2>
+        <h2>🔔 Notifications</h2>
         {!isAppleMobile && push !== 'on' && (
           <label className="small row" title="Also pop up a browser notification while the planner is open">
             <input

@@ -1,16 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 
-/**
- * Every app-level action in one menu at the top: export, import, sync, reload,
- * settings. These were scattered — some in the header, Reload on the digest's
- * own bar, Sync inside the briefing — which meant three places to look for
- * "do something to this page".
- */
+/** Every app-level action in one menu at the top: sync, planner export and import, settings, sign-in. */
 
 export interface ActionsMenuProps {
-  onExport: () => void
-  onImport: () => void
-  onReload: () => void
   onSettings: () => void
   onDiagnostics: () => void
   /** Opens the planner's Excel / PDF export and import. */
@@ -21,23 +13,17 @@ export interface ActionsMenuProps {
   onSignIn?: () => void
 }
 
-function digestSync(): boolean {
-  const frame = document.querySelector<HTMLIFrameElement>('.briefing__frame')
+/** Push any unsaved planner changes, then reload so this device has the latest. */
+async function syncNow() {
   try {
-    const api = (frame?.contentWindow as (Window & { __nexusDigest?: { sync(): void } }) | null)
-      ?.__nexusDigest
-    if (!api) return false
-    api.sync()
-    return true
-  } catch {
-    return false
+    const m = await import('../planner/sync')
+    await m.flush()
+  } finally {
+    location.reload()
   }
 }
 
 export function ActionsMenu({
-  onExport,
-  onImport,
-  onReload,
   onSettings,
   onDiagnostics,
   onPlannerExchange,
@@ -81,28 +67,10 @@ export function ActionsMenu({
       </button>
       {open && (
         <div className="menu__panel" role="menu">
-          <button
-            className="menu__item"
-            role="menuitem"
-            onClick={run(() => {
-              // Falls back to a full reload when the digest has not booted:
-              // either way the user gets fresh data, which is what they asked
-              // for by pressing it.
-              if (!digestSync()) onReload()
-            })}
-          >
+          <button className="menu__item" role="menuitem" onClick={run(() => void syncNow())}>
             ↻ Sync now
           </button>
-          <button className="menu__item" role="menuitem" onClick={run(onReload)}>
-            ⟳ Reload digest
-          </button>
           <div className="menu__sep" />
-          <button className="menu__item" role="menuitem" onClick={run(onExport)}>
-            ⬇ Export dashboard
-          </button>
-          <button className="menu__item" role="menuitem" onClick={run(onImport)}>
-            ⬆ Import dashboard
-          </button>
           {onPlannerExchange && (
             <button className="menu__item" role="menuitem" onClick={run(onPlannerExchange)}>
               ⇅ Planner export &amp; import (Excel / PDF)
