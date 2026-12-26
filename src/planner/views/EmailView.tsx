@@ -1,4 +1,4 @@
-import { InboxBadge } from '../components/Inboxes'
+import { ByInbox, InboxBadge } from '../components/Inboxes'
 import { PRIMARY, accountLabel, allInboxes, useMailAccounts } from '../mailAccounts'
 import { useEffect, useState } from 'react'
 import { newId, store, usePlanner } from '../store'
@@ -277,10 +277,11 @@ function ChainsTab({ filter, term, showClosed }: { filter: string; term: string;
       {projects.map((pr) => {
         const mine = shown.filter((c) => c.projectId === pr.id)
         const streams = workstreamsOf(pr.id)
-        const groups = [
-          { key: 'project', label: '📌 Tagged to the project', items: mine.filter((c) => !c.workstreamId) },
-          ...streams.map((w) => ({ key: w.id, label: `${w.icon ?? '🧭'} ${w.name}`, items: mine.filter((c) => c.workstreamId === w.id), ws: w.id })),
-        ].filter((g) => g.items.length)
+        const groupsOf = (list: Chain[]) =>
+          [
+            { key: 'project', label: '📌 Tagged to the project', items: list.filter((c) => !c.workstreamId) },
+            ...streams.map((w) => ({ key: w.id, label: `${w.icon ?? '🧭'} ${w.name}`, items: list.filter((c) => c.workstreamId === w.id), ws: w.id })),
+          ].filter((g) => g.items.length)
         return (
           <section key={pr.id} className="hub__project" style={{ ['--pc' as string]: pr.color }}>
             <header className="hub__phead">
@@ -292,7 +293,7 @@ function ChainsTab({ filter, term, showClosed }: { filter: string; term: string;
                 {mine.some((c) => !c.closed && quietDays(c.date) > 14) ? ` · ${mine.filter((c) => !c.closed && quietDays(c.date) > 14).length} quiet over 2 weeks` : ''}
               </span>
             </header>
-            {groups.map((g) => (
+            <ByInbox items={mine} inboxOf={(c) => c.account} render={(part) => groupsOf(part).map((g) => (
               <div key={g.key} className="hub__group">
                 <div className="hub__ghead">
                   {g.label} <span className="dim small">{g.items.length}</span>
@@ -301,7 +302,7 @@ function ChainsTab({ filter, term, showClosed }: { filter: string; term: string;
                   <ChainCard key={c.key} c={c} />
                 ))}
               </div>
-            ))}
+            ))} />
           </section>
         )
       })}
@@ -363,7 +364,7 @@ function FilterResults({ query }: { query: string }) {
         !!res.error && <p className="widget__error">{errorText(res.error)}</p>
       )}
       {res.loading && <p className="small dim">Searching…</p>}
-      {threads.map((t) => {
+      <ByInbox items={threads} inboxOf={(t) => t.account} render={(part) => part.map((t) => {
         const tagged = projects.filter((pr) => isTagged(pr.id, t.id))
         return (
           <div key={t.id} className="mailrow mailrow--compact pmailsearch__row">
@@ -420,7 +421,7 @@ function FilterResults({ query }: { query: string }) {
             )}
           </div>
         )
-      })}
+      })} />
       {res.data && !threads.length && <p className="settings__hint">No matching emails.</p>}
       {(page > 0 || next) && (
         <div className="mpager noprint">

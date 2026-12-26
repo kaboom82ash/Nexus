@@ -1,3 +1,5 @@
+import { InboxBadge, InboxHead } from '../components/Inboxes'
+import { PRIMARY, accountColor, accountLabel, groupByInbox, useMailAccounts } from '../mailAccounts'
 import { suggestWorkstream } from '../claudeHelpers'
 import { hasClaudeKey } from '../claude'
 import { useState } from 'react'
@@ -217,6 +219,7 @@ function TriageRow({ it }: { it: TriageItem }) {
     sub = (
       <>
         {it.thread.from || it.thread.fromEmail} · {agoText(it.thread.date)}
+        <InboxBadge account={it.thread.account} />
         {it.thread.snippet && <span className="tri__snip"> — {it.thread.snippet}</span>}
       </>
     )
@@ -321,8 +324,22 @@ export function TriageList({ compact = false }: { compact?: boolean }) {
   const { items, loading, mailProblem } = useTriage()
   const [kind, setKind] = useState<TriageKind | 'all'>('all')
   const [shown, setShown] = useState(compact ? 8 : 30)
+  const [inbox, setInbox] = useState('all')
+  useMailAccounts()
+  const inboxOf = (i: TriageItem) => (i.kind === 'email' ? i.thread.account || PRIMARY : undefined)
+  const mailGroups = groupByInbox(items.filter((i) => i.kind === 'email'), (i) => inboxOf(i))
+  const split = mailGroups.length > 1
   const count = (k: TriageKind) => items.filter((i) => i.kind === k).length
-  const list = kind === 'all' ? items : items.filter((i) => i.kind === kind)
+  const byKind = kind === 'all' ? items : items.filter((i) => i.kind === kind)
+  const list = split && inbox !== 'all' ? byKind.filter((i) => inboxOf(i) === inbox) : byKind
+  // With several inboxes, email is shown in one section per inbox, then everything else.
+  const sections = !split
+    ? [{ key: 'all', account: null as string | null, items: list }]
+    : [
+        ...groupByInbox(list.filter((i) => i.kind === 'email'), (i) => inboxOf(i)).map((g) => ({ key: g.account, account: g.account as string | null, items: g.items })),
+        { key: 'other', account: null, items: list.filter((i) => i.kind !== 'email') },
+      ].filter((g) => g.items.length)
+  let budget = shown
   return (
     <div className="tri">
       <div className="tri__bar">
@@ -340,6 +357,24 @@ export function TriageList({ compact = false }: { compact?: boolean }) {
           🔄 {loading ? 'Checking…' : 'Refresh'}
         </button>
       </div>
+      {split && (kind === 'all' || kind === 'email') && (
+        <div className="mtags" role="group" aria-label="Inbox">
+          <span className="small dim">Inbox:</span>
+          <button className={`mtag ${inbox === 'all' ? 'is-on' : ''}`} onClick={() => setInbox('all')}>
+            All
+          </button>
+          {mailGroups.map((g) => (
+            <button
+              key={g.account}
+              className={`mtag ${inbox === g.account ? 'is-on' : ''}`}
+              style={inbox === g.account ? { borderColor: accountColor(g.account), color: accountColor(g.account) } : undefined}
+              onClick={() => setInbox(inbox === g.account ? 'all' : g.account)}
+            >
+              ✉ {accountLabel(g.account)} {g.items.length}
+            </button>
+          ))}
+        </div>
+      )}
       {mailProblem === 'auth' && (kind === 'all' || kind === 'email') && (
         <p className="settings__hint">Gmail isn’t connected, so email isn’t in the queue. Connect Google in Settings (or use “Keep me signed in”) and press Refresh.</p>
       )}
@@ -349,11 +384,21 @@ export function TriageList({ compact = false }: { compact?: boolean }) {
           {loading ? 'Still checking Gmail…' : 'Nothing waiting. New email from your project scans, digest updates, notifications and follow-ups land here.'}
         </Empty>
       ) : (
-        <ul className="tri__list">
-          {list.slice(0, shown).map((it) => (
-            <TriageRow key={it.key} it={it} />
-          ))}
-        </ul>
+        sections.map((sec) => {
+          if (budget <= 0) return null
+          const part = sec.items.slice(0, budget)
+          budget -= part.length
+          return (
+            <div key={sec.key} className="inboxsec">
+              {split && (sec.account ? <InboxHead account={sec.account} count={sec.items.length} /> : <div className="inboxhead" style={{ ['--ic' as string]: '#64748b' }}><b>Updates, notifications & follow-ups</b><span className="small dim">· {sec.items.length}</span></div>)}
+              <ul className="tri__list">
+                {part.map((it) => (
+                  <TriageRow key={it.key} it={it} />
+                ))}
+              </ul>
+            </div>
+          )
+        })
       )}
       {list.length > shown && (
         <button className="btn btn--sm tri__more" onClick={() => setShown(shown + 30)}>

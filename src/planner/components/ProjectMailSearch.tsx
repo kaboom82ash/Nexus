@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { store, usePlanner } from '../store'
 import { createTask, createWorkstream, ensureContact, workstreamsOf } from '../actions'
-import { InboxBadge, ProjectInboxes } from './Inboxes'
+import { ByInbox, InboxBadge, ProjectInboxes } from './Inboxes'
 import { accountLabel, inboxesFor } from '../mailAccounts'
 import { GoogleAuthNeeded, googleMock, labelSearchTerm, listGmailLabels, searchThreadsPage, type GmailLabel, type ThreadSummary } from '../google'
 import { errorText, useAsync, useNav } from '../ui'
@@ -281,7 +281,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
       )}
       {res.loading && <p className="small dim">Searching…</p>}
       <div className="pmailsearch__list">
-        {threads.map((t) => (
+        <ByInbox items={threads} inboxOf={(t) => t.account} render={(part) => part.map((t) => (
           <div key={t.id} className="mailrow mailrow--compact pmailsearch__row">
             <div className="pmailsearch__line">
               <a className="mailrow__main" href={t.url} target="_blank" rel="noreferrer">
@@ -317,7 +317,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
             </div>
             {taskFor === t.id && <TaskFromEmail project={project} projectIds={projectIds} t={t} onDone={() => setTaskFor(null)} />}
           </div>
-        ))}
+        ))} />
         {res.data && threads.length === 0 && <p className="settings__hint">No matching emails.</p>}
       </div>
       {(page > 0 || next) && (

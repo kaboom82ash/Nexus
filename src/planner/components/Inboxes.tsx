@@ -1,5 +1,5 @@
 import { usePlanner } from '../store'
-import { PRIMARY, accountColor, accountLabel, inboxesFor, linkProject, useMailAccounts } from '../mailAccounts'
+import { PRIMARY, accountColor, accountLabel, groupByInbox, inboxesFor, linkProject, useMailAccounts } from '../mailAccounts'
 
 /** Which inbox a thread came from; shown only once there is more than one inbox. */
 export function InboxBadge({ account }: { account?: string }) {
@@ -40,5 +40,36 @@ export function ProjectInboxes({ projectId }: { projectId: string }) {
         )
       })}
     </div>
+  )
+}
+
+/** A heading for one inbox's part of a list. */
+export function InboxHead({ account, count, extra }: { account: string; count: number; extra?: React.ReactNode }) {
+  const color = accountColor(account)
+  return (
+    <div className="inboxhead" style={{ ['--ic' as string]: color }}>
+      <span className="inboxacct__dot" style={{ background: color }} />
+      <b>{accountLabel(account)}</b>
+      <span className="small dim">{account === PRIMARY ? 'main inbox' : account}</span>
+      <span className="small dim">· {count}</span>
+      {extra}
+    </div>
+  )
+}
+
+/** Renders a list split into inbox sections when it spans more than one inbox. */
+export function ByInbox<T>({ items, inboxOf, render }: { items: T[]; inboxOf: (t: T) => string | undefined; render: (part: T[]) => React.ReactNode }) {
+  useMailAccounts()
+  const groups = groupByInbox(items, inboxOf)
+  if (groups.length < 2) return <>{render(items)}</>
+  return (
+    <>
+      {groups.map((g) => (
+        <div key={g.account} className="inboxsec">
+          <InboxHead account={g.account} count={g.items.length} />
+          {render(g.items)}
+        </div>
+      ))}
+    </>
   )
 }

@@ -213,3 +213,19 @@ onSupabaseSignedIn(() => {
     /* function not reachable: keep the cached list */
   })
 })
+
+/**
+ * Splits items by the inbox they came from: main first, then extra inboxes in
+ * the order they were added. One group when everything is from one inbox.
+ */
+export function groupByInbox<T>(items: T[], inboxOf: (t: T) => string | undefined): { account: string; items: T[] }[] {
+  const order = [PRIMARY, ...accounts.map((a) => a.email)]
+  const map = new Map<string, T[]>()
+  for (const it of items) {
+    const a = inboxOf(it) || PRIMARY
+    if (!map.has(a)) map.set(a, [])
+    map.get(a)!.push(it)
+  }
+  const rank = (a: string) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a))
+  return [...map.entries()].sort((x, y) => rank(x[0]) - rank(y[0])).map(([account, items]) => ({ account, items }))
+}

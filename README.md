@@ -702,6 +702,10 @@ device signed in to your planner account. It needs Supabase sign-in and the
   Email page's saved filters search every inbox (with an Inbox picker).
 - Once there is more than one inbox, each email shows a coloured badge for its
   inbox, and links open it in the right Gmail account.
+- Wherever a list mixes inboxes (Triage on the Dashboard and its own page, a
+  project's Email tile, the Email page's chains and saved filters), it is split
+  into one section per inbox, main first. Triage also gets Inbox chips to show
+  one inbox at a time.
 - **Remove** disconnects the inbox at Google and takes it off its projects.
   Nicknames and colours are kept per device.
 
