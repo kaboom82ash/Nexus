@@ -1,8 +1,8 @@
 # Nexus for iPhone
 
 A native iOS app (via [Capacitor](https://capacitorjs.com)) containing the whole
-site: planner, daily digest and dashboards. It runs the same code, bundled into
-the app, and syncs through the same account.
+site. It runs the same code, bundled into the app, and syncs through the same
+account.
 
 What the app adds to the website:
 
