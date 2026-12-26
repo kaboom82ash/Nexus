@@ -180,7 +180,7 @@ function StartOfDay({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="dayf">
-      <h2 className="dayf__h">☀️ Start of day</h2>
+      <h2 className="dayf__h">☀️ <span className="htext">Start of day</span></h2>
       <p className="dim small">
         {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} · about <b>{formatHours(time.free)}</b> free of {formatHours(time.left)} work time left
         {time.booked > 0.01 ? ` (${formatHours(time.booked)} already booked)` : ''}
@@ -308,7 +308,7 @@ function EndOfDay({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="dayf">
-      <h2 className="dayf__h">🌙 End of day</h2>
+      <h2 className="dayf__h">🌙 <span className="htext">End of day</span></h2>
       <div className="dayf__stats">
         <span>
           <b>{formatHours(hoursToday)}</b> logged

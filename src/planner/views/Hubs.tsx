@@ -209,7 +209,7 @@ export function BookmarksView() {
   return (
     <div className="view hub">
       <div className="view__head">
-        <h2>🔖 Bookmarks</h2>
+        <h2>🔖 <span className="htext">Bookmarks</span></h2>
         <Search value={q} onChange={setQ} placeholder="Search sites and pages" />
       </div>
       <p className="settings__hint">Every website tagged on a project, workstream or task, as a network. Visits are counted when you open a link from Nexus.</p>
@@ -277,7 +277,7 @@ export function FilesView() {
   return (
     <div className="view hub">
       <div className="view__head">
-        <h2>📂 Files</h2>
+        <h2>📂 <span className="htext">Files</span></h2>
         <Search value={q} onChange={setQ} placeholder="Search file names" />
       </div>
       <p className="settings__hint">Pinned and linked files from every project, newest first. Pick a project to also browse its connected folders.</p>

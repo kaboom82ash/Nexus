@@ -523,7 +523,7 @@ export function EmailView() {
   return (
     <div className="view hub email">
       <div className="view__head">
-        <h2>📧 Email</h2>
+        <h2>📧 <span className="htext">Email</span></h2>
         <div className="row wrap noprint">
           {tab === 'chains' && <input className="hub__search" type="search" placeholder="Search subject or sender" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search email chains" />}
           <button className={`btn btn--sm ${contact ? 'btn--primary' : ''}`} onClick={() => setContact(!contact)} aria-expanded={contact}>

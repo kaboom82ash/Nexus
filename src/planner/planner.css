@@ -115,7 +115,7 @@ a.btn {
   clip: rect(0 0 0 0);
 }
 kbd {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   padding: 1px 5px;
   border: 1px solid var(--border-strong);
@@ -125,7 +125,7 @@ kbd {
   color: var(--text-dim);
 }
 code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.92em;
   background: var(--bg-elev-2);
   padding: 1px 4px;
@@ -2253,10 +2253,13 @@ button.mailrow:hover {
   place-items: center;
   font-size: 27px;
   border-radius: 15px;
-  background: var(--c);
+  /* A dark plate in both themes, lit in the tile's own colour. */
+  background: radial-gradient(circle at 35% 20%, color-mix(in srgb, var(--c) 38%, #14122b), #0c0a1c 80%);
   color: #fff;
+  font-palette: normal;
   margin-bottom: 8px;
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--c) 45%, transparent);
+  border: 1.5px solid var(--c);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 30%, transparent);
 }
 .launch__title {
   font-size: 18px;
@@ -3112,7 +3115,8 @@ body {
 .pnav__item.is-on .pnav__icon {
   background: var(--grad);
 }
-.planner h2 {
+.planner h2:not(:has(.htext)),
+.planner .htext {
   background: linear-gradient(90deg, var(--text) 30%, var(--accent-soft));
   -webkit-background-clip: text;
   background-clip: text;
@@ -8825,41 +8829,6 @@ body.is-resizing iframe { pointer-events: none; }
 @media (max-width: 640px) { .psched__week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ---------- Neon icons ---------- */
-:root {
-  --neon-c: #00f0ff;
-  --neon-m: #ff2bd6;
-  --neon-y: #e6ff00;
-  --neon-g: #39ff14;
-  --neon-o: #ff9a1f;
-  --neon-b: #5b8cff;
-}
-/* Every emoji glows in its own colour (see neon.ts). */
-::highlight(neon-c) { text-shadow: 0 0 4px var(--neon-c), 0 0 10px var(--neon-c); }
-::highlight(neon-m) { text-shadow: 0 0 4px var(--neon-m), 0 0 10px var(--neon-m); }
-::highlight(neon-y) { text-shadow: 0 0 4px var(--neon-y), 0 0 10px var(--neon-y); }
-::highlight(neon-g) { text-shadow: 0 0 4px var(--neon-g), 0 0 10px var(--neon-g); }
-::highlight(neon-o) { text-shadow: 0 0 4px var(--neon-o), 0 0 10px var(--neon-o); }
-::highlight(neon-b) { text-shadow: 0 0 4px var(--neon-b), 0 0 10px var(--neon-b); }
-[data-theme='light'] ::highlight(neon-c),
-[data-theme='light'] ::highlight(neon-m),
-[data-theme='light'] ::highlight(neon-y),
-[data-theme='light'] ::highlight(neon-g),
-[data-theme='light'] ::highlight(neon-o),
-[data-theme='light'] ::highlight(neon-b) { text-shadow: 0 0 3px currentColor; }
-
-/* Icon badges and tiles: vivid emoji with a neon rim (not the sidebar menu). */
-html.neon :is(.qlinks__icon, .launch__icon, .pcard__icon, .xtile__icon, .xbig-tab__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .tpl__icon, .tout__icon,
-  .subcard__icon, .rsetup__micon, .rprompt__icon, .prout__icon, .plot__icon, .pl-empty__icon, .pinned__icon, .phead__icon, .parea__icon, .linkrow__icon,
-  .linkfile__icon, .gstay__icon, .frow__icon, .bmark__icon, .wiz__icon, .xdrop__icon, .xconfirm__icon) {
-  filter: saturate(1.5) brightness(1.08);
-}
-html.neon :is(.qlinks__icon, .launch__icon, .wsbtn__icon, .tsec__icon, .tri__icon, .wiz__icon) {
-  --nc: var(--ni, var(--qc, var(--accent)));
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--nc) 85%, #fff), 0 0 10px color-mix(in srgb, var(--nc) 70%, transparent), inset 0 0 8px color-mix(in srgb, var(--nc) 35%, transparent);
-}
-html.neon .launch__icon { --nc: var(--c, var(--accent)); }
-html.neon .qlinks__btn:hover .qlinks__icon,
-html.neon .launch__tile:hover .launch__icon { box-shadow: 0 0 0 2px var(--nc), 0 0 16px var(--nc), inset 0 0 10px color-mix(in srgb, var(--nc) 45%, transparent); }
 /* Rings and SVG marks glow too. */
 html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent)); }
 
@@ -9111,4 +9080,15 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
     bottom: auto;
     height: 100vh;
   }
+}
+
+/* Neon icons (src/neon-icons.css): deeper colours on light pages and on paper,
+   white on anything filled with the accent. */
+:root[data-theme='light'] { font-palette: --neon-light; }
+@media print { :root { font-palette: --neon-light; } }
+.btn--primary, .pl-seg__btn.is-on, .dow.is-on, .qa-seg .is-on,
+.pnav__qa, .pnav__railbtn--qa, .is-on > .xtile__icon,
+.ptile__width button.is-on, .rsetup__chip.is-on, .tcheck.is-on,
+.pnav__areadot, .pnav__badge, .tsec.is-on, .rfilter__chip.is-on, .is-on > .xbig-tab__icon {
+  font-palette: --neon-white;
 }

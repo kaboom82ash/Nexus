@@ -7,7 +7,6 @@ import { searchThreads } from '../google'
 import { errorText, useAsync, useNav } from '../ui'
 import { PROJECT_COLORS, type Project } from '../types'
 import { SaveTemplateRow } from './Templates'
-import { NEON } from '../neon'
 import { areaFromParent, createArea, setProjectArea, sortedAreas } from '../areas'
 
 /** Which area the project is in; a new area can be made here, or from a parent and its sub-projects. */
@@ -368,11 +367,11 @@ export interface QuickItem {
 export function Quicklinks({ items, onGo }: { items: QuickItem[]; onGo: (key: string) => void }) {
   return (
     <nav className="qlinks" aria-label="Jump to a section">
-      {items.map((it, i) => {
+      {items.map((it) => {
         const tip = it.count ? `${it.label}: ${it.count} ${it.countLabel ?? ''}`.trim() : it.label
         return (
           <button key={it.key} className="qlinks__btn" onClick={() => onGo(it.key)} title={tip} aria-label={tip}>
-            <span className={`qlinks__icon ${it.color ? 'qlinks__icon--tint' : ''}`} style={it.color ? { ['--qc' as string]: it.color } : { ['--ni' as string]: NEON[i % NEON.length] }}>
+            <span className={`qlinks__icon ${it.color ? 'qlinks__icon--tint' : ''}`} style={it.color ? { ['--qc' as string]: it.color } : undefined}>
               {it.icon}
             </span>
             <span className="qlinks__txt">{it.label}</span>

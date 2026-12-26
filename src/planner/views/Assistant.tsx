@@ -376,7 +376,7 @@ export function AssistantView({ embedded = false }: { embedded?: boolean }) {
     <div className={embedded ? 'ast ast--embedded' : 'view ast'}>
       {!embedded && (
         <div className="view__head">
-          <h2>✨ Assistant</h2>
+          <h2>✨ <span className="htext">Assistant</span></h2>
         </div>
       )}
       {!hasClaudeKey() ? (

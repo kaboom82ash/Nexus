@@ -14,6 +14,14 @@
   --radius: 12px;
   --radius-sm: 8px;
   color-scheme: dark;
+  /* Emoji come out as neon line icons (src/neon-icons.css). */
+  --font: 'Nexus Neon', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mono: 'Nexus Neon', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+/* Settings, Neon icons off: ordinary emoji. */
+:root.plain-icons {
+  --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 * {
@@ -30,8 +38,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-    Helvetica, Arial, sans-serif;
+  font-family: var(--font);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -416,8 +423,7 @@ a.mailrow__main--link:hover .mailrow__subject {
   font-size: 12px;
   line-height: 1;
   /* A disconnected service reads as inert before it reads as a label. */
-  filter: grayscale(1);
-  opacity: 0.55;
+  opacity: 0.6;
 }
 .svc__state {
   font-weight: 700;
@@ -660,7 +666,7 @@ a.btn {
   overflow: auto;
   margin: 0 0 14px;
   padding: 12px 14px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   line-height: 1.5;
   color: var(--text);
