@@ -1,0 +1,138 @@
+/* Glass buttons: frosted, softly lit, and big enough to tap.
+   Loaded after the other stylesheets so it wins over per-component styles. */
+:root {
+  --glass-bg: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.05));
+  --glass-bg-hover: linear-gradient(180deg, rgba(255,255,255,.24), rgba(255,255,255,.09));
+  --glass-border: rgba(255,255,255,.22);
+  --glass-shine: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.18);
+  --glass-shadow: 0 4px 16px rgba(0,0,0,.28);
+  --btn-h: 40px;
+  --btn-h-sm: 34px;
+  --xbtn: 36px;
+}
+:root[data-theme='light'] {
+  --glass-bg: linear-gradient(180deg, rgba(255,255,255,.85), rgba(255,255,255,.55));
+  --glass-bg-hover: linear-gradient(180deg, rgba(255,255,255,.98), rgba(255,255,255,.7));
+  --glass-border: rgba(15,23,42,.12);
+  --glass-shine: inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(15,23,42,.06);
+  --glass-shadow: 0 4px 14px rgba(15,23,42,.12);
+}
+/* Touch screens: Apple's 44-point minimum. */
+@media (pointer: coarse) {
+  :root { --btn-h: 46px; --btn-h-sm: 42px; --xbtn: 44px; }
+}
+
+.btn.btn,
+.icon-btn.icon-btn,
+.pl-seg__btn.pl-seg__btn,
+.xbtn.xbtn {
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shine), var(--glass-shadow);
+  color: var(--text);
+  transition: background .15s, transform .1s, box-shadow .15s, border-color .15s;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn.btn:hover,
+.icon-btn.icon-btn:hover,
+.pl-seg__btn.pl-seg__btn:hover,
+.xbtn.xbtn:hover {
+  background: var(--glass-bg-hover);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border));
+}
+.btn.btn:active,
+.icon-btn.icon-btn:active,
+.pl-seg__btn.pl-seg__btn:active,
+.xbtn.xbtn:active {
+  transform: scale(.96);
+}
+
+.btn.btn {
+  min-height: var(--btn-h);
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn--sm.btn--sm {
+  min-height: var(--btn-h-sm);
+  padding: 5px 13px;
+  font-size: 13px;
+}
+.btn--lg.btn--lg { min-height: calc(var(--btn-h) + 8px); padding: 10px 22px; font-size: 15px; }
+
+/* Tinted glass for the main action. */
+.btn--primary.btn--primary,
+.planner .btn--primary.btn--primary,
+.qa .btn--primary.btn--primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff 12%), color-mix(in srgb, var(--accent) 78%, transparent));
+  border-color: color-mix(in srgb, var(--accent) 60%, #fff 40%);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.btn--primary.btn--primary:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff 20%), var(--accent)); }
+.btn--danger.btn--danger { color: var(--danger); }
+.btn--danger.btn--danger:hover { border-color: var(--danger); }
+.btn--ghost.btn--ghost { color: var(--text-dim); }
+.btn.btn:disabled, .xbtn.xbtn:disabled { opacity: .5; transform: none; }
+
+.icon-btn.icon-btn,
+.planner .icon-btn.icon-btn {
+  min-width: var(--btn-h-sm);
+  min-height: var(--btn-h-sm);
+  padding: 4px 9px;
+  border-radius: 12px;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pl-seg { gap: 4px; padding: 3px; border-radius: 999px; }
+.pl-seg__btn.pl-seg__btn,
+.pl-seg__btn.pl-seg__btn + .pl-seg__btn.pl-seg__btn {
+  min-height: var(--btn-h-sm);
+  border-radius: 999px;
+  border-left: 1px solid var(--glass-border);
+}
+.pl-seg__btn.pl-seg__btn.is-on {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff 12%), var(--accent));
+  border-color: color-mix(in srgb, var(--accent) 60%, #fff 40%);
+  color: #fff;
+}
+
+/* Close and remove buttons: a round glass target, never a tiny glyph. */
+.xbtn.xbtn,
+.planner .xbtn.xbtn,
+.pl-toast__x.pl-toast__x,
+.gatebar__x.gatebar__x,
+.qa__close.qa__close {
+  flex: none;
+  width: var(--xbtn);
+  height: var(--xbtn);
+  min-width: var(--xbtn);
+  min-height: var(--xbtn);
+  padding: 0;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: calc(var(--xbtn) * .45);
+  line-height: 1;
+  font-weight: 700;
+  opacity: 1;
+  color: var(--text);
+}
+.xbtn.xbtn:hover { color: var(--danger, #ef4444); }
+/* The toast is dark-on-light; keep its X readable. */
+.pl-toast .xbtn.xbtn, .pl-toast__x.pl-toast__x { color: inherit; background: rgba(127,127,127,.18); }
+
+@media print {
+  .btn.btn, .icon-btn.icon-btn, .pl-seg__btn.pl-seg__btn, .xbtn.xbtn { box-shadow: none; backdrop-filter: none; background: none; }
+}

@@ -1,6 +1,8 @@
 import './neon-icons.css'
 import './index.css'
 import './planner/planner.css'
+import './glass.css'
+import { watchCloseButtons } from './lib/closeButtons'
 import { followThemeInStatusBar, isNative, routeGoogleFetch, shareDownloads } from './lib/native'
 
 async function start() {
@@ -13,6 +15,7 @@ async function start() {
     followThemeInStatusBar()
   }
   await import('./boot')
+  watchCloseButtons()
 }
 
 start().catch((e) => {
