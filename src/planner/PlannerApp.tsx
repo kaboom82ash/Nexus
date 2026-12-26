@@ -39,6 +39,7 @@ import { ReviewView } from './views/Review'
 import { useTriage } from './triage'
 import { MeetingsView, RecorderPill } from './views/Meetings'
 import { resumePending } from './meetings'
+import { UtilitiesView } from './views/Utilities'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -62,6 +63,7 @@ const NAV_ITEMS: { view: View; icon: LineIconName; label: string }[] = [
   { view: { name: 'notifications' }, icon: 'bell', label: 'Notifications' },
   { view: { name: 'inbox' }, icon: 'mail', label: 'Email' },
   { view: { name: 'meetings' }, icon: 'mic', label: 'Meetings' },
+  { view: { name: 'utilities' }, icon: 'tools', label: 'Utilities' },
   { view: { name: 'bookmarks' }, icon: 'bookmark', label: 'Bookmarks' },
   { view: { name: 'files' }, icon: 'folder', label: 'Files' },
   { view: { name: 'contacts' }, icon: 'contacts', label: 'Contacts' },
@@ -296,6 +298,9 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
       break
     case 'meetings':
       body = <MeetingsView />
+      break
+    case 'utilities':
+      body = <UtilitiesView />
       break
     case 'routines':
       body = <Routines />

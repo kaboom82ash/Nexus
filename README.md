@@ -685,6 +685,29 @@ notetaker) records a call and writes the notes.
 - There is no bot that joins calls on its own; Nexus records from your
   browser while you are in the call.
 
+### Utilities: video & podcast research
+
+**Utilities** in the menu holds tools that don't belong to one project. The
+first one, **Video & podcast research**, is a four-step workflow:
+
+1. **Search** YouTube (sort by best match, most viewed, top rated or newest;
+   limit by release date and length) or Spotify, or paste a list of links.
+2. **Filter and pick:** each result shows views, likes, how long ago it came
+   out, its length and a short description. Filter by minimum views or likes
+   and how recent, order by views, likes, like ratio or newest, then tick what
+   you want. Spotify shares no plays or likes, so episodes filter by date only.
+3. **Summarize with AI:** optionally say what you want from them; each pick
+   is summarized from its captions or audio when possible (labelled), and
+   several can be combined into one brief.
+4. **Follow-ups and save:** choose a project (and optionally a workstream or
+   task). **Suggest follow-up tasks** proposes next actions, each placed in a
+   workstream (or a new one, marked "new"), with priority and an estimate; edit
+   and **Add N tasks**. **Save summaries** keeps them on the task, or in the
+   workstream's or project's references.
+
+The workflow stays where you left it if you switch pages. Setup is the same as
+for Videos & podcasts on a task below.
+
 ### Videos & podcasts on a task
 
 Open a task, go to the Context tab and unfold **🎬 Videos & podcasts**.

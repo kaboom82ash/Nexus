@@ -13,7 +13,7 @@
  */
 import { newId, store } from './store'
 import { currentAccessToken, getSupabaseConfig } from './sync'
-import { googleMock, youtubePlaylist, youtubeSearch, youtubeVideos, type YtVideo } from './google'
+import { googleMock, youtubePlaylist, youtubeSearch, youtubeVideos, type YtSearchOpts, type YtVideo } from './google'
 import { runWebPrompt } from './claude'
 import { askClaude } from './claudeHelpers'
 import { transcribeAudioUrl } from './meetings'
@@ -33,6 +33,9 @@ export interface MediaItem {
   published: string
   durationSec: number
   description: string
+  /** YouTube only: Spotify does not share plays or likes. */
+  views?: number
+  likes?: number
 }
 
 export interface SpotifyShow {
@@ -94,8 +97,8 @@ async function server(body: Record<string, unknown>): Promise<Record<string, unk
 
 const fromYt = (v: YtVideo): MediaItem => ({ source: 'youtube', ...v })
 
-export async function searchYouTube(q: string, interactive = false): Promise<MediaItem[]> {
-  return (await youtubeSearch(q, interactive)).map(fromYt)
+export async function searchYouTube(q: string, interactive = false, opts: YtSearchOpts = {}): Promise<MediaItem[]> {
+  return (await youtubeSearch(q, interactive, opts)).map(fromYt)
 }
 
 const MOCK_EPISODES: MediaItem[] = [
@@ -252,10 +255,14 @@ export interface SummarizeOpts {
   signal?: AbortSignal
 }
 
-/** Summarizes one item and saves it on the task. Returns the saved link. */
-export async function summarizeOnTask(taskId: string, item: MediaItem, opts: SummarizeOpts): Promise<LinkedItem> {
-  const task = store.get('tasks', taskId)
-  const ctx = taskContext(task)
+export interface MediaNotes {
+  summary: string
+  keyPoints: string[]
+  basis: Basis
+}
+
+/** Summarizes one item; `ctx` says what it is for (task, project…). Saves nothing. */
+export async function summarizeItem(item: MediaItem, ctx: string, opts: SummarizeOpts): Promise<MediaNotes> {
   const step = opts.onStep ?? (() => {})
   let notes: { summary: string; keyPoints: string[] } | null = null
   let basis: Basis = 'web'
@@ -294,11 +301,26 @@ export async function summarizeOnTask(taskId: string, item: MediaItem, opts: Sum
     notes = await fromWeb(item, ctx, opts.signal, step)
     basis = 'web'
   }
-  return saveOnTask(taskId, item, { ...notes, basis })
+  return { ...notes, basis }
 }
 
-function saveOnTask(taskId: string, item: MediaItem, n: { summary: string; keyPoints: string[]; basis: Basis }): LinkedItem {
-  const task = store.get('tasks', taskId)
+/** Summarizes one item and saves it on the task. Returns the saved link. */
+export async function summarizeOnTask(taskId: string, item: MediaItem, opts: SummarizeOpts): Promise<LinkedItem> {
+  const n = await summarizeItem(item, taskContext(store.get('tasks', taskId)), opts)
+  return saveOnTask(taskId, item, n)
+}
+
+export function saveOnTask(taskId: string, item: MediaItem, n: MediaNotes): LinkedItem {
+  return saveMedia({ taskId }, item, n)
+}
+
+/**
+ * Keeps a summary on a task, or on a workstream (shown in its Files and
+ * References tiles), as a linked web item. Saving the same item again updates it.
+ */
+export function saveMedia(to: { taskId?: string | null; projectId?: string | null; workstreamId?: string | null }, item: MediaItem, n: MediaNotes): LinkedItem {
+  const taskId = to.taskId ?? null
+  const task = taskId ? store.get('tasks', taskId) : undefined
   const externalId = `${item.source}:${item.id}`
   const meta: MediaMeta = {
     media: item.source,
@@ -310,15 +332,20 @@ function saveOnTask(taskId: string, item: MediaItem, n: { summary: string; keyPo
     keyPoints: n.keyPoints,
     basis: n.basis,
     summarizedAt: new Date().toISOString(),
-  }
-  const existing = store.list('links').find((l) => l.taskId === taskId && l.externalId === externalId)
+    ...(item.views != null ? { views: item.views } : {}),
+    ...(item.likes != null ? { likes: item.likes } : {}),
+    ...(!taskId && to.workstreamId ? { workstreamId: to.workstreamId } : {}),
+  } as MediaMeta
+  const existing = store
+    .list('links')
+    .find((l) => l.externalId === externalId && (taskId ? l.taskId === taskId : !l.taskId && l.meta.workstreamId === to.workstreamId))
   return store.put(
     'links',
     {
       id: existing?.id ?? newId(),
       updatedAt: new Date().toISOString(),
       taskId,
-      projectId: task?.projectId ?? null,
+      projectId: task?.projectId ?? to.projectId ?? null,
       kind: 'url',
       source: 'web',
       externalId,
@@ -363,4 +390,105 @@ export function fmtLen(sec: number): string {
   const h = Math.floor(sec / 3600)
   const m = Math.floor((sec % 3600) / 60)
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}` : `${m}:${String(sec % 60).padStart(2, '0')}`
+}
+
+// ---- follow-ups ----------------------------------------------------------------------
+
+export interface FollowUp {
+  title: string
+  workstream: string
+  newWorkstream: boolean
+  priority: 'high' | 'med' | 'low'
+  estimateHours: number
+  dueDate: string | null
+  why: string
+  /** 1-based number of the item it came from (0 when it draws on several). */
+  source: number
+}
+
+const FOLLOW_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          workstream: { type: 'string' },
+          newWorkstream: { type: 'boolean' },
+          priority: { type: 'string', enum: ['high', 'med', 'low'] },
+          estimateHours: { type: 'number' },
+          dueDate: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          why: { type: 'string' },
+          source: { type: 'integer' },
+        },
+        required: ['title', 'workstream', 'newWorkstream', 'priority', 'estimateHours', 'dueDate', 'why', 'source'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['items'],
+  additionalProperties: false,
+}
+
+/** Claude proposes follow-up tasks from summaries, placed in the project's workstreams. */
+export async function proposeFollowUps(
+  summaries: { item: MediaItem; notes: MediaNotes }[],
+  projectId: string,
+  goal: string,
+  signal?: AbortSignal,
+): Promise<FollowUp[]> {
+  const project = store.get('projects', projectId)
+  const ws = store.list('workstreams').filter((w) => w.projectId === projectId).map((w) => w.name)
+  const open = store.list('tasks').filter((t) => t.projectId === projectId && t.status !== 'done').slice(0, 60).map((t) => `- ${t.title}`)
+  const text = await askClaude({
+    system: `You turn summaries of videos and podcast episodes into follow-up tasks for the user's planner.
+Suggest 3 to 10 concrete next actions the user could take because of what they learned (try X, compare Y, apply Z to the project, read or watch a cited source), not restatements of the content.
+Write each title as a short imperative. Put each in one of the project's existing workstreams by exact name; only when none fits, suggest a short new name and set newWorkstream true.
+priority high only when clearly urgent. estimateHours 0.25 to 8. dueDate YYYY-MM-DD only when the material implies a date, else null.
+why says in under 20 words which point it comes from. source is the number of the item it came from, or 0 if several. Avoid duplicating the open tasks listed.`,
+    prompt: [
+      `Today: ${todayStr()}`,
+      `Project: ${project?.name ?? ''}`,
+      `Workstreams: ${ws.join(' | ') || 'General'}`,
+      goal ? `What the user wants from this: ${goal}` : '',
+      `Open tasks:\n${open.join('\n') || '- none'}`,
+      summaries
+        .map((s, i) => `${i + 1}. ${s.item.title} (${s.item.channel})\n${s.notes.summary}\n${s.notes.keyPoints.map((k) => `- ${k}`).join('\n')}`)
+        .join('\n\n'),
+    ]
+      .filter(Boolean)
+      .join('\n\n'),
+    schema: FOLLOW_SCHEMA,
+    effort: 'medium',
+    signal,
+  })
+  return (JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? text) as { items: FollowUp[] }).items
+}
+
+/** One combined brief across several summaries (plain text). */
+export function combineSummaries(summaries: { item: MediaItem; notes: MediaNotes }[], goal: string, signal?: AbortSignal) {
+  return askClaude({
+    system:
+      'You combine summaries of several videos or podcast episodes into one brief: 3 to 5 sentences on what they say together (where they agree and differ), then up to 8 lines starting with "- " for the most useful takeaways, each naming its source in brackets. Plain text, no markdown or # symbols.',
+    prompt: [goal ? `What the user wants from this: ${goal}` : '', ...summaries.map((s, i) => `${i + 1}. ${s.item.title} (${s.item.channel})\n${s.notes.summary}\n${s.notes.keyPoints.map((k) => `- ${k}`).join('\n')}`)]
+      .filter(Boolean)
+      .join('\n\n'),
+    effort: 'medium',
+    signal,
+  })
+}
+
+export const fmtCount = (n?: number) =>
+  n == null ? '' : n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : String(n)
+
+export function fmtAge(ymd: string): string {
+  if (!ymd) return ''
+  const days = Math.floor((Date.now() - new Date(ymd + 'T12:00:00').getTime()) / 86400_000)
+  if (days < 1) return 'today'
+  if (days < 14) return `${days} day${days > 1 ? 's' : ''} ago`
+  if (days < 60) return `${Math.round(days / 7)} weeks ago`
+  if (days < 730) return `${Math.round(days / 30)} months ago`
+  return `${Math.round(days / 365)} years ago`
 }

@@ -614,6 +614,9 @@ export interface YtVideo {
   published: string
   durationSec: number
   description: string
+  views?: number
+  likes?: number
+  comments?: number
 }
 
 const isoDur = (d: string) => {
@@ -622,18 +625,20 @@ const isoDur = (d: string) => {
 }
 
 const MOCK_VIDEOS: YtVideo[] = [
-  ['vid00000001', 'How to plan a product launch in 30 days', 'Launch School', 1260],
-  ['vid00000002', 'Product launch checklist, explained', 'Startup Notes', 845],
-  ['vid00000003', 'Pricing your launch: a teardown', 'Growth Lab', 2210],
-].map(([id, title, channel, dur]) => ({
+  ['vid00000001', 'How to plan a product launch in 30 days', 'Launch School', 1260, 184000, 5200, 12],
+  ['vid00000002', 'Product launch checklist, explained', 'Startup Notes', 845, 9300, 310, 70],
+  ['vid00000003', 'Pricing your launch: a teardown', 'Growth Lab', 2210, 52000, 2100, 400],
+].map(([id, title, channel, dur, views, likes, daysAgo]) => ({
   id: id as string,
   title: title as string,
   channel: channel as string,
   url: `https://www.youtube.com/watch?v=${id}`,
   thumb: '',
-  published: '2026-11-02',
+  published: new Date(Date.now() - (daysAgo as number) * 86400_000).toISOString().slice(0, 10),
   durationSec: dur as number,
-  description: `Sample video about ${(title as string).toLowerCase()}.`,
+  description: `Sample video about ${(title as string).toLowerCase()}. It walks through the steps, with examples and a checklist at the end.`,
+  views: views as number,
+  likes: likes as number,
 }))
 
 /** Full details (duration, whole description) for up to 50 videos. */
@@ -641,10 +646,10 @@ export async function youtubeVideos(ids: string[], interactive = false): Promise
   if (!ids.length) return []
   if (googleMock()) return ids.map((id, i) => MOCK_VIDEOS.find((v) => v.id === id) ?? { ...MOCK_VIDEOS[i % 3], id, url: `https://www.youtube.com/watch?v=${id}` })
   const url = new URL('https://www.googleapis.com/youtube/v3/videos')
-  url.searchParams.set('part', 'snippet,contentDetails')
+  url.searchParams.set('part', 'snippet,contentDetails,statistics')
   url.searchParams.set('id', ids.slice(0, 50).join(','))
   const d = await gfetch<{
-    items?: { id: string; snippet: { title: string; channelTitle: string; publishedAt: string; description: string; thumbnails?: Record<string, { url: string }> }; contentDetails: { duration: string } }[]
+    items?: { id: string; snippet: { title: string; channelTitle: string; publishedAt: string; description: string; thumbnails?: Record<string, { url: string }> }; contentDetails: { duration: string }; statistics?: { viewCount?: string; likeCount?: string; commentCount?: string } }[]
   }>(SCOPES.youtube, url.toString(), interactive)
   const byId = new Map((d.items ?? []).map((v) => [v.id, v]))
   return ids
@@ -659,16 +664,32 @@ export async function youtubeVideos(ids: string[], interactive = false): Promise
       published: v.snippet.publishedAt.slice(0, 10),
       durationSec: isoDur(v.contentDetails.duration),
       description: v.snippet.description,
+      views: v.statistics?.viewCount != null ? Number(v.statistics.viewCount) : undefined,
+      likes: v.statistics?.likeCount != null ? Number(v.statistics.likeCount) : undefined,
+      comments: v.statistics?.commentCount != null ? Number(v.statistics.commentCount) : undefined,
     }))
 }
 
-export async function youtubeSearch(q: string, interactive = false): Promise<YtVideo[]> {
+export interface YtSearchOpts {
+  /** relevance (default), viewCount, date or rating. */
+  order?: 'relevance' | 'viewCount' | 'date' | 'rating'
+  /** Only videos published after this date. */
+  after?: Date
+  /** any, short (<4 min), medium (4–20 min), long (>20 min). */
+  duration?: 'any' | 'short' | 'medium' | 'long'
+  max?: number
+}
+
+export async function youtubeSearch(q: string, interactive = false, opts: YtSearchOpts = {}): Promise<YtVideo[]> {
   if (googleMock()) return q ? MOCK_VIDEOS : []
   const url = new URL('https://www.googleapis.com/youtube/v3/search')
   url.searchParams.set('part', 'snippet')
   url.searchParams.set('type', 'video')
-  url.searchParams.set('maxResults', '12')
+  url.searchParams.set('maxResults', String(Math.min(50, opts.max ?? 12)))
   url.searchParams.set('q', q)
+  if (opts.order && opts.order !== 'relevance') url.searchParams.set('order', opts.order)
+  if (opts.after) url.searchParams.set('publishedAfter', opts.after.toISOString())
+  if (opts.duration && opts.duration !== 'any') url.searchParams.set('videoDuration', opts.duration)
   const d = await gfetch<{ items?: { id: { videoId?: string } }[] }>(SCOPES.youtube, url.toString(), interactive)
   return youtubeVideos((d.items ?? []).map((i) => i.id.videoId).filter((x): x is string => !!x), interactive)
 }

@@ -70,6 +70,7 @@ const ICONS = {
     </>
   ),
   add: <path d="M12 5v14M5 12h14" />,
+  tools: <path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7a1.8 1.8 0 0 0 2.5 2.5l5.2-5.2a4 4 0 0 0 5-5.3l-2.4 2.4-2.2-.4-.4-2.2zM17 15.5l3.5 3.5M15.5 17l1.5-1.5" />,
 }
 
 export type LineIconName = keyof typeof ICONS
