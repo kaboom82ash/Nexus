@@ -136,3 +136,11 @@
 @media print {
   .btn.btn, .icon-btn.icon-btn, .pl-seg__btn.pl-seg__btn, .xbtn.xbtn { box-shadow: none; backdrop-filter: none; background: none; }
 }
+
+/* The toast is light-on-dark inverted: keep its buttons readable. */
+.pl-toast .btn.btn {
+  color: inherit;
+  background: rgba(127,127,127,.16);
+  border-color: currentColor;
+  box-shadow: none;
+}
