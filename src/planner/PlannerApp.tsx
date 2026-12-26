@@ -535,11 +535,11 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                   <button
                     className="pnav__plink"
                     onClick={() => {
-                      // A parent folds its sub-projects into itself (or lets them out again) as it opens.
-                      if (kidCount.get(pr.id)) toggleParentFold(pr.id)
+                      // Clicking a parent whose page is already open folds its sub-projects into it (or lets them out).
+                      if (kidCount.get(pr.id) && isActive({ name: 'project', id: pr.id })) toggleParentFold(pr.id)
                       go({ name: 'project', id: pr.id })
                     }}
-                    title={kidCount.get(pr.id) ? (foldedParents.has(pr.id) ? 'Open, and show its sub-projects' : 'Open, and fold its sub-projects into it') : undefined}
+                    title={kidCount.get(pr.id) ? (foldedParents.has(pr.id) ? 'Click again while open to show its sub-projects' : 'Click again while open to fold its sub-projects into it') : undefined}
                   >
                     <ProjectDot project={pr} /> <span className="pnav__pname">{pr.name}</span>
                     {kidCount.get(pr.id) && foldedParents.has(pr.id) ? (

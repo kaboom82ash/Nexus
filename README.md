@@ -365,9 +365,9 @@ this device straight away; the setup steps below are optional.
   (Calendar, Timeline, Routines, Notifications, Email, Bookmarks,
   Files, Contacts, Settings) up or down to change their order; the order is
   remembered and syncs. Click ▾ beside Dashboard to fold them away.
-- **Folding parents in the sidebar.** Clicking a parent project opens it and
-  folds its sub-projects into it (a +N badge shows how many); click it again
-  to show them. Remembered on this device.
+- **Folding parents in the sidebar.** Clicking a parent project whose page is
+  already open folds its sub-projects into it (a +N badge shows how many);
+  click it again to show them. Remembered on this device.
 - **Foldable Dashboard sections.** Every section on the Dashboard (Today,
   Notifications & Assistant, Shortcuts, Get set up, Projects, Open routines,
   Triage, Weekly review) folds from the line above it to a one-line summary.
