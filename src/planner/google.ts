@@ -277,10 +277,31 @@ export async function listGmailLabels(interactive = false, inboxes: string[] = [
     return [...SYSTEM_LABELS, ...user]
   }
   const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
-  if (googleMock()) return account ? [...MOCK_LABELS, { id: 'LX', name: 'Partners', type: 'user' }] : MOCK_LABELS
+  if (googleMock()) return account ? [...SYSTEM_LABELS, { id: 'L1', name: 'Clients', type: 'user' }, { id: 'LX', name: 'Partners', type: 'user' }, { id: 'LY', name: 'Receipts', type: 'user' }] : MOCK_LABELS
   const r = await gfetch<{ labels?: { id: string; name: string; type: string }[] }>(SCOPES.gmail, 'https://gmail.googleapis.com/gmail/v1/users/me/labels', interactive, undefined, account)
   const user = (r.labels ?? []).filter((l) => l.type === 'user').map((l) => ({ id: l.id, name: l.name, type: 'user' as const })).sort((a, b) => a.name.localeCompare(b.name))
   return [...SYSTEM_LABELS, ...user]
+}
+
+/** Each inbox's own labels (an inbox that can't be read gets none). */
+export async function listLabelsByInbox(interactive = false, inboxes: string[] = [PRIMARY]): Promise<Record<string, GmailLabel[]>> {
+  const parts = await Promise.allSettled(inboxes.map((a) => listGmailLabels(interactive, [a])))
+  if (parts.every((r) => r.status === 'rejected')) throw (parts[0] as PromiseRejectedResult).reason
+  return Object.fromEntries(inboxes.map((a, i) => [a, parts[i].status === 'fulfilled' ? (parts[i] as PromiseFulfilledResult<GmailLabel[]>).value : []]))
+}
+
+/** All inboxes' labels as one list, user labels merged by name. */
+export function mergeLabels(byInbox: Record<string, GmailLabel[]>): GmailLabel[] {
+  const all = Object.values(byInbox).flat()
+  const user = [...new Map(all.filter((l) => l.type === 'user').map((l) => [l.name.toLowerCase(), l])).values()].sort((a, b) => a.name.localeCompare(b.name))
+  return all.length ? [...SYSTEM_LABELS, ...user] : []
+}
+
+/** Gmail search words for "any of these tags" (empty when none). */
+export function tagsQuery(labels: GmailLabel[], names: string[]): string {
+  const ls = names.map((n) => labels.find((l) => l.name === n)).filter(Boolean) as GmailLabel[]
+  if (!ls.length) return ''
+  return ls.length === 1 ? labelSearchTerm(ls[0]) : `{${ls.map(labelSearchTerm).join(' ')}}`
 }
 
 /** How a label is written in a Gmail search. */
@@ -341,11 +362,14 @@ export async function searchThreadsPage(
   pageToken?: string,
   interactive = false,
   inboxes: string[] = [PRIMARY],
+  /** Extra search words for particular inboxes, e.g. their own tag filters. */
+  extraFor: Record<string, string> = {},
 ): Promise<{ threads: ThreadSummary[]; next: string | null; estimate: number; failed?: { account: string; message: string }[] }> {
+  if (inboxes.length === 1 && extraFor[inboxes[0]]) query = [query, extraFor[inboxes[0]]].filter(Boolean).join(' ')
   if (inboxes.length > 1) {
     const places: Record<string, string | null> = pageToken ? JSON.parse(pageToken) : Object.fromEntries(inboxes.map((a) => [a, '']))
     const live = inboxes.filter((a) => places[a] !== null && places[a] !== undefined)
-    const parts = await Promise.allSettled(live.map((a) => searchThreadsPage(query, pageSize, places[a] || undefined, interactive, [a])))
+    const parts = await Promise.allSettled(live.map((a) => searchThreadsPage([query, extraFor[a] ?? ''].filter(Boolean).join(' '), pageSize, places[a] || undefined, interactive, [a])))
     const threads: ThreadSummary[] = []
     const failed: { account: string; message: string }[] = []
     let estimate = 0

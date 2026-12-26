@@ -707,6 +707,10 @@ device signed in to your planner account. It needs Supabase sign-in and the
   page's chains and saved filters), it is split
   into one section per inbox, main first. Triage also gets Inbox chips to show
   one inbox at a time.
+- **Filter by tag** is a dropdown with a column of tags for each inbox the
+  list reads (Unread, Starred and that inbox's own Gmail labels). Tick any
+  number; ticks in a column filter only that inbox, and an inbox with nothing
+  ticked shows all its mail. Each email shows the tags from its own inbox.
 - **Remove** disconnects the inbox at Google and takes it off its projects.
   Nicknames and colours are kept per device.
 

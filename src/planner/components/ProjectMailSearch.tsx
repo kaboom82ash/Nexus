@@ -3,7 +3,9 @@ import { store, usePlanner } from '../store'
 import { createTask, createWorkstream, ensureContact, workstreamsOf } from '../actions'
 import { ByInbox, InboxBadge, ProjectInboxes } from './Inboxes'
 import { accountLabel, inboxesFor } from '../mailAccounts'
-import { GoogleAuthNeeded, googleMock, labelSearchTerm, listGmailLabels, searchThreadsPage, type GmailLabel, type ThreadSummary } from '../google'
+import { GoogleAuthNeeded, googleMock, labelSearchTerm, listLabelsByInbox, mergeLabels, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
+import { TagFilter, type TagPicks } from './TagFilter'
+import { PRIMARY } from '../mailAccounts'
 import { errorText, useAsync, useNav } from '../ui'
 import { linkThread } from './TaskPanel'
 import { isTagged, tagEmail } from './ProjectEmails'
@@ -196,24 +198,28 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
   usePlanner()
   const [interactive, setInteractive] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [tags, setTags] = useState<string[]>([])
+  const [picks, setPicks] = useState<TagPicks>({})
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined])
   const [page, setPage] = useState(0)
   const [taskFor, setTaskFor] = useState<string | null>(null)
   const inboxes = inboxesFor(project.id)
   const inboxKey = inboxes.join(',')
-  const labelsRes = useAsync(() => listGmailLabels(interactive, inboxes), [interactive, inboxKey])
-  const labels = labelsRes.data ?? []
+  const labelsRes = useAsync(() => listLabelsByInbox(interactive, inboxes), [interactive, inboxKey])
+  const byInbox = useMemo(() => labelsRes.data ?? {}, [labelsRes.data])
+  const labels = useMemo(() => mergeLabels(byInbox), [byInbox])
   const saved = criteriaIsSet(project.mailCriteria)
-  const base = saved ? buildMailQuery(project.mailCriteria!, labels) : fallbackQuery
-  const tagLabels = tags.map((n) => labels.find((l) => l.name === n)).filter(Boolean) as GmailLabel[]
-  const query = [base, tagLabels.length === 1 ? labelSearchTerm(tagLabels[0]) : tagLabels.length ? `{${tagLabels.map(labelSearchTerm).join(' ')}}` : ''].filter(Boolean).join(' ')
+  const query = saved ? buildMailQuery(project.mailCriteria!, labels) : fallbackQuery
+  const base = query
+  // Each inbox's own tag picks, as extra search words for that inbox only.
+  const extraFor: Record<string, string> = Object.fromEntries(inboxes.map((a) => [a, tagsQuery(byInbox[a] ?? [], picks[a] ?? [])]).filter(([, q]) => q))
+  const extraKey = JSON.stringify(extraFor)
   useEffect(() => {
     setTokens([undefined])
     setPage(0)
-  }, [query, inboxKey])
-  const res = useAsync(() => searchThreadsPage(query, PAGE, tokens[page], interactive, inboxes), [query, page, tokens[page], interactive, inboxKey])
-  const byId = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels])
+  }, [query, inboxKey, extraKey])
+  const res = useAsync(() => searchThreadsPage(query, PAGE, tokens[page], interactive, inboxes, extraFor), [query, page, tokens[page], interactive, inboxKey, extraKey])
+  // Tags on each email come from its own inbox's labels.
+  const labelOf = (account: string | undefined, id: string) => (byInbox[account || PRIMARY] ?? []).find((l) => l.id === id)
   const threads = res.data?.threads ?? []
   const next = res.data?.next ?? null
   const estimate = res.data?.estimate ?? 0
@@ -227,7 +233,6 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
     })
     setPage(page + 1)
   }
-  const userTags = labels.filter((l) => l.type === 'user' || l.id === 'UNREAD' || l.id === 'STARRED')
 
   return (
     <div className="pmailsearch">
@@ -250,24 +255,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
           {accountLabel(f.account)}: {f.message}
         </p>
       ))}
-      {userTags.length > 0 && (
-        <div className="mtags" role="group" aria-label="Filter by tag">
-          <span className="small dim">Filter by tag:</span>
-          {userTags.map((l) => {
-            const on = tags.includes(l.name)
-            return (
-              <button key={l.id} className={`mtag ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => setTags(on ? tags.filter((x) => x !== l.name) : [...tags, l.name])}>
-                {l.type === 'system' ? (l.id === 'UNREAD' ? '●' : '★') : '🏷'} {l.name}
-              </button>
-            )
-          })}
-          {tags.length > 0 && (
-            <button className="linkbtn small" onClick={() => setTags([])}>
-              Clear
-            </button>
-          )}
-        </div>
-      )}
+      {Object.keys(byInbox).length > 0 && <TagFilter inboxes={inboxes} labelsByInbox={byInbox} value={picks} onChange={setPicks} />}
       {googleMock() && <p className="settings__hint">Sample emails until a Google Client ID is set.</p>}
       {res.error instanceof GoogleAuthNeeded || labelsRes.error instanceof GoogleAuthNeeded ? (
         <p className="settings__hint">
@@ -294,7 +282,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
                   {t.from} · {new Date(t.date).toLocaleDateString()}
                   {t.attachments.length > 0 && ` · 📎 ${t.attachments.length}`}
                   {(t.labelIds ?? [])
-                    .map((id) => byId.get(id))
+                    .map((id) => labelOf(t.account, id))
                     .filter((l): l is GmailLabel => !!l && l.type === 'user')
                     .map((l) => (
                       <span key={l.id} className="mtag mtag--sm">

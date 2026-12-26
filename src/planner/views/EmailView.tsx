@@ -1,4 +1,5 @@
 import { ByInbox, InboxBadge } from '../components/Inboxes'
+import { TagFilter, type TagPicks } from '../components/TagFilter'
 import { PRIMARY, accountLabel, allInboxes, useMailAccounts } from '../mailAccounts'
 import { useEffect, useState } from 'react'
 import { newId, store, usePlanner } from '../store'
@@ -7,7 +8,7 @@ import { Empty, ProjectDot, Segmented, errorText, useAsync, useNav } from '../ui
 import { ProjectFilterChips, useProjectFilter } from '../components/ProjectFilter'
 import { ProjectMailSearch, TaskFromEmail, buildMailQuery, criteriaIsSet } from '../components/ProjectMailSearch'
 import { isTagged, tagEmail } from '../components/ProjectEmails'
-import { GoogleAuthNeeded, getThread, googleMock, listGmailLabels, searchThreadsPage, type ThreadSummary } from '../google'
+import { GoogleAuthNeeded, getThread, googleMock, listGmailLabels, listLabelsByInbox, searchThreadsPage, tagsQuery, type ThreadSummary } from '../google'
 import type { Contact, LinkedItem, Project } from '../types'
 
 /**
@@ -325,7 +326,16 @@ function FilterResults({ query }: { query: string }) {
     setTokens([undefined])
     setPage(0)
   }, [query, inbox])
-  const res = useAsync(() => searchThreadsPage(query, 10, tokens[page], interactive, inboxes), [query, page, tokens[page], interactive, inboxes.join(',')])
+  const [picks, setPicks] = useState<TagPicks>({})
+  const labelsRes = useAsync(() => listLabelsByInbox(interactive, inboxes), [interactive, inboxes.join(',')])
+  const byInbox = labelsRes.data ?? {}
+  const extraFor: Record<string, string> = Object.fromEntries(inboxes.map((a) => [a, tagsQuery(byInbox[a] ?? [], picks[a] ?? [])]).filter(([, q]) => q))
+  const extraKey = JSON.stringify(extraFor)
+  useEffect(() => {
+    setTokens([undefined])
+    setPage(0)
+  }, [extraKey])
+  const res = useAsync(() => searchThreadsPage(query, 10, tokens[page], interactive, inboxes, extraFor), [query, page, tokens[page], interactive, inboxes.join(','), extraKey])
   const threads = res.data?.threads ?? []
   const next = res.data?.next ?? null
   const projects = projectTree((x) => x.status === 'active').map((x) => x.project)
@@ -348,6 +358,7 @@ function FilterResults({ query }: { query: string }) {
           </label>
         </div>
       )}
+      {Object.keys(byInbox).length > 0 && <TagFilter inboxes={inboxes} labelsByInbox={byInbox} value={picks} onChange={setPicks} />}
       {res.data?.failed?.map((f) => (
         <p key={f.account} className="widget__error small">
           {accountLabel(f.account)}: {f.message}
