@@ -1,5 +1,6 @@
 import { TemplatesCard } from '../components/Templates'
-import { useRef, useState } from 'react'
+import { deleteMeetingKey, meetingKeyStatus, saveMeetingKey } from '../meetings'
+import { useEffect, useRef, useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import {
   createProject,
@@ -449,6 +450,97 @@ function ClaudeCard() {
   )
 }
 
+function MeetingsCard() {
+  const p = usePlanner()
+  const nav = useNav()
+  const s = p.settings
+  const sync = useSyncStatus()
+  const [has, setHas] = useState<boolean | null>(null)
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const signedIn = sync.state !== 'off' && sync.state !== 'signed-out'
+  useEffect(() => {
+    if (!signedIn) return
+    meetingKeyStatus().then(setHas, (e) => setErr(errorText(e)))
+  }, [signedIn])
+  return (
+    <Card title="🎙 Meeting notetaker">
+      <p className="settings__hint">
+        Records a Google Meet, Zoom or Teams call from this browser (the meeting tab’s sound plus your microphone), or transcribes an audio or video
+        file or link. AssemblyAI turns the audio into a transcript with who said what; Claude then writes a summary and a to-do list you can turn
+        into tasks in a workstream. The audio is not kept: only the transcript and notes are saved, in your Supabase planner data.
+      </p>
+      <label className="row">
+        <input type="checkbox" checked={s.meetingsOn !== false} onChange={(e) => store.setSettings({ meetingsOn: e.target.checked })} /> Show Meetings in the menu,
+        and on workstream and task pages
+      </label>
+      <label className="row small">
+        <input type="checkbox" checked={s.meetingConsentNote !== false} onChange={(e) => store.setSettings({ meetingConsentNote: e.target.checked })} />
+        Remind me to tell people before I record
+      </label>
+      <div className="panel-sub">AssemblyAI key (speech to text)</div>
+      <p className="settings__hint">
+        Create a free account at assemblyai.com, copy the API key from its dashboard and paste it here. It is checked with AssemblyAI and kept
+        encrypted on your Supabase server, never in this browser, and used only for your recordings. AssemblyAI bills by the hour of audio after
+        its free credit.
+      </p>
+      {!signedIn ? (
+        <p className="small dim">Sign in under “Save to Supabase” above first.</p>
+      ) : has ? (
+        <div className="row">
+          <span className="chip chip--accent">Key saved on the server</span>
+          <button
+            className="btn btn--sm btn--danger"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true)
+              try {
+                await deleteMeetingKey()
+                setHas(false)
+              } catch (e) {
+                setErr(errorText(e))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            Remove key
+          </button>
+          <button className="btn btn--sm" onClick={() => nav.go({ name: 'meetings' })}>
+            Open Meetings
+          </button>
+        </div>
+      ) : (
+        <div className="row">
+          <input type="password" placeholder="AssemblyAI API key" value={draft} autoComplete="off" onChange={(e) => setDraft(e.target.value)} />
+          <button
+            className="btn btn--primary"
+            disabled={busy || draft.trim().length < 20}
+            onClick={async () => {
+              setBusy(true)
+              setErr(null)
+              try {
+                await saveMeetingKey(draft.trim())
+                setDraft('')
+                setHas(true)
+              } catch (e) {
+                setErr(errorText(e))
+              } finally {
+                setBusy(false)
+              }
+            }}
+          >
+            {busy ? 'Checking…' : 'Save key'}
+          </button>
+        </div>
+      )}
+      {!hasClaudeKey() && <p className="small dim">Summaries and to-dos also need the Claude key (Claude card above). Without it you still get the transcript.</p>}
+      {err && <div className="danger-text">{err}</div>}
+    </Card>
+  )
+}
+
 function SchedulingCard() {
   const p = usePlanner()
   const s = p.settings
@@ -520,6 +612,7 @@ export function Settings() {
       <SupabaseCard />
       <ConnectionsCard />
       <ClaudeCard />
+      <MeetingsCard />
       <SchedulingCard />
       <TemplatesCard />
     </div>

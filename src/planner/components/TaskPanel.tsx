@@ -1,3 +1,4 @@
+import { TaskMeetings } from '../views/Meetings'
 import { useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import {
@@ -828,6 +829,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
 
         {show('related') && (<>
         <References scope={{ projectIds: [task.projectId], taskId: task.id }} title={<div className="panel-sub">📚 References</div>} />
+        <TaskMeetings taskId={task.id} />
         <div className="tabs">
           {(
             [

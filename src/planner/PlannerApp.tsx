@@ -37,6 +37,8 @@ import { AreaView } from './views/AreaView'
 import { areaGroups, setProjectArea } from './areas'
 import { ReviewView } from './views/Review'
 import { useTriage } from './triage'
+import { MeetingsView, RecorderPill } from './views/Meetings'
+import { resumePending } from './meetings'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -59,6 +61,7 @@ const NAV_ITEMS: { view: View; icon: LineIconName; label: string }[] = [
   { view: { name: 'routines' }, icon: 'routines', label: 'Routines' },
   { view: { name: 'notifications' }, icon: 'bell', label: 'Notifications' },
   { view: { name: 'inbox' }, icon: 'mail', label: 'Email' },
+  { view: { name: 'meetings' }, icon: 'mic', label: 'Meetings' },
   { view: { name: 'bookmarks' }, icon: 'bookmark', label: 'Bookmarks' },
   { view: { name: 'files' }, icon: 'folder', label: 'Files' },
   { view: { name: 'contacts' }, icon: 'contacts', label: 'Contacts' },
@@ -291,6 +294,9 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     case 'files':
       body = <FilesView />
       break
+    case 'meetings':
+      body = <MeetingsView />
+      break
     case 'routines':
       body = <Routines />
       break
@@ -316,7 +322,11 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
   const [navOrder, setNavOrder] = useState<string[]>(readNavOrder)
   const [navDrag, setNavDrag] = useState<string | null>(null)
   const [navOver, setNavOver] = useState<string | null>(null)
-  const navItems = orderedNav(navOrder)
+  const navItems = orderedNav(navOrder).filter((it) => it.view.name !== 'meetings' || p.settings.meetingsOn !== false)
+  useEffect(() => {
+    const t = setTimeout(resumePending, 4000)
+    return () => clearTimeout(t)
+  }, [])
   const moveNav = (from: View["name"], to: View["name"]) => {
     const names: string[] = navItems.map((x) => x.view.name).filter((n) => n !== from)
     names.splice(names.indexOf(to), 0, from)
@@ -597,6 +607,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
         {navOpen && <button className="pnav__scrim" onClick={() => setNavOpen(false)} aria-label="Close the menu" />}
         <main className="pmain">
           <RunningTimerBar />
+          <RecorderPill />
           <EmojiAssist />
           {body}
         </main>

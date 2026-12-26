@@ -296,6 +296,8 @@ export interface CalEvent {
   attendees: string[]
   url: string
   location: string
+  /** Google Meet, Zoom or Teams link, when the event has one. */
+  joinUrl?: string
   /** Which calendar it came from, and that calendar's colour. */
   calendarId?: string
   color?: string
@@ -362,6 +364,7 @@ function mockEvents(from: Date): CalEvent[] {
       attendees: [],
       url: 'https://calendar.google.com/',
       location: '',
+      ...(title === 'Team sync' ? { joinUrl: 'https://meet.google.com/abc-defg-hij' } : {}),
     }
   }
   return [
@@ -403,6 +406,9 @@ export async function listEvents(from: Date, to: Date, interactive = false, q?: 
       attendees?: { email: string }[]
       htmlLink: string
       location?: string
+      description?: string
+      hangoutLink?: string
+      conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] }
       transparency?: string
       status?: string
     }[]
@@ -418,8 +424,19 @@ export async function listEvents(from: Date, to: Date, interactive = false, q?: 
       attendees: (e.attendees ?? []).map((a) => a.email),
       url: e.htmlLink,
       location: e.location ?? '',
+      joinUrl:
+        e.hangoutLink ||
+        e.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri ||
+        findMeetingLink(`${e.location ?? ''} ${e.description ?? ''}`) ||
+        undefined,
       calendarId,
     }))
+}
+
+/** The first Google Meet, Zoom, Teams or Webex link in some text. */
+export function findMeetingLink(text: string): string | null {
+  const m = text.match(/https:\/\/(?:meet\.google\.com|[\w.-]*zoom\.us|teams\.microsoft\.com|teams\.live\.com|[\w.-]*webex\.com)\/[^\s"'<>)]+/i)
+  return m ? m[0] : null
 }
 
 /** Events in a window around now that mention any of the given words/emails. */

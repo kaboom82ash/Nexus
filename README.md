@@ -652,6 +652,39 @@ are only sent if you paste them.
 - **Which workstream?** In Triage, "＋ Task" on an email has **✨ Suggest**,
   which picks the project and workstream it belongs to.
 
+### Meeting notetaker
+
+🎙 **Meetings** (in the menu; turn it on or off in Settings → Meeting
+notetaker) records a call and writes the notes.
+
+- **Set up once:** sign in to Supabase sync, then paste an AssemblyAI API key
+  (assemblyai.com, free credit to start) in Settings → Meeting notetaker. The
+  key is checked with AssemblyAI and kept encrypted on the server in
+  `meeting_keys`; the browser cannot read it. Summaries and to-dos also use
+  the Claude key; without it you still get the transcript.
+- **Join and record:** paste a Google Meet, Zoom or Teams link (or pick a call
+  from today's Google Calendar) and press **Join**; the call opens in a new
+  tab. Back in Nexus press **Record the meeting tab**, choose the call's tab
+  and tick "Share tab audio". Your microphone is mixed in. This needs Chrome
+  or Edge on a computer; on a phone or iPad, **Record with microphone** works
+  for in-person meetings or a call on speaker. A red bar stays at the top of
+  every page while recording; press Stop there or on the Meetings page.
+- **Already have a recording?** Upload an audio or video file, or paste a
+  link to one (it must open the file itself, such as a Zoom cloud recording
+  download or Dropbox link, not a YouTube page).
+- **What you get:** a transcript with speaker labels, a summary, key points
+  and a to-do list. Tick the to-dos that are yours, pick a workstream and
+  **Add tasks**; each task notes the meeting it came from.
+- **Where it lives:** choose a project, workstream and task before or after
+  recording. A workstream page has a Meetings tile, a task shows its meetings
+  in its Context tab, and both have a button that starts new notes already
+  filed there.
+- **Privacy:** the audio passes through the `meetings` Edge Function to
+  AssemblyAI and is not kept; only the transcript and notes are saved, in
+  your planner's `meetings` table. Tell people before you record.
+- There is no bot that joins calls on its own; Nexus records from your
+  browser while you are in the call.
+
 ### Emoji
 
 - **In any text box:** click into a task title, note, quick add or any other

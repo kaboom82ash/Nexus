@@ -21,6 +21,7 @@ export type View =
   | { name: 'inbox' }
   | { name: 'bookmarks' }
   | { name: 'files' }
+  | { name: 'meetings' }
   | { name: 'project'; id: string }
   | { name: 'workstream'; id: string }
   | { name: 'area'; id: string }

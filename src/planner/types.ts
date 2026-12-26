@@ -380,6 +380,37 @@ export interface Reminder extends Base {
   snoozedUntil?: string | null
 }
 
+/** One action item Claude found in a meeting. `taskId` is set once it became a task. */
+export interface MeetingItem {
+  title: string
+  owner: string
+  dueDate: string | null
+  why: string
+  taskId?: string | null
+}
+export type MeetingStatus = 'recording' | 'uploading' | 'transcribing' | 'summarizing' | 'done' | 'error'
+/** A meeting the notetaker recorded, or a file / video link it transcribed. The audio itself is not kept. */
+export interface Meeting extends Base {
+  title: string
+  startedAt: string
+  durationSec: number
+  source: 'recording' | 'file' | 'url'
+  /** File name or video link it came from. */
+  sourceName: string
+  projectId?: string | null
+  workstreamId?: string | null
+  taskId?: string | null
+  status: MeetingStatus
+  error?: string | null
+  /** AssemblyAI's transcript id, while it is being transcribed. */
+  transcriptId?: string | null
+  /** "Speaker A: …" lines. */
+  transcript: string
+  summary: string
+  keyPoints: string[]
+  actionItems: MeetingItem[]
+}
+
 export interface Collections {
   projects: Project
   workstreams: Workstream
@@ -397,6 +428,7 @@ export interface Collections {
   reminders: Reminder
   areas: Area
   templates: Template
+  meetings: Meeting
 }
 
 export type CollectionName = keyof Collections
@@ -418,6 +450,7 @@ export const COLLECTIONS: CollectionName[] = [
   'feed',
   'reminders',
   'templates',
+  'meetings',
 ]
 
 /** Supabase table for each collection. */
@@ -438,6 +471,7 @@ export const TABLES: Record<CollectionName, string> = {
   reminders: 'reminders',
   areas: 'areas',
   templates: 'templates',
+  meetings: 'meetings',
 }
 
 export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }
@@ -453,6 +487,10 @@ export interface PlannerSettings {
   theme: 'dark' | 'light'
   /** Glowing neon icons (on unless turned off). */
   neonIcons?: boolean
+  /** The meeting notetaker (Settings → Meetings). */
+  meetingsOn?: boolean
+  /** Remind to tell everyone before recording (on unless false). */
+  meetingConsentNote?: boolean
   onboardingDismissed: boolean
 }
 

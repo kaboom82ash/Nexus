@@ -326,3 +326,54 @@ export async function suggestWorkstream(email: { subject: string; from: string; 
   const ws = r.workstreamId ? store.get('workstreams', r.workstreamId) : undefined
   return ws ? { projectId: ws.projectId, workstreamId: ws.id, reason: r.reason } : null
 }
+
+// ---- Meeting notetaker: transcript → summary and to-dos ------------------------------
+
+export interface MeetingNotes {
+  title: string
+  summary: string
+  keyPoints: string[]
+  actionItems: { title: string; owner: string; dueDate: string | null; why: string }[]
+}
+
+const NOTES_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string' },
+    summary: { type: 'string' },
+    keyPoints: { type: 'array', items: { type: 'string' } },
+    actionItems: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          owner: { type: 'string' },
+          dueDate: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          why: { type: 'string' },
+        },
+        required: ['title', 'owner', 'dueDate', 'why'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['title', 'summary', 'keyPoints', 'actionItems'],
+  additionalProperties: false,
+}
+
+const NOTES_SYSTEM = `You are a meeting notetaker. From a transcript with speaker labels (Speaker A, Speaker B…), write:
+title: a short name for the meeting (under 8 words).
+summary: 3 to 5 sentences on what was discussed and decided.
+keyPoints: up to 8 short bullet-style points (decisions, numbers, dates, open questions). No leading symbols.
+actionItems: each concrete follow-up as a short imperative title ("Send revised budget to Dana"). owner is the person who took it on, by name if said, else the speaker label, or "me" when it is the person recording or unclear. dueDate is YYYY-MM-DD when a date was said or clearly implied, else null. why quotes or paraphrases the line it came from in under 15 words.
+Use only what is in the transcript. Plain text, no markdown or # symbols.`
+
+export function summarizeMeeting(transcript: string, context: string, signal?: AbortSignal) {
+  return askJson<MeetingNotes>({
+    system: NOTES_SYSTEM,
+    prompt: [`Today: ${todayStr()}`, context, `Transcript:\n<transcript>\n${transcript.slice(0, 400_000)}\n</transcript>`].filter(Boolean).join('\n\n'),
+    schema: NOTES_SCHEMA,
+    effort: 'medium',
+    signal,
+  })
+}

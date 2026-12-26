@@ -1,3 +1,4 @@
+import { WsMeetings } from './Meetings'
 import { WorkTimeSummary } from '../components/WorkTime'
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
@@ -22,7 +23,7 @@ import { WsTimeline, wsDeliverables } from '../components/WsTimeline'
 import { blockingPrereqs, wsRelations } from '../actions'
 import { WsIconButton } from '../components/Emoji'
 
-const WS_TILES = ['slots', 'timeline', 'tasks', 'worklog', 'emails', 'references', 'links', 'files', 'bookmarks'] as const
+const WS_TILES = ['slots', 'timeline', 'tasks', 'worklog', 'meetings', 'emails', 'references', 'links', 'files', 'bookmarks'] as const
 type WsTile = (typeof WS_TILES)[number]
 const WS_NAMES: Record<WsTile, string> = {
   tasks: 'Tasks',
@@ -34,11 +35,12 @@ const WS_NAMES: Record<WsTile, string> = {
   links: 'Linked workstreams',
   bookmarks: 'Bookmarks & web',
   references: 'References: files, web, notes',
+  meetings: 'Meetings: notes and to-dos',
 }
-const WS_ICONS: Record<WsTile, string> = { timeline: '🕘', tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖', references: '📚' }
+const WS_ICONS: Record<WsTile, string> = { timeline: '🕘', tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖', references: '📚', meetings: '🎙' }
 /** Each tile's icon colour (the icon sits on a tinted round badge). */
-const WS_ICON_COLORS: Record<WsTile, string> = { timeline: '#ec4899', tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4', references: '#f97316' }
-const WS_SPAN: Record<WsTile, 2 | 4> = { timeline: 4, tasks: 2, worklog: 2, emails: 4, files: 2, slots: 4, links: 2, bookmarks: 2, references: 4 }
+const WS_ICON_COLORS: Record<WsTile, string> = { timeline: '#ec4899', tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4', references: '#f97316', meetings: '#ef4444' }
+const WS_SPAN: Record<WsTile, 2 | 4> = { timeline: 4, tasks: 2, worklog: 2, emails: 4, files: 2, slots: 4, links: 2, bookmarks: 2, references: 4, meetings: 4 }
 const WS_LAYOUT_KEY = 'nexus.planner.wsLayout.v1'
 interface WsLayout {
   order: WsTile[]
@@ -142,6 +144,7 @@ export function WorkstreamView({ id }: { id: string }) {
     slots: { count: p.list('routineSessions').filter((x) => x.workstreamId === id).length, countLabel: 'set' },
     links: { count: rel.prereqs.length + rel.posts.length + rel.related.length, alert: blockingPrereqs(id).length > 0, countLabel: 'linked' },
     bookmarks: { count: p.list('bookmarks').filter((b) => b.workstreamId === id).length, countLabel: 'saved' },
+    meetings: { count: p.list('meetings').filter((m) => m.workstreamId === id).length, countLabel: 'meetings' },
     references: { count: referenceCount({ projectIds: [ws.projectId], workstreamId: id }), countLabel: 'saved' },
     files: {
       count:
@@ -234,6 +237,8 @@ export function WorkstreamView({ id }: { id: string }) {
         return <WsFiles ws={ws} />
       case 'references':
         return <References scope={{ projectIds: [ws.projectId], workstreamId: id }} />
+      case 'meetings':
+        return <WsMeetings projectId={pr.id} workstreamId={id} />
     }
   }
 
