@@ -115,10 +115,10 @@ function exportIcs(blocks: ScheduledBlock[], weekStart: Date) {
  * (no side panel or page heading; calendars toggle from a chip row). `projectIds` highlights those
  * projects' work and fades the rest.
  */
-export function CalendarView({ embedded = false, projectIds }: { embedded?: boolean; projectIds?: string[] } = {}) {
+export function CalendarView({ embedded = false, projectIds, initialMode, compact = false }: { embedded?: boolean; projectIds?: string[]; initialMode?: Mode; /** Just the day: no planning, copying or highlight controls. */ compact?: boolean } = {}) {
   const p = usePlanner()
   const nav = useNav()
-  const [mode, setMode] = useState<Mode>(() => (window.innerWidth < 700 ? 'day' : 'week'))
+  const [mode, setMode] = useState<Mode>(() => initialMode ?? (window.innerWidth < 700 ? 'day' : 'week'))
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()))
   const [events, setEvents] = useState<CalEvent[]>([])
   const [calError, setCalError] = useState<unknown>(null)
@@ -376,6 +376,7 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
             { value: 'month', label: 'Month' },
           ]}
         />
+        {!compact && (
         <select className="cal-focus" value={focus} onChange={(e) => setFocusKeep(e.target.value)} title="Highlight one project or workstream">
           <option value="">Show everything</option>
           {sortedProjects()
@@ -391,9 +392,12 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
               </optgroup>
             ))}
         </select>
+        )}
+        {!compact && (
         <button className="btn btn--primary" onClick={plan} title="Fill each workstream's time slots and project's sessions with their tasks, around your meetings">
           ✨ Plan my week
         </button>
+        )}
         {!embedded && (
         <button
           className="btn btn--sm"
@@ -406,9 +410,11 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
           ⬇ Excel / PDF
         </button>
         )}
+        {!compact && (
         <button className="btn btn--sm" onClick={() => setCopyOpen(true)} title="Copy planned work blocks to one of your Google calendars, after you confirm">
           📤 Copy to Google
         </button>
+        )}
         {embedded ? (
           <button className="btn btn--sm" onClick={() => nav.go({ name: 'calendar' })} title="Open the full calendar with the calendar list and unscheduled tasks">
             Full calendar ↗
@@ -428,7 +434,7 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
         </p>
       ) : calError ? (
         <p className="widget__error">{errorText(calError)}</p>
-      ) : googleMock() ? (
+      ) : googleMock() && !compact ? (
         <p className="settings__hint">Showing sample meetings — add a Google Client ID in ⚙ Global settings to use your calendar.</p>
       ) : null}
       {mode !== 'month' && !embedded && (
@@ -437,7 +443,7 @@ export function CalendarView({ embedded = false, projectIds }: { embedded?: bool
         </p>
       )}
 
-      {embedded && <CalendarChips projectId={homeProject} onConnect={() => void loadEvents(false)} />}
+      {embedded && !compact && <CalendarChips projectId={homeProject} onConnect={() => void loadEvents(false)} />}
       <div className={`cal-layout ${embedded ? 'cal-layout--embed' : ''}`}>
         <div className="cal-main">
           {mode === 'month' ? (

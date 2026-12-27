@@ -15,6 +15,7 @@ import { TaskRow } from '../components/TaskRow'
 import { WorkstreamColumn } from '../components/Board'
 import { Card, Empty, ProjectDot, Segmented, useNav } from '../ui'
 import { RoutineDialog } from '../components/RoutineDialog'
+import { CalendarView } from './CalendarView'
 import { routineProgress, toggleRoutineNow } from '../routines'
 import { CADENCE_LETTER, type Task } from '../types'
 
@@ -115,6 +116,9 @@ export function Today() {
         <button className="btn btn--primary" onClick={() => nav.quickAdd()}>
           + Quick add
         </button>
+      </div>
+      <div className="today__cal">
+        <CalendarView embedded compact initialMode="day" />
       </div>
       <div className="cols">
         <div className="cols__main">

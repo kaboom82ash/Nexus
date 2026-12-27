@@ -342,6 +342,22 @@ export function Home() {
           </label>
         </div>
       </div>
+      <SectionLinks
+        links={[
+          ['review', 'Weekly review', '🗓'],
+          ['today', 'Today', '☀️'],
+          ['notes', 'Notifications & Assistant', '🔔'],
+          ['launch', 'Shortcuts', '🚀'],
+          ['projects', 'Projects', '📁'],
+          ['routines', 'Open routines', '🔁'],
+          ['triage', triageCount ? `Triage ${triageCount}` : 'Triage', '📥'],
+        ]}
+      />
+      <Fold id="review" title="Weekly review" summary={reviewSub()}>
+        <section className="home-sec">
+          <ReviewView embedded />
+        </section>
+      </Fold>
       <Fold id="today" title="Today">
         <DayCard />
       </Fold>
@@ -467,11 +483,6 @@ export function Home() {
         <TriageList />
       </section>
       </Fold>
-      <Fold id="review" title="Weekly review" summary={reviewSub()}>
-        <section className="home-sec">
-          <ReviewView embedded />
-        </section>
-      </Fold>
     </div>
   )
 }
@@ -536,6 +547,26 @@ function readFolds(): Record<string, boolean> {
   } catch {
     return {}
   }
+}
+
+/** A row of links to each Dashboard section: opens it if folded and scrolls to it. */
+function SectionLinks({ links }: { links: [string, string, string][] }) {
+  return (
+    <nav className="hlinks" aria-label="Dashboard sections">
+      {links.map(([id, label, icon]) => (
+        <button
+          key={id}
+          className="hlinks__btn"
+          onClick={() => {
+            unfoldHomeSection(id)
+            requestAnimationFrame(() => document.querySelector(`[data-fold="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+          }}
+        >
+          <span aria-hidden>{icon}</span> {label}
+        </button>
+      ))}
+    </nav>
+  )
 }
 
 /** Opens a folded Dashboard section (the launchpad uses it before scrolling there). */

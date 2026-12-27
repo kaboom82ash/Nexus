@@ -733,6 +733,13 @@ device signed in to your planner account. It needs Supabase sign-in and the
 - **✓ Read** on an unread email marks the thread read in Gmail. The first time,
   Google asks you to allow Nexus to change mail (for the main sign-in, and
   once for each extra inbox). Nexus still never sends email.
+- **☀️ Today** is in the left menu on the web too (first item), like the
+  phone's Today tab. Both open with today's calendar on top (your meetings,
+  work blocks and slots; ← → to move a day, Week or Month to widen), then
+  overdue, due today, follow-ups, routines and call-backs.
+- The **Dashboard** has a row of links to every section at the top (it
+  stays in view as you scroll); a link opens a folded section and jumps to
+  it. **Weekly review** now sits first.
 - **Email inboxes** a project uses are set in its header's **Style & setup**,
   or from a workstream's header with **✉ Inboxes** (shared with its whole
   project). The project's email tiles show which inboxes they search.
