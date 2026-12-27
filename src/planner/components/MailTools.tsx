@@ -1,7 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ClaudeKeyMissing, draftReply, hasClaudeKey } from '../claude'
-import { GoogleAuthNeeded, archiveThread, createReplyDraft, getReplyContext, type ThreadSummary } from '../google'
+import { GoogleAuthNeeded, archiveThread, createReplyDraft, getReplyContext, type ReplyContext, type ThreadSummary } from '../google'
 import { allowChanges, canChange } from '../mailAccounts'
+
+/** How far back email lists look: days, or 0 for all. Remembered on this device. */
+const DAYS_KEY = 'nexus.planner.mailDays'
+const DAY_CHOICES = [7, 30, 60, 90, 0]
 
 const errText = (e: unknown) =>
   e instanceof GoogleAuthNeeded ? 'Google did not allow Nexus to change mail. Try again and allow it in the Google window.' : e instanceof ClaudeKeyMissing ? 'Add your Claude key in Settings first.' : e instanceof Error ? e.message : String(e)
@@ -9,10 +13,19 @@ const errText = (e: unknown) =>
 /** Shared email-list tools: show one sender's emails, archive, and pick emails to draft replies to. */
 export function useMailTools(baseQuery: string) {
   const [fromWho, setFromWho] = useState<{ name: string; email: string } | null>(null)
+  const [days, setDaysState] = useState<number>(() => {
+    const v = Number(localStorage.getItem(DAYS_KEY) ?? '0')
+    return DAY_CHOICES.includes(v) ? v : 0
+  })
+  const setDays = (d: number) => {
+    localStorage.setItem(DAYS_KEY, String(d))
+    setDaysState(d)
+  }
   const [archived, setArchived] = useState<Set<string>>(new Set())
   const [selecting, setSelecting] = useState(false)
   const [sel, setSel] = useState<Map<string, ThreadSummary>>(new Map())
   const [drafting, setDrafting] = useState(false)
+  const [replyFor, setReplyFor] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const ensure = async (account?: string) => {
     if (account && !canChange(account)) await allowChanges(account)
@@ -42,7 +55,9 @@ export function useMailTools(baseQuery: string) {
     fromWho,
     showFrom: (t: ThreadSummary) => t.fromEmail && setFromWho({ name: t.from || t.fromEmail, email: t.fromEmail }),
     clearFrom: () => setFromWho(null),
-    query: fromWho ? `from:${fromWho.email}` : baseQuery,
+    query: [fromWho ? `from:${fromWho.email}` : baseQuery, days ? `newer_than:${days}d` : ''].filter(Boolean).join(' '),
+    days,
+    setDays,
     visible: (threads: ThreadSummary[]) => threads.filter((t) => !archived.has(t.id)),
     archive,
     selecting,
@@ -65,6 +80,8 @@ export function useMailTools(baseQuery: string) {
     pickAll: (threads: ThreadSummary[]) => setSel(new Map(threads.map((t) => [t.id, t]))),
     drafting,
     setDrafting,
+    replyFor,
+    setReplyFor,
     ensure,
     err,
   }
@@ -112,6 +129,13 @@ export function MailToolbar({ tools, threads }: { tools: MailTools; threads: Thr
         </div>
       )}
       <div className="mtools__bar">
+        <div className="mtags mtools__days" role="group" aria-label="How far back">
+          {DAY_CHOICES.map((d) => (
+            <button key={d} className={`mtag ${tools.days === d ? 'is-on' : ''}`} aria-pressed={tools.days === d} onClick={() => tools.setDays(d)} title={d ? `Emails from the last ${d} days` : 'Emails from any date'}>
+              {d ? `${d}d` : 'All'}
+            </button>
+          ))}
+        </div>
         <button className={`btn btn--sm ${tools.selecting ? 'btn--primary' : ''}`} aria-pressed={tools.selecting} onClick={() => tools.setSelecting(!tools.selecting)}>
           ☑ {tools.selecting ? 'Done picking' : 'Pick emails'}
         </button>
@@ -219,6 +243,146 @@ function DraftReplies({ tools, items }: { tools: MailTools; items: ThreadSummary
               )
             })}
         </ul>
+      )}
+    </div>
+  )
+}
+
+/** "✍ Reply": Claude reads the thread and drafts a reply, shown under the email. */
+export function ReplyButton({ t, tools }: { t: ThreadSummary; tools: MailTools }) {
+  const on = tools.replyFor === t.id
+  return (
+    <button className={`btn btn--sm ${on ? 'btn--primary' : ''}`} aria-expanded={on} onClick={() => tools.setReplyFor(on ? null : t.id)} title="Claude reads the email thread and drafts a reply for you to check">
+      ✍ Reply
+    </button>
+  )
+}
+
+/** The reply drafted for one email, shown under its row. */
+export function RowReply({ t, tools, context }: { t: ThreadSummary; tools: MailTools; context?: string }) {
+  if (tools.replyFor !== t.id) return null
+  return <ReplyComposer threadId={t.id} account={t.account} url={t.url} context={context} onClose={() => tools.setReplyFor(null)} />
+}
+
+/**
+ * Reads an email thread, has Claude write a reply, and lets you edit it, ask for a
+ * rewrite, and save it as a draft in that Gmail thread. Nothing is sent or stored.
+ */
+export function ReplyComposer({ threadId, account, url, context, onClose }: { threadId: string; account?: string; url: string; context?: string; onClose: () => void }) {
+  const [phase, setPhase] = useState<'reading' | 'writing' | 'ready' | 'saving' | 'saved' | 'error'>('reading')
+  const [ctx, setCtx] = useState<ReplyContext | null>(null)
+  const [text, setText] = useState('')
+  const [note, setNote] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const stop = useRef<AbortController | null>(null)
+
+  const write = async (c: ReplyContext, instruction: string, previous?: string) => {
+    if (!hasClaudeKey()) {
+      setPhase('ready')
+      setErr('Add your Claude key in Settings so Claude can write the reply. You can still type one here and save it.')
+      return
+    }
+    setPhase('writing')
+    setErr(null)
+    const ac = new AbortController()
+    stop.current = ac
+    try {
+      setText(await draftReply({ subject: c.subject, messages: c.messages, to: c.to, instruction, context, previous, signal: ac.signal }))
+      setPhase('ready')
+    } catch (e) {
+      setErr(errText(e))
+      setPhase('ready')
+    } finally {
+      stop.current = null
+    }
+  }
+
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      try {
+        const c = await getReplyContext(threadId, account)
+        if (!live) return
+        setCtx(c)
+        await write(c, '')
+      } catch (e) {
+        if (!live) return
+        setErr(errText(e))
+        setPhase('error')
+      }
+    })()
+    return () => {
+      live = false
+      stop.current?.abort()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadId, account])
+
+  const save = async () => {
+    if (!ctx || !text.trim()) return
+    setPhase('saving')
+    setErr(null)
+    try {
+      if (account && !canChange(account)) await allowChanges(account)
+      await createReplyDraft(ctx, text.trim())
+      setPhase('saved')
+    } catch (e) {
+      setErr(errText(e))
+      setPhase('ready')
+    }
+  }
+
+  const busy = phase === 'reading' || phase === 'writing' || phase === 'saving'
+  return (
+    <div className="mreply">
+      <div className="mreply__head">
+        <b>✍ Reply{ctx ? ` to ${ctx.to.replace(/<.*>/, '').trim() || ctx.to}` : ''}</b>
+        <button className="btn btn--sm" onClick={onClose} aria-label="Close the reply">
+          ✕
+        </button>
+      </div>
+      {phase === 'reading' && <p className="small dim">📖 Reading the email thread…</p>}
+      {phase === 'writing' && (
+        <p className="small dim">
+          ✍ Claude is writing a reply to {ctx?.messages.length ?? 0} message{ctx?.messages.length === 1 ? '' : 's'}…{' '}
+          <button className="linkbtn" onClick={() => stop.current?.abort()}>
+            Stop
+          </button>
+        </p>
+      )}
+      {err && <p className="widget__error small">{err}</p>}
+      {ctx && phase !== 'reading' && (
+        <>
+          <textarea className="mreply__text" rows={8} value={text} onChange={(e) => setText(e.target.value)} disabled={busy || phase === 'saved'} aria-label="Reply" placeholder={phase === 'writing' ? 'Writing…' : 'Type the reply'} />
+          {phase !== 'saved' && (
+            <div className="mreply__redo">
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Change it: e.g. shorter, say no politely, suggest Tuesday" aria-label="How to change the reply" disabled={busy} onKeyDown={(e) => e.key === 'Enter' && note.trim() && void write(ctx, note, text)} />
+              <button className="btn btn--sm" disabled={busy || !hasClaudeKey()} onClick={() => void write(ctx, note, text || undefined)}>
+                ↻ {text ? 'Rewrite' : 'Write'}
+              </button>
+            </div>
+          )}
+          <div className="row wrap">
+            {phase === 'saved' ? (
+              <>
+                <span className="small">✓ Saved as a draft in the Gmail thread. Nothing was sent.</span>
+                <a className="btn btn--sm btn--primary" href={url} target="_blank" rel="noreferrer">
+                  Open in Gmail ↗
+                </a>
+              </>
+            ) : (
+              <>
+                <button className="btn btn--sm btn--primary" disabled={busy || !text.trim()} onClick={() => void save()}>
+                  {phase === 'saving' ? 'Saving…' : '💾 Save as Gmail draft'}
+                </button>
+                <button className="btn btn--sm" disabled={!text.trim()} onClick={() => void navigator.clipboard?.writeText(text)}>
+                  Copy
+                </button>
+                <span className="small dim">You check it and send it from Gmail.</span>
+              </>
+            )}
+          </div>
+        </>
       )}
     </div>
   )

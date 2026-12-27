@@ -4,7 +4,7 @@ import { createTask, createWorkstream, ensureContact, workstreamsOf } from '../a
 import { ByInbox, InboxBadge, ProjectInboxes } from './Inboxes'
 import { accountLabel, inboxesFor } from '../mailAccounts'
 import { GoogleAuthNeeded, googleMock, labelSearchTerm, listLabelsByInbox, markThreadRead, mergeLabels, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
-import { ArchiveButton, FromButton, MailToolbar, SelectBox, useMailTools } from './MailTools'
+import { ArchiveButton, FromButton, MailToolbar, ReplyButton, RowReply, SelectBox, useMailTools } from './MailTools'
 import { TagFilter, type TagPicks } from './TagFilter'
 import { PRIMARY, allowChanges, canChange } from '../mailAccounts'
 import { errorText, useAsync, useNav } from '../ui'
@@ -396,6 +396,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
               {isUnread(t) && (
                 <ReadButton t={t} onRead={markRead} />
               )}
+              <ReplyButton t={t} tools={tools} />
               <FromButton t={t} tools={tools} />
               <ArchiveButton t={t} tools={tools} />
               <button className={`btn btn--sm ${taskFor === t.id ? 'btn--primary' : ''}`} onClick={() => setTaskFor(taskFor === t.id ? null : t.id)} title="Make a task from this email, in a workstream you choose">
@@ -410,6 +411,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
                 📌
               </button>
             </div>
+            <RowReply t={t} tools={tools} context={`Project: ${project.name}${ws ? `, workstream: ${ws.name}` : ''}`} />
             {taskFor === t.id && <TaskFromEmail project={project} projectIds={projectIds} t={t} wsId={ws?.id} onDone={() => setTaskFor(null)} />}
           </div>
         ))} />

@@ -1,6 +1,7 @@
 import { inboxesFor } from '../mailAccounts'
 import { InboxBadge } from './Inboxes'
 import { MediaSummaries } from './MediaSummaries'
+import { ReplyComposer } from './MailTools'
 import { TaskMeetings } from '../views/Meetings'
 import { useState } from 'react'
 import { store, newId, usePlanner } from '../store'
@@ -545,6 +546,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
   const show = (k: Part) => (k === 'related' ? sec === 'context' : sec === 'do')
   const [sub, setSub] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
+  const [replyTo, setReplyTo] = useState<string | null>(null)
   const [when, setWhen] = useState(() => localStorage.getItem('nexus.planner.panelWhen') === '1')
   const [outOpen, setOutOpen] = useState(() => localStorage.getItem('nexus.planner.panelOutput') !== '0')
   const [routOpen, setRoutOpen] = useState(() => localStorage.getItem('nexus.planner.panelRoutine'))
@@ -553,6 +555,11 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
   const ws = p.get('workstreams', task.workstreamId)
   const repeatRoutine = task.routineId ? p.get('routineItems', task.routineId) : undefined
   const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
+  // Gmail threads linked to this task, newest first: Draft reply answers these.
+  const mailLinks = p
+    .list('links')
+    .filter((l) => l.taskId === task.id && l.kind === 'email' && l.source === 'gmail')
+    .sort((a, b) => String(b.meta.date ?? '').localeCompare(String(a.meta.date ?? '')))
   const counts = {
     emails: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email').length,
     files: p.list('links').filter((l) => l.taskId === task.id && l.kind === 'file').length,
@@ -716,9 +723,15 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
           >
             🗓 Schedule next free slot
           </button>
-          <a className="btn btn--sm" href={composeUrl(contacts.flatMap((c) => c!.emails.slice(0, 1)), task.title)} target="_blank" rel="noreferrer">
-            ✉ Draft email
-          </a>
+          {mailLinks.length > 0 ? (
+            <button className={`btn btn--sm ${replyTo ? 'btn--primary' : ''}`} aria-expanded={!!replyTo} onClick={() => setReplyTo(replyTo ? null : mailLinks[0].id)} title="Claude reads the linked email thread and drafts a reply">
+              ✍ Draft reply
+            </button>
+          ) : (
+            <a className="btn btn--sm" href={composeUrl(contacts.flatMap((c) => c!.emails.slice(0, 1)), task.title)} target="_blank" rel="noreferrer" title="No email linked to this task: opens a new Gmail message">
+              ✉ Draft email
+            </a>
+          )}
           <button
             className="btn btn--sm btn--danger"
             onClick={() => {
@@ -729,6 +742,30 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
             Delete
           </button>
         </div>
+        {replyTo && (() => {
+          const l = mailLinks.find((x) => x.id === replyTo) ?? mailLinks[0]
+          return (
+            <>
+              {mailLinks.length > 1 && (
+                <select value={l.id} onChange={(e) => setReplyTo(e.target.value)} aria-label="Which email to reply to">
+                  {mailLinks.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <ReplyComposer
+                key={l.id}
+                threadId={l.externalId}
+                account={(l.meta.account as string | undefined) || undefined}
+                url={l.url}
+                context={[`Task: ${task.title}`, task.notes?.trim() ? `Task notes: ${task.notes.trim().slice(0, 2000)}` : ''].filter(Boolean).join('\n')}
+                onClose={() => setReplyTo(null)}
+              />
+            </>
+          )
+        })()}
         </>)}
 
         {show('when') && (

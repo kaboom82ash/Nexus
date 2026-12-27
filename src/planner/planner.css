@@ -9388,3 +9388,14 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .mdrafts__head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .mdrafts__head b { flex: 1 1 100%; }
 .mdrafts__text { white-space: pre-line; line-height: 1.5; margin: 6px 0 0; }
+
+/* ---- Reply drafted by Claude under an email ---- */
+.mreply { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; padding: 12px; border-radius: 16px; border: 1px solid rgba(139,92,246,.45); background: rgba(139,92,246,.08); }
+.mreply__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mreply__text { width: 100%; min-height: 160px; line-height: 1.5; font-family: inherit; }
+.mreply__redo { display: flex; gap: 8px; align-items: center; }
+.mreply__redo input { flex: 1; min-width: 0; }
+.mtools__days { flex: 1 1 100%; margin: 0; }
+.mtools__days { display: flex; flex-wrap: nowrap; gap: 6px; }
+.mtools__days::before { content: '📅'; align-self: center; margin-right: 2px; }
+.mtools__days .mtag { flex: 1 1 0; justify-content: center; text-align: center; min-width: 0; padding-left: 8px; padding-right: 8px; }

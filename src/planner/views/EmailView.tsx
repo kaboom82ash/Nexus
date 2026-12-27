@@ -1,5 +1,5 @@
 import { ByInbox, InboxBadge } from '../components/Inboxes'
-import { ArchiveButton, FromButton, MailToolbar, SelectBox, useMailTools } from '../components/MailTools'
+import { ArchiveButton, FromButton, MailToolbar, ReplyButton, RowReply, SelectBox, useMailTools } from '../components/MailTools'
 import { TagFilter, type TagPicks } from '../components/TagFilter'
 import { PRIMARY, accountLabel, allInboxes, useMailAccounts } from '../mailAccounts'
 import { useEffect, useState } from 'react'
@@ -413,6 +413,7 @@ function FilterResults({ query }: { query: string }) {
               </a>
               <span className="row noprint">
                 {isUnread(t) && <ReadButton t={t} onRead={markRead} />}
+                <ReplyButton t={t} tools={tools} />
                 <FromButton t={t} tools={tools} />
                 <ArchiveButton t={t} tools={tools} />
                 <select
@@ -445,6 +446,7 @@ function FilterResults({ query }: { query: string }) {
                 {t.fromEmail && <ContactButton name={t.from} email={t.fromEmail} />}
               </span>
             </div>
+            <RowReply t={t} tools={tools} />
             {taskFor?.t.id === t.id && p.get('projects', taskFor.pid) && (
               <TaskFromEmail project={p.get('projects', taskFor.pid) as Project} projectIds={[taskFor.pid]} t={t} onDone={() => setTaskFor(null)} />
             )}

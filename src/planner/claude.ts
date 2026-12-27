@@ -359,6 +359,10 @@ export interface ReplyDraftInput {
   to: string
   /** What the person wants the reply to say, if anything. */
   instruction: string
+  /** Background from the planner, e.g. the task this email belongs to. */
+  context?: string
+  /** An earlier draft to improve, when rewriting. */
+  previous?: string
   signal?: AbortSignal
 }
 
@@ -378,8 +382,12 @@ export async function draftReply(input: ReplyDraftInput): Promise<string> {
     `Subject: ${input.subject}`,
     `Reply goes to: ${input.to}`,
     `The thread:\n\n${thread}`,
-    input.instruction.trim() ? `What I want the reply to say:\n${input.instruction.trim()}` : 'No extra instruction: answer the last message sensibly.',
-  ].join('\n\n')
+    input.context?.trim() ? `Background from my planner:\n${input.context.trim()}` : '',
+    input.previous?.trim() ? `Your earlier draft, to rewrite:\n${input.previous.trim()}` : '',
+    input.instruction.trim() ? `What I want the reply to say:\n${input.instruction.trim()}` : 'No extra instruction: read the thread and answer the last message sensibly.',
+  ]
+    .filter(Boolean)
+    .join('\n\n')
   try {
     const msg = await client.beta.messages
       .stream(

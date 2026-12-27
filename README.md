@@ -727,6 +727,14 @@ device signed in to your planner account. It needs Supabase sign-in and the
 - **✓ Read** on an unread email marks the thread read in Gmail. The first time,
   Google asks you to allow Nexus to change mail (for the main sign-in, and
   once for each extra inbox). Nexus still never sends email.
+- **✍ Reply** on an email reads the whole thread and has Claude draft a reply
+  under it. Edit it, ask for a change (shorter, say no politely, suggest a
+  day) with Rewrite, then Save as Gmail draft: it lands in that thread for you
+  to send. In a task, **✍ Draft reply** does the same for the task's linked
+  email, using the task and its notes as background (with no linked email,
+  Draft email still opens a new Gmail message).
+- **📅 7d, 30d, 60d, 90d, All** above each email list limits it to recent
+  mail. The choice is remembered on this device.
 - **🔍 From** on an email shows every email from that sender in the same list;
   ✕ Back to the list returns to the scan or filter.
 - **🗄 Archive** takes a thread out of the inbox in Gmail (it stays in All

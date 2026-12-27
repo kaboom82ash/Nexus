@@ -398,3 +398,83 @@ label:has(> input[type='radio']) {
     backdrop-filter: blur(14px) saturate(160%);
   }
 }
+
+/* ---- Clear glass, Apple style: see-through tiles over a softly lit backdrop ---- */
+/* Glass needs colour behind it: soft lights drift under the whole app. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: -10%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(38% 32% at 12% 8%, rgba(124, 92, 255, .38), transparent 70%),
+    radial-gradient(34% 30% at 92% 14%, rgba(34, 211, 238, .26), transparent 70%),
+    radial-gradient(40% 36% at 78% 88%, rgba(236, 72, 153, .24), transparent 70%),
+    radial-gradient(36% 34% at 8% 92%, rgba(59, 130, 246, .26), transparent 70%);
+  filter: blur(30px);
+}
+:root[data-theme='light'] body::before {
+  background:
+    radial-gradient(38% 32% at 12% 8%, rgba(167, 139, 250, .45), transparent 70%),
+    radial-gradient(34% 30% at 92% 14%, rgba(103, 232, 249, .45), transparent 70%),
+    radial-gradient(40% 36% at 78% 88%, rgba(249, 168, 212, .45), transparent 70%),
+    radial-gradient(36% 34% at 8% 92%, rgba(147, 197, 253, .45), transparent 70%);
+}
+:root {
+  --tile-glass: linear-gradient(160deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.05) 38%, rgba(255,255,255,.02) 70%, rgba(255,255,255,.06) 100%);
+  --tile-tint: rgba(16, 18, 32, .22);
+  --tile-border: rgba(255,255,255,.22);
+  --tile-shine: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(255,255,255,.06), inset 1px 0 0 rgba(255,255,255,.08), inset -1px 0 0 rgba(255,255,255,.04);
+  --tile-shadow: 0 18px 50px rgba(0,0,0,.32), 0 3px 10px rgba(0,0,0,.18);
+}
+:root[data-theme='light'] {
+  --tile-glass: linear-gradient(160deg, rgba(255,255,255,.75) 0%, rgba(255,255,255,.42) 45%, rgba(255,255,255,.30) 100%);
+  --tile-tint: rgba(255,255,255,.18);
+  --tile-border: rgba(255,255,255,.85);
+  --tile-shine: inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.4), inset 0 0 0 1px rgba(255,255,255,.25);
+  --tile-shadow: 0 18px 44px rgba(31,41,90,.12), 0 3px 10px rgba(31,41,90,.06);
+}
+.pl-card.pl-card,
+.pcard.pcard,
+.xtile.xtile,
+.wscol.wscol,
+.remcard.remcard,
+.daycard.daycard,
+.rev__card.rev__card,
+.wiz__tile.wiz__tile,
+.launch__tile.launch__tile,
+.modal__panel.modal__panel,
+.tagf__pop.tagf__pop {
+  -webkit-backdrop-filter: blur(30px) saturate(190%) brightness(1.05);
+  backdrop-filter: blur(30px) saturate(190%) brightness(1.05);
+  border-radius: 24px;
+}
+.pl-card.pl-card, .pcard.pcard, .xtile.xtile, .launch__tile.launch__tile { position: relative; }
+/* A light sheen across the top of each pane, like curved glass catching the light. */
+.pl-card.pl-card::after,
+.pcard.pcard::after,
+.xtile.xtile::after,
+.launch__tile.launch__tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,0) 28%);
+}
+:root[data-theme='light'] .pl-card.pl-card::after,
+:root[data-theme='light'] .pcard.pcard::after,
+:root[data-theme='light'] .xtile.xtile::after,
+:root[data-theme='light'] .launch__tile.launch__tile::after { background: linear-gradient(180deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 30%); }
+.pl-card.pl-card > .pl-card__head { border-radius: 24px 24px 0 0; background: transparent; border-bottom-color: rgba(255,255,255,.12); }
+/* The app's own frame goes see-through too, so the lights show behind everything. */
+.pmain, .planner { background: transparent; }
+.pnav.pnav { background: rgba(14, 16, 28, .35); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%); }
+:root[data-theme='light'] .pnav.pnav { background: rgba(255,255,255,.4); }
+@media (max-width: 760px) {
+  .pl-card.pl-card, .pcard.pcard, .wscol.wscol, .xtile.xtile {
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
+  }
+}
