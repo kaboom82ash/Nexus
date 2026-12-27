@@ -110,8 +110,8 @@ Deno.serve(async (req) => {
 
   // ---- extra Gmail inboxes (google_accounts) ----
   if (action === 'acct-list') {
-    const { data } = await admin.from('google_accounts').select('email, updated_at').eq('user_id', userId).order('email')
-    return json({ accounts: (data ?? []).map((r) => ({ email: r.email, updatedAt: r.updated_at })), ready: !!CLIENT_SECRET })
+    const { data } = await admin.from('google_accounts').select('email, scopes, updated_at').eq('user_id', userId).order('email')
+    return json({ accounts: (data ?? []).map((r) => ({ email: r.email, scopes: r.scopes ?? '', updatedAt: r.updated_at })), ready: !!CLIENT_SECRET })
   }
 
   if (action === 'acct-remove') {
