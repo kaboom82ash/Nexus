@@ -743,6 +743,11 @@ device signed in to your planner account. It needs Supabase sign-in and the
   hours are planned. If meetings leave less than that inside work hours, it
   goes on to 7pm. Book a session, skip it, or book them all at once.
 - The calendar's time line and entries are bigger and easier to read.
+- **Dashboard sections start collapsed**, each showing a picture summary:
+  review steps, today's progress ring and booked hours, notifications by
+  day, shortcut counts, projects by open tasks and freshness, routines due
+  and missed, and triage by type. Click a summary (or its title) to open the
+  full section; each remembers whether you left it open.
 - The **Dashboard** has a row of links to every section at the top (it
   stays in view as you scroll); a link opens a folded section and jumps to
   it. **Weekly review** now sits first.

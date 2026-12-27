@@ -34,6 +34,11 @@ function readReview(): ReviewState {
 function writeReview(s: ReviewState) {
   localStorage.setItem(REVIEW_KEY, JSON.stringify(s))
 }
+/** Where the weekly review stands: steps done, of how many, and when it was last finished. */
+export function reviewProgress(): { step: number; total: number; titles: string[]; icons: string[]; lastAt: string | null } {
+  const r = readReview()
+  return { step: Math.min(r.step, STEPS.length), total: STEPS.length, titles: STEPS.map((s) => s.title), icons: STEPS.map((s) => s.icon), lastAt: r.lastAt }
+}
 export function lastReviewAt(): string | null {
   return readReview().lastAt
 }

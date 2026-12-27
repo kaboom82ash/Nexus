@@ -9507,3 +9507,35 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .tsess__task:hover { border-color: var(--pc, var(--accent)); }
 .tsess__tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tsess__acts { gap: 6px; margin-top: 2px; }
+
+/* Dashboard: picture summaries on folded sections */
+.hfold__graphic { margin-top: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg-elev); cursor: pointer; transition: border-color .15s, transform .15s; }
+.hfold__graphic:hover { border-color: var(--accent); transform: translateY(-1px); }
+.hfold.is-folded:has(.hfold__graphic) .hfold__bar { border: 0; background: none; padding: 4px 2px; }
+.hsum { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.hsum__stats { display: flex; gap: 18px; flex-wrap: wrap; }
+.hsum__stat { display: flex; flex-direction: column; line-height: 1.1; min-width: 56px; }
+.hsum__stat b { font-size: 24px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.hsum__stat span { font-size: 12px; color: var(--text-dim); }
+.hsum__stat.is-warn b { color: #fb923c; }
+.hsum__stat.is-good b { color: #4ade80; }
+.hsum__stat.is-dim b { color: var(--text-dim); }
+.hsum__col { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 8px; }
+.hsum__stack { display: flex; gap: 2px; border-radius: 99px; overflow: hidden; background: rgba(127,127,127,.18); }
+.hsum__stack > span { min-width: 4px; }
+.hsum__legend, .hsum__lights { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-dim); align-items: center; }
+.hsum__legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 3px; }
+.hsum__steps { display: flex; gap: 6px; }
+.hsum__step { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(127,127,127,.16); border: 1px solid var(--border); font-size: 16px; opacity: .7; }
+.hsum__step.is-done { background: #22c55e; color: #fff; border-color: #22c55e; opacity: 1; font-weight: 700; }
+.hsum__step.is-now { border: 2px solid var(--accent); opacity: 1; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+.hsum__meter { flex: 1; min-width: 180px; position: relative; height: 22px; border-radius: 99px; background: rgba(127,127,127,.18); overflow: hidden; }
+.hsum__meter > span { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #6366f1, #38bdf8); }
+.hsum__meter small { position: relative; display: block; text-align: center; line-height: 22px; font-size: 12px; font-weight: 600; }
+.hsum__spark { display: flex; align-items: flex-end; gap: 4px; height: 40px; flex: 1; min-width: 120px; max-width: 260px; }
+.hsum__spark > span { flex: 1; border-radius: 4px 4px 1px 1px; background: linear-gradient(180deg, #f59e0b, #f97316); }
+.hsum__bubbles { display: flex; gap: 10px; flex-wrap: wrap; }
+.hsum__bubble { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 62px; padding: 8px 6px; border-radius: 14px; background: rgba(127,127,127,.12); font-size: 18px; }
+.hsum__bubble b { font-size: 15px; }
+.hsum__bubble small { font-size: 11px; color: var(--text-dim); }
+@media (max-width: 760px) { .hsum { gap: 12px; } .hsum__stat b { font-size: 20px; } .hsum__steps { gap: 4px; } .hsum__step { width: 32px; height: 32px; font-size: 14px; } }

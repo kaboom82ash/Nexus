@@ -35,6 +35,7 @@ function reviewSub(): string {
 }
 import { HomeNotices } from '../components/Notifications'
 import { DayCard } from '../components/DayFlow'
+import { NoticesSummary, ProjectsSummary, ReviewSummary, RoutinesSummary, ShortcutsSummary, TodaySummary, TriageSummary } from '../components/HomeSummaries'
 
 function nextSession(projectId: string): Date | null {
   const now = Date.now()
@@ -353,23 +354,23 @@ export function Home() {
           ['triage', triageCount ? `Triage ${triageCount}` : 'Triage', '📥'],
         ]}
       />
-      <Fold id="review" title="Weekly review" summary={reviewSub()}>
+      <Fold id="review" title="Weekly review" summary={reviewSub()} graphic={<ReviewSummary />}>
         <section className="home-sec">
           <ReviewView embedded />
         </section>
       </Fold>
-      <Fold id="today" title="Today">
+      <Fold id="today" title="Today" graphic={<TodaySummary />}>
         <DayCard />
       </Fold>
-      <Fold id="notes" title="Notifications & Assistant" summary={dueNow ? `${dueNow} up now` : 'nothing up'}>
+      <Fold id="notes" title="Notifications & Assistant" summary={dueNow ? `${dueNow} up now` : 'nothing up'} graphic={<NoticesSummary />}>
         <HomeNotices />
       </Fold>
       <TimeByProject />
-      <Fold id="launch" title="Shortcuts" summary="Add tasks, Today, This week, Master list, Triage, Review…">
+      <Fold id="launch" title="Shortcuts" summary="Add tasks, Today, This week, Master list, Triage, Review…" graphic={<ShortcutsSummary />}>
         <Launchpad />
       </Fold>
       <Onboarding />
-      <Fold id="projects" title="Projects" summary={`${projects.length} project${projects.length === 1 ? '' : 's'}`}>
+      <Fold id="projects" title="Projects" summary={`${projects.length} project${projects.length === 1 ? '' : 's'}`} graphic={<ProjectsSummary projectIds={projects.map((x) => x.id)} />}>
       {projects.length === 0 ? (
         <Empty icon="📁" title="No projects yet">
           Type a name above and press Enter, or import your Evernote list in Settings.
@@ -469,12 +470,12 @@ export function Home() {
         </>
       )}
       </Fold>
-      <Fold id="routines" title="Open routines">
+      <Fold id="routines" title="Open routines" graphic={<RoutinesSummary />}>
         <div className="home-below">
           <OpenRoutinesCard personalOnly />
         </div>
       </Fold>
-      <Fold id="triage" title="Triage" summary={triageCount ? `${triageCount} waiting` : 'all clear'}>
+      <Fold id="triage" title="Triage" summary={triageCount ? `${triageCount} waiting` : 'all clear'} graphic={<TriageSummary />}>
       <section className="home-sec" id="home-triage">
         <div className="home-sec__head">
           <h3>📥 Triage</h3>
@@ -540,7 +541,7 @@ function SubProjects({
 
 /* ---------- Foldable sections ---------- */
 
-const FOLD_KEY = 'nexus.planner.homeFolds.v1'
+const FOLD_KEY = 'nexus.planner.homeFolds.v2'
 function readFolds(): Record<string, boolean> {
   try {
     return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') ?? {}
@@ -575,8 +576,9 @@ export function unfoldHomeSection(id: string) {
 }
 
 /** A Dashboard section with a fold line above it; folded, only the line and its summary show. Remembered per section. */
-function Fold({ id, title, summary, children }: { id: string; title: string; summary?: React.ReactNode; children: React.ReactNode }) {
-  const [folded, setFoldedState] = useState(() => !!readFolds()[id])
+function Fold({ id, title, summary, graphic, children }: { id: string; title: string; summary?: React.ReactNode; graphic?: React.ReactNode; children: React.ReactNode }) {
+  // Sections start folded, showing their picture summary; each remembers once you open or close it.
+  const [folded, setFoldedState] = useState(() => readFolds()[id] ?? true)
   const setFolded = (v: boolean) => {
     setFoldedState(v)
     localStorage.setItem(FOLD_KEY, JSON.stringify({ ...readFolds(), [id]: v }))
@@ -595,6 +597,11 @@ function Fold({ id, title, summary, children }: { id: string; title: string; sum
         <span className="hfold__title">{title}</span>
         {folded && summary ? <span className="hfold__sum">{summary}</span> : null}
       </button>
+      {folded && graphic ? (
+        <div className="hfold__graphic" role="button" tabIndex={0} title="Open this section" onClick={() => setFolded(false)} onKeyDown={(e) => e.key === 'Enter' && setFolded(false)}>
+          {graphic}
+        </div>
+      ) : null}
       {!folded && children}
     </div>
   )
