@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Modal } from '../../components/Modal'
 import { store, usePlanner } from '../store'
 import { createTask, ensureContact } from '../actions'
+import { buildMailQuery, criteriaIsSet } from './ProjectMailSearch'
 import { searchThreads, type ThreadSummary } from '../google'
 import { inboxesFor } from '../mailAccounts'
 import { ByInbox, InboxBadge } from './Inboxes'
@@ -67,6 +68,8 @@ function markSeen(wsId: string) {
 
 /** The Gmail search for a workstream, or '' when no one is attached to it yet. */
 export function wsMailQuery(wsId: string): string {
+  const own = store.get('workstreams', wsId)?.mailCriteria
+  if (criteriaIsSet(own)) return buildMailQuery(own!, [])
   const tasks = store.list('tasks').filter((t) => t.workstreamId === wsId)
   const ids = new Set(tasks.map((t) => t.id))
   const people = new Set<string>()

@@ -16,6 +16,7 @@ import { currentAccessToken, getSupabaseConfig, onSupabaseSignedIn } from './syn
 
 export const PRIMARY = 'primary'
 const GMAIL_READ = 'https://www.googleapis.com/auth/gmail.readonly'
+export const GMAIL_MODIFY = 'https://www.googleapis.com/auth/gmail.modify'
 const LIST_KEY = 'nexus.planner.mailAccounts.v1'
 const COLORS = ['#22d3ee', '#f472b6', '#a3e635', '#fb923c', '#a78bfa', '#facc15']
 
@@ -24,6 +25,8 @@ export interface MailAccount {
   /** Short name shown on emails ("Work", "Side gig"). */
   label: string
   color: string
+  /** Allowed to change mail too (mark read), not only read it. */
+  canChange?: boolean
 }
 
 function read(): MailAccount[] {
@@ -159,6 +162,13 @@ export async function addAccount(): Promise<string> {
     set([...accounts, { email, label: `Inbox ${accounts.length + 2}`, color: COLORS[accounts.length % COLORS.length] }])
     return email
   }
+  const { email } = await signInInbox(GMAIL_READ)
+  if (!accounts.some((a) => a.email === email)) set([...accounts, { email, label: email.split('@')[0], color: COLORS[accounts.length % COLORS.length] }])
+  return email
+}
+
+/** One Google window for an inbox: returns its address and keeps its token. */
+async function signInInbox(scope: string, hint?: string): Promise<{ email: string; scope: string }> {
   if (isNative) throw new Error('Add inboxes once on the Nexus website (Settings), then reopen the app: they work on every device on your account.')
   const clientId = getClientId()
   if (!clientId) throw new Error('Set the Google Client ID in Settings first.')
@@ -169,19 +179,37 @@ export async function addAccount(): Promise<string> {
   const code = await new Promise<string>((resolve, reject) => {
     init({
       client_id: clientId,
-      scope: GMAIL_READ,
+      scope,
       ux_mode: 'popup',
+      ...(hint ? { login_hint: hint } : {}),
       // Always show the account chooser, and ask consent so Google issues a long-lived key.
       prompt: 'select_account consent',
       callback: (r) => (r.code ? resolve(r.code) : reject(new Error(r.error_description || r.error || 'Google sign-in was cancelled'))),
       error_callback: (e) => reject(new Error(e?.message || e?.type || 'Google sign-in was closed')),
-    }).requestCode()
+    } as Parameters<typeof init>[0]).requestCode()
   })
   const d = await call({ action: 'acct-exchange', code, clientId })
   const email = String(d.email)
   tokens.set(email, { token: String(d.access_token), until: Date.now() + (Number(d.expires_in) || 3600) * 1000 })
-  if (!accounts.some((a) => a.email === email)) set([...accounts, { email, label: email.split('@')[0], color: COLORS[accounts.length % COLORS.length] }])
-  return email
+  return { email, scope: String(d.scope ?? '') }
+}
+
+/** Whether an inbox may change mail (mark read). The main sign-in asks Google when needed. */
+export function canChange(email: string | undefined): boolean {
+  if (!email || email === PRIMARY) return true
+  return !!accounts.find((a) => a.email === email)?.canChange
+}
+
+/** One Google window to let an extra inbox change mail too (mark read). */
+export async function allowChanges(email: string): Promise<void> {
+  if (isMockMode()) {
+    set(accounts.map((a) => (a.email === email ? { ...a, canChange: true } : a)))
+    return
+  }
+  const r = await signInInbox(`${GMAIL_READ} ${GMAIL_MODIFY}`, email)
+  if (r.email !== email) throw new Error(`That was ${r.email}. Pick ${email} in the Google window.`)
+  if (!r.scope.includes(GMAIL_MODIFY)) throw new Error('Google did not allow changes. Tick the Gmail box in the Google window and try again.')
+  set(accounts.map((a) => (a.email === email ? { ...a, canChange: true } : a)))
 }
 
 export async function removeAccount(email: string): Promise<void> {
@@ -203,8 +231,11 @@ export async function removeAccount(email: string): Promise<void> {
 export async function refreshAccounts(): Promise<void> {
   if (isMockMode()) return
   const d = await call({ action: 'acct-list' })
-  const list = (d.accounts as { email: string }[] | undefined) ?? []
-  const keep = list.map((r, i) => accounts.find((a) => a.email === r.email) ?? { email: r.email, label: r.email.split('@')[0], color: COLORS[(accounts.length + i) % COLORS.length] })
+  const list = (d.accounts as { email: string; scopes?: string }[] | undefined) ?? []
+  const keep = list.map((r, i) => ({
+    ...(accounts.find((a) => a.email === r.email) ?? { email: r.email, label: r.email.split('@')[0], color: COLORS[(accounts.length + i) % COLORS.length] }),
+    canChange: (r.scopes ?? '').includes(GMAIL_MODIFY),
+  }))
   set(keep)
 }
 

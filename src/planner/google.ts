@@ -10,6 +10,7 @@ import { PRIMARY, accountToken, dropAccountToken } from './mailAccounts'
 
 export const SCOPES = {
   gmail: 'https://www.googleapis.com/auth/gmail.readonly',
+  gmailModify: 'https://www.googleapis.com/auth/gmail.modify',
   calendarRead: 'https://www.googleapis.com/auth/calendar.readonly',
   calendarWrite: 'https://www.googleapis.com/auth/calendar.events',
   drive: 'https://www.googleapis.com/auth/drive.readonly',
@@ -180,9 +181,13 @@ export async function searchThreads(query: string, max = 8, interactive = false,
 }
 
 /** Sample threads, marked as coming from an extra inbox (ids kept apart). */
+/** Sample threads marked read in this session. */
+const mockRead = new Set<string>()
+
 function tagMock(list: ThreadSummary[], account?: string): ThreadSummary[] {
-  if (!account) return list
-  return list.map((t) => ({ ...t, id: `${t.id}~${account}`, account, date: new Date(new Date(t.date).getTime() - 3600_000).toISOString() }))
+  const read = (t: ThreadSummary) => (mockRead.has(t.id) ? { ...t, labelIds: (t.labelIds ?? []).filter((l) => l !== 'UNREAD') } : t)
+  if (!account) return list.map(read)
+  return list.map((t) => ({ ...t, id: `${t.id}~${account}`, account, date: new Date(new Date(t.date).getTime() - 3600_000).toISOString() })).map(read)
 }
 
 /** Gmail's link to a thread in the right inbox. */
@@ -302,6 +307,26 @@ export function tagsQuery(labels: GmailLabel[], names: string[]): string {
   const ls = names.map((n) => labels.find((l) => l.name === n)).filter(Boolean) as GmailLabel[]
   if (!ls.length) return ''
   return ls.length === 1 ? labelSearchTerm(ls[0]) : `{${ls.map(labelSearchTerm).join(' ')}}`
+}
+
+/**
+ * Mark a whole thread read in Gmail. Needs permission to change mail: the main
+ * sign-in asks Google for it the first time; an extra inbox must be allowed
+ * first (mailAccounts.allowChanges).
+ */
+export async function markThreadRead(threadId: string, account?: string): Promise<void> {
+  if (googleMock()) {
+    mockRead.add(threadId)
+    return
+  }
+  const id = threadId.split('~')[0]
+  await gfetch<unknown>(
+    SCOPES.gmailModify,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}/modify`,
+    true,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ removeLabelIds: ['UNREAD'] }) },
+    account && account !== PRIMARY ? account : undefined,
+  )
 }
 
 /** How a label is written in a Gmail search. */

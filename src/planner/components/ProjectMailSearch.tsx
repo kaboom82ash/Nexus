@@ -3,13 +3,13 @@ import { store, usePlanner } from '../store'
 import { createTask, createWorkstream, ensureContact, workstreamsOf } from '../actions'
 import { ByInbox, InboxBadge, ProjectInboxes } from './Inboxes'
 import { accountLabel, inboxesFor } from '../mailAccounts'
-import { GoogleAuthNeeded, googleMock, labelSearchTerm, listLabelsByInbox, mergeLabels, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
+import { GoogleAuthNeeded, googleMock, labelSearchTerm, listLabelsByInbox, markThreadRead, mergeLabels, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
 import { TagFilter, type TagPicks } from './TagFilter'
-import { PRIMARY } from '../mailAccounts'
+import { PRIMARY, allowChanges, canChange } from '../mailAccounts'
 import { errorText, useAsync, useNav } from '../ui'
 import { linkThread } from './TaskPanel'
 import { isTagged, tagEmail } from './ProjectEmails'
-import type { MailCriteria, Priority, Project } from '../types'
+import type { MailCriteria, Priority, Project, Workstream } from '../types'
 
 /**
  * The project's inbox scan: saved criteria (senders, words, labels, filters)
@@ -41,14 +41,16 @@ export function buildMailQuery(c: MailCriteria, labels: GmailLabel[]): string {
   return parts.join(' ')
 }
 
-function CriteriaEditor({ project, labels, onDone }: { project: Project; labels: GmailLabel[]; onDone: () => void }) {
-  const start = project.mailCriteria ?? { ...EMPTY, extra: project.gmailQuery ?? '' }
+function CriteriaEditor({ project, ws, labels, onDone }: { project: Project; ws?: Workstream; labels: GmailLabel[]; onDone: () => void }) {
+  const own = ws ? ws.mailCriteria : project.mailCriteria
+  const start = own ?? { ...EMPTY, extra: ws ? '' : project.gmailQuery ?? '' }
   const [c, setC] = useState<MailCriteria>(start)
   const [fromText, setFromText] = useState(start.from.join(', '))
   const cur = { ...c, from: fromText.split(/[,;\s]+/).filter(Boolean) }
   const set = (x: Partial<MailCriteria>) => setC({ ...c, ...x })
   const save = () => {
-    store.patch('projects', project.id, { mailCriteria: { ...cur, defaultWorkstreamId: project.mailCriteria?.defaultWorkstreamId ?? null } }, 'Saved email scan')
+    if (ws) store.patch('workstreams', ws.id, { mailCriteria: { ...cur, defaultWorkstreamId: ws.id } }, 'Saved email scan')
+    else store.patch('projects', project.id, { mailCriteria: { ...cur, defaultWorkstreamId: project.mailCriteria?.defaultWorkstreamId ?? null } }, 'Saved email scan')
     onDone()
   }
   return (
@@ -106,11 +108,12 @@ function CriteriaEditor({ project, labels, onDone }: { project: Project; labels:
         <button className="btn btn--sm btn--ghost" onClick={onDone}>
           Cancel
         </button>
-        {criteriaIsSet(project.mailCriteria) && (
+        {criteriaIsSet(own) && (
           <button
             className="btn btn--sm btn--ghost"
             onClick={() => {
-              store.patch('projects', project.id, { mailCriteria: null }, 'Cleared email scan')
+              if (ws) store.patch('workstreams', ws.id, { mailCriteria: null }, 'Cleared email scan')
+              else store.patch('projects', project.id, { mailCriteria: null }, 'Cleared email scan')
               onDone()
             }}
           >
@@ -123,11 +126,11 @@ function CriteriaEditor({ project, labels, onDone }: { project: Project; labels:
 }
 
 /** "+ Task" from an email: choose the workstream (and priority); remembered per project. */
-export function TaskFromEmail({ project, projectIds, t, onDone }: { project: Project; projectIds: string[]; t: ThreadSummary; onDone: () => void }) {
+export function TaskFromEmail({ project, projectIds, t, onDone, wsId: fixedWs }: { project: Project; projectIds: string[]; t: ThreadSummary; onDone: () => void; /** Start on this workstream (a workstream's own scan). */ wsId?: string }) {
   const p = usePlanner()
   const nav = useNav()
   const groups = projectIds.map((pid) => ({ pr: p.get('projects', pid), ws: workstreamsOf(pid) })).filter((g) => g.pr)
-  const remembered = project.mailCriteria?.defaultWorkstreamId
+  const remembered = fixedWs ?? project.mailCriteria?.defaultWorkstreamId
   const first = groups.flatMap((g) => g.ws).find((w) => w.id === remembered) ?? groups[0]?.ws[0]
   const [wsId, setWsId] = useState(first?.id ?? '__new')
   const [newName, setNewName] = useState('')
@@ -141,7 +144,7 @@ export function TaskFromEmail({ project, projectIds, t, onDone }: { project: Pro
       const contact = t.fromEmail ? ensureContact(t.from || t.fromEmail, t.fromEmail) : null
       const task = createTask({ title: title.trim(), projectId: ws.projectId, workstreamId: ws.id, priority: prio, contactIds: contact ? [contact.id] : [], notes: t.snippet })
       linkThread(task, t)
-      store.patch('projects', project.id, { mailCriteria: { ...(project.mailCriteria ?? EMPTY), defaultWorkstreamId: ws.id } })
+      if (!fixedWs) store.patch('projects', project.id, { mailCriteria: { ...(project.mailCriteria ?? EMPTY), defaultWorkstreamId: ws.id } })
       return task.id
     })
     onDone()
@@ -194,7 +197,34 @@ export function TaskFromEmail({ project, projectIds, t, onDone }: { project: Pro
   )
 }
 
-export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { project: Project; projectIds: string[]; /** Used when no scan is saved yet. */ fallbackQuery: string }) {
+/** Mark-read state for a list of emails: unread until marked, and the last error. */
+export function useMarkRead() {
+  const [readNow, setReadNow] = useState<Set<string>>(new Set())
+  const [readErr, setReadErr] = useState<string | null>(null)
+  const isUnread = (t: ThreadSummary) => !!t.labelIds?.includes('UNREAD') && !readNow.has(t.id)
+  const markRead = async (t: ThreadSummary) => {
+    setReadErr(null)
+    try {
+      if (t.account && !canChange(t.account)) await allowChanges(t.account)
+      await markThreadRead(t.id, t.account)
+      setReadNow((s) => new Set(s).add(t.id))
+    } catch (e) {
+      setReadErr(e instanceof GoogleAuthNeeded ? 'Google did not allow Nexus to change mail. Try again and allow it in the Google window.' : errorText(e))
+    }
+  }
+  return { isUnread, markRead, readErr }
+}
+
+/** "✓ Read" for an unread email. */
+export function ReadButton({ t, onRead }: { t: ThreadSummary; onRead: (t: ThreadSummary) => void }) {
+  return (
+    <button className="btn btn--sm" onClick={() => onRead(t)} title={canChange(t.account) ? 'Mark read in Gmail' : 'Mark read in Gmail (asks Google once to allow changes for this inbox)'}>
+      ✓ Read
+    </button>
+  )
+}
+
+export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws }: { project: Project; projectIds: string[]; /** Used when no scan is saved yet. */ fallbackQuery: string; /** A workstream's own scan instead of the project's. */ ws?: Workstream }) {
   usePlanner()
   const [interactive, setInteractive] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -207,8 +237,9 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
   const labelsRes = useAsync(() => listLabelsByInbox(interactive, inboxes), [interactive, inboxKey])
   const byInbox = useMemo(() => labelsRes.data ?? {}, [labelsRes.data])
   const labels = useMemo(() => mergeLabels(byInbox), [byInbox])
-  const saved = criteriaIsSet(project.mailCriteria)
-  const query = saved ? buildMailQuery(project.mailCriteria!, labels) : fallbackQuery
+  const own = ws ? ws.mailCriteria : project.mailCriteria
+  const saved = criteriaIsSet(own)
+  const query = saved ? buildMailQuery(own!, labels) : fallbackQuery
   const base = query
   // Each inbox's own tag picks, as extra search words for that inbox only.
   const extraFor: Record<string, string> = Object.fromEntries(inboxes.map((a) => [a, tagsQuery(byInbox[a] ?? [], picks[a] ?? [])]).filter(([, q]) => q))
@@ -220,6 +251,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
   const res = useAsync(() => searchThreadsPage(query, PAGE, tokens[page], interactive, inboxes, extraFor), [query, page, tokens[page], interactive, inboxKey, extraKey])
   // Tags on each email come from its own inbox's labels.
   const labelOf = (account: string | undefined, id: string) => (byInbox[account || PRIMARY] ?? []).find((l) => l.id === id)
+  const { isUnread, markRead, readErr } = useMarkRead()
   const threads = res.data?.threads ?? []
   const next = res.data?.next ?? null
   const estimate = res.data?.estimate ?? 0
@@ -237,19 +269,20 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
   return (
     <div className="pmailsearch">
       <div className="pmail__head pmailsearch__head">
-        <span>🔎 Inbox scan for this project</span>
+        <span>🔎 Inbox scan for this {ws ? 'workstream' : 'project'}</span>
         <button className={`btn btn--sm ${editing ? 'btn--primary' : ''}`} onClick={() => setEditing(!editing)} aria-expanded={editing}>
           ✎ {saved ? 'Edit scan' : 'Set up scan'}
         </button>
       </div>
       {editing ? (
-        <CriteriaEditor project={project} labels={labels} onDone={() => setEditing(false)} />
+        <CriteriaEditor project={project} ws={ws} labels={labels} onDone={() => setEditing(false)} />
       ) : (
         <div className="small dim pmailsearch__q" title="The Gmail search this project runs">
-          {saved ? 'Saved scan' : 'No scan saved yet, using'}: <code>{base || '(everything)'}</code>
+          {saved ? 'Saved scan' : ws ? 'No scan saved yet, using the people on its tasks' : 'No scan saved yet, using'}: <code>{base || '(everything)'}</code>
         </div>
       )}
       <ProjectInboxes projectId={project.id} />
+      {readErr && <p className="widget__error small">{readErr}</p>}
       {res.data?.failed?.map((f) => (
         <p key={f.account} className="widget__error small">
           {accountLabel(f.account)}: {f.message}
@@ -270,11 +303,11 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
       {res.loading && <p className="small dim">Searching…</p>}
       <div className="pmailsearch__list">
         <ByInbox items={threads} inboxOf={(t) => t.account} render={(part) => part.map((t) => (
-          <div key={t.id} className="mailrow mailrow--compact pmailsearch__row">
+          <div key={t.id} className={`mailrow mailrow--compact pmailsearch__row ${isUnread(t) ? 'is-unread' : ''}`}>
             <div className="pmailsearch__line">
               <a className="mailrow__main" href={t.url} target="_blank" rel="noreferrer">
                 <div className="mailrow__subject">
-                  {t.labelIds?.includes('UNREAD') && <span className="munread" title="Unread" aria-label="Unread" />}
+                  {isUnread(t) && <span className="munread" title="Unread" aria-label="Unread" />}
                   {t.subject}
                   <InboxBadge account={t.account} />
                 </div>
@@ -291,6 +324,9 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
                     ))}
                 </div>
               </a>
+              {isUnread(t) && (
+                <ReadButton t={t} onRead={markRead} />
+              )}
               <button className={`btn btn--sm ${taskFor === t.id ? 'btn--primary' : ''}`} onClick={() => setTaskFor(taskFor === t.id ? null : t.id)} title="Make a task from this email, in a workstream you choose">
                 + Task
               </button>
@@ -303,7 +339,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery }: { proj
                 📌
               </button>
             </div>
-            {taskFor === t.id && <TaskFromEmail project={project} projectIds={projectIds} t={t} onDone={() => setTaskFor(null)} />}
+            {taskFor === t.id && <TaskFromEmail project={project} projectIds={projectIds} t={t} wsId={ws?.id} onDone={() => setTaskFor(null)} />}
           </div>
         ))} />
         {res.data && threads.length === 0 && <p className="settings__hint">No matching emails.</p>}

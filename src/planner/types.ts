@@ -136,6 +136,8 @@ export interface Workstream extends Base {
   starred?: boolean | null
   /** An emoji shown beside the name. */
   icon?: string | null
+  /** The workstream's own email scan (same shape as a project's). */
+  mailCriteria?: MailCriteria | null
 }
 
 export interface Subtask {

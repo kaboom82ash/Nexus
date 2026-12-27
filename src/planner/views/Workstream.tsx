@@ -12,7 +12,8 @@ import { Gantt } from './Timeline'
 import { Card, Empty, InlineText, ProgressBar, ProjectDot, Segmented, useNav } from '../ui'
 import { Bookmarks } from '../components/Bookmarks'
 import { BlockedBadge, WsLinks } from '../components/WsLinks'
-import { WsMailIcon, WsMailList, useMailVersion, wsFreshCount } from '../components/WsMail'
+import { WsMailIcon, useMailVersion, wsFreshCount, wsMailQuery } from '../components/WsMail'
+import { ProjectMailSearch } from '../components/ProjectMailSearch'
 import { WorkLog, workLogEntries } from '../components/WorkLog'
 import { useTileDrag } from '../components/TileDrag'
 import { Quicklinks } from '../components/ProjectHeader'
@@ -219,8 +220,7 @@ export function WorkstreamView({ id }: { id: string }) {
                 })} />
               </div>
             )}
-            <div className="pmail__head">✉ Recent</div>
-            <WsMailList wsId={id} compact />
+            <ProjectMailSearch project={pr} projectIds={[pr.id]} ws={ws} fallbackQuery={wsMailQuery(id)} />
           </>
         )
       case 'slots':

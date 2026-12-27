@@ -9290,3 +9290,13 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
   .tagf__pop { position: fixed; left: 8px; right: 8px; top: auto; bottom: 90px; max-height: 70vh; overflow-y: auto; }
   .tagf__cols { grid-template-columns: 1fr; }
 }
+
+/* ---- Email rows: bigger text, inbox and tags on every row ---- */
+.planner .mailrow .mailrow__subject { font-size: 16px; line-height: 1.35; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.planner .mailrow .mailrow__meta { font-size: 13.5px; line-height: 1.5; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; }
+.planner .mailrow .mtag--sm { font-size: 12.5px; padding: 2px 9px; }
+.planner .mailrow .inboxbadge { font-size: 12.5px; }
+.pmailsearch__row { padding: 10px 4px; }
+.pmailsearch__row.is-unread .mailrow__subject { font-weight: 700; }
+.pmailsearch__row:not(.is-unread) .mailrow__subject { font-weight: 500; }
+.pmailsearch__line { gap: 8px; }

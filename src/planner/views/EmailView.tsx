@@ -6,9 +6,9 @@ import { newId, store, usePlanner } from '../store'
 import { projectTree, workstreamsOf } from '../actions'
 import { Empty, ProjectDot, Segmented, errorText, useAsync, useNav } from '../ui'
 import { ProjectFilterChips, useProjectFilter } from '../components/ProjectFilter'
-import { ProjectMailSearch, TaskFromEmail, buildMailQuery, criteriaIsSet } from '../components/ProjectMailSearch'
+import { ProjectMailSearch, ReadButton, TaskFromEmail, buildMailQuery, criteriaIsSet, useMarkRead } from '../components/ProjectMailSearch'
 import { isTagged, tagEmail } from '../components/ProjectEmails'
-import { GoogleAuthNeeded, getThread, googleMock, listGmailLabels, listLabelsByInbox, searchThreadsPage, tagsQuery, type ThreadSummary } from '../google'
+import { GoogleAuthNeeded, getThread, googleMock, listGmailLabels, listLabelsByInbox, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
 import type { Contact, LinkedItem, Project } from '../types'
 
 /**
@@ -327,6 +327,7 @@ function FilterResults({ query }: { query: string }) {
     setPage(0)
   }, [query, inbox])
   const [picks, setPicks] = useState<TagPicks>({})
+  const { isUnread, markRead, readErr } = useMarkRead()
   const labelsRes = useAsync(() => listLabelsByInbox(interactive, inboxes), [interactive, inboxes.join(',')])
   const byInbox = labelsRes.data ?? {}
   const extraFor: Record<string, string> = Object.fromEntries(inboxes.map((a) => [a, tagsQuery(byInbox[a] ?? [], picks[a] ?? [])]).filter(([, q]) => q))
@@ -359,6 +360,7 @@ function FilterResults({ query }: { query: string }) {
         </div>
       )}
       {Object.keys(byInbox).length > 0 && <TagFilter inboxes={inboxes} labelsByInbox={byInbox} value={picks} onChange={setPicks} />}
+      {readErr && <p className="widget__error small">{readErr}</p>}
       {res.data?.failed?.map((f) => (
         <p key={f.account} className="widget__error small">
           {accountLabel(f.account)}: {f.message}
@@ -378,17 +380,25 @@ function FilterResults({ query }: { query: string }) {
       <ByInbox items={threads} inboxOf={(t) => t.account} render={(part) => part.map((t) => {
         const tagged = projects.filter((pr) => isTagged(pr.id, t.id))
         return (
-          <div key={t.id} className="mailrow mailrow--compact pmailsearch__row">
+          <div key={t.id} className={`mailrow mailrow--compact pmailsearch__row ${isUnread(t) ? 'is-unread' : ''}`}>
             <div className="pmailsearch__line">
               <a className="mailrow__main" href={t.url} target="_blank" rel="noreferrer">
                 <div className="mailrow__subject">
-                  {t.labelIds?.includes('UNREAD') && <span className="munread" aria-label="Unread" />}
+                  {isUnread(t) && <span className="munread" aria-label="Unread" />}
                   {t.subject}
                   <InboxBadge account={t.account} />
                 </div>
                 <div className="mailrow__meta">
                   {t.from} · {new Date(t.date).toLocaleDateString()}
                   {t.attachments.length > 0 && ` · 📎 ${t.attachments.length}`}
+                  {(t.labelIds ?? [])
+                    .map((lid) => (byInbox[t.account || PRIMARY] ?? []).find((l) => l.id === lid))
+                    .filter((l): l is GmailLabel => !!l && l.type === 'user')
+                    .map((l) => (
+                      <span key={l.id} className="mtag mtag--sm">
+                        🏷 {l.name}
+                      </span>
+                    ))}
                   {tagged.map((pr) => (
                     <span key={pr.id} className="mtag mtag--sm">
                       📌 {pr.name}
@@ -397,6 +407,7 @@ function FilterResults({ query }: { query: string }) {
                 </div>
               </a>
               <span className="row noprint">
+                {isUnread(t) && <ReadButton t={t} onRead={markRead} />}
                 <select
                   className="efilter__tag"
                   value=""
@@ -464,6 +475,8 @@ function FiltersTab() {
   const p = usePlanner()
   const [mine, setMine] = useState<SavedFilter[]>(readFilters)
   const scans = projectTree((x) => x.status === 'active').map((x) => x.project).filter((pr) => criteriaIsSet(pr.mailCriteria))
+  const activeIds = new Set(scans.map((pr) => pr.id))
+  const wsScans = p.list('workstreams').filter((w) => criteriaIsSet(w.mailCriteria) && (activeIds.has(w.projectId) || p.get('projects', w.projectId)?.status === 'active'))
   const [sel, setSel] = useState<string>(() => localStorage.getItem('nexus.planner.emailFilterSel') ?? '')
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -477,9 +490,11 @@ function FiltersTab() {
     writeFilters(list)
     setMine(list)
   }
-  const options = [...scans.map((pr) => ({ id: `p:${pr.id}`, label: `${pr.icon} ${pr.name}`, hint: buildMailQuery(pr.mailCriteria!, labels) })), ...mine.map((f) => ({ id: `f:${f.id}`, label: `🔎 ${f.name}`, hint: f.query }))]
+  const options = [...scans.map((pr) => ({ id: `p:${pr.id}`, label: `${pr.icon} ${pr.name}`, hint: buildMailQuery(pr.mailCriteria!, labels) })), ...wsScans.map((w) => ({ id: `w:${w.id}`, label: `${w.icon ?? '🧭'} ${w.name} · ${p.get('projects', w.projectId)?.name ?? ''}`, hint: buildMailQuery(w.mailCriteria!, labels) })), ...mine.map((f) => ({ id: `f:${f.id}`, label: `🔎 ${f.name}`, hint: f.query }))]
   const current = options.find((o) => o.id === sel) ?? options[0]
   const curProject = current?.id.startsWith('p:') ? p.get('projects', current.id.slice(2)) : undefined
+  const curWs = current?.id.startsWith('w:') ? p.get('workstreams', current.id.slice(2)) : undefined
+  const curWsProject = curWs ? p.get('projects', curWs.projectId) : undefined
   const curFilter = current?.id.startsWith('f:') ? mine.find((f) => `f:${f.id}` === current.id) : undefined
   return (
     <>
@@ -516,9 +531,10 @@ function FiltersTab() {
       )}
       {!options.length && !adding && (
         <Empty icon="🔎" title="No saved filters yet">
-          Set up an inbox scan on a project’s Email tile, or add your own filter with ＋ New filter.
+          Set up an inbox scan on a project’s or workstream’s Email tile, or add your own filter with ＋ New filter.
         </Empty>
       )}
+      {curWs && curWsProject && <ProjectMailSearch project={curWsProject} projectIds={[curWsProject.id]} ws={curWs} fallbackQuery="" />}
       {curProject && (
         <ProjectMailSearch project={curProject} projectIds={[curProject.id, ...p.list('projects').filter((x) => x.parentId === curProject.id).map((x) => x.id)]} fallbackQuery="" />
       )}
