@@ -9371,3 +9371,20 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
   .pmailsearch__line > .mailrow__main { flex: 1 1 100%; }
   .pmailsearch__line > .btn:first-of-type { margin-left: auto; }
 }
+
+/* ---- Email tools: sender filter, pick bar, draft replies ---- */
+.mtools { display: flex; flex-direction: column; gap: 8px; margin: 6px 0; }
+.mtools__from { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; justify-content: space-between; padding: 8px 12px; border-radius: 14px; background: rgba(139,92,246,.12); border: 1px solid rgba(139,92,246,.35); }
+.mtools__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pmailsearch__line > .msel { flex: none; align-self: center; }
+.pmailsearch__line > .msel + .mailrow__main { flex-basis: calc(100% - 56px); }
+.mdrafts { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 16px; border: 1px solid var(--tile-border, rgba(127,127,127,.25)); background: rgba(127,127,127,.06); }
+.mdrafts__field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.mdrafts__field textarea { width: 100%; }
+.mdrafts__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.mdrafts__item { padding: 8px 10px; border-radius: 12px; border: 1px solid var(--tile-border, rgba(127,127,127,.2)); }
+.mdrafts__item.is-done { border-color: rgba(34,197,94,.5); }
+.mdrafts__item.is-error { border-color: rgba(239,68,68,.5); }
+.mdrafts__head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.mdrafts__head b { flex: 1 1 100%; }
+.mdrafts__text { white-space: pre-line; line-height: 1.5; margin: 6px 0 0; }

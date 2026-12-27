@@ -1,4 +1,5 @@
 import { ByInbox, InboxBadge } from '../components/Inboxes'
+import { ArchiveButton, FromButton, MailToolbar, SelectBox, useMailTools } from '../components/MailTools'
 import { TagFilter, type TagPicks } from '../components/TagFilter'
 import { PRIMARY, accountLabel, allInboxes, useMailAccounts } from '../mailAccounts'
 import { useEffect, useState } from 'react'
@@ -322,10 +323,12 @@ function FilterResults({ query }: { query: string }) {
   const accounts = useMailAccounts()
   const [inbox, setInbox] = useState('all')
   const inboxes = inbox === 'all' ? allInboxes() : [inbox]
+  const tools = useMailTools(query)
+  const q = tools.query
   useEffect(() => {
     setTokens([undefined])
     setPage(0)
-  }, [query, inbox])
+  }, [q, inbox])
   const [picks, setPicks] = useState<TagPicks>({})
   const { isUnread, markRead, readErr } = useMarkRead()
   const labelsRes = useAsync(() => listLabelsByInbox(interactive, inboxes), [interactive, inboxes.join(',')])
@@ -336,8 +339,8 @@ function FilterResults({ query }: { query: string }) {
     setTokens([undefined])
     setPage(0)
   }, [extraKey])
-  const res = useAsync(() => searchThreadsPage(query, 10, tokens[page], interactive, inboxes, extraFor), [query, page, tokens[page], interactive, inboxes.join(','), extraKey])
-  const threads = res.data?.threads ?? []
+  const res = useAsync(() => searchThreadsPage(q, 10, tokens[page], interactive, inboxes, extraFor), [q, page, tokens[page], interactive, inboxes.join(','), extraKey])
+  const threads = tools.visible(res.data?.threads ?? [])
   const next = res.data?.next ?? null
   const projects = projectTree((x) => x.status === 'active').map((x) => x.project)
   return (
@@ -361,6 +364,7 @@ function FilterResults({ query }: { query: string }) {
       )}
       {Object.keys(byInbox).length > 0 && <TagFilter inboxes={inboxes} labelsByInbox={byInbox} value={picks} onChange={setPicks} />}
       {readErr && <p className="widget__error small">{readErr}</p>}
+      <MailToolbar tools={tools} threads={threads} />
       {res.data?.failed?.map((f) => (
         <p key={f.account} className="widget__error small">
           {accountLabel(f.account)}: {f.message}
@@ -382,6 +386,7 @@ function FilterResults({ query }: { query: string }) {
         return (
           <div key={t.id} className={`mailrow mailrow--compact pmailsearch__row ${isUnread(t) ? 'is-unread' : ''}`}>
             <div className="pmailsearch__line">
+              <SelectBox t={t} tools={tools} />
               <a className="mailrow__main" href={t.url} target="_blank" rel="noreferrer">
                 <div className="mailrow__subject">
                   {isUnread(t) && <span className="munread" aria-label="Unread" />}
@@ -408,6 +413,8 @@ function FilterResults({ query }: { query: string }) {
               </a>
               <span className="row noprint">
                 {isUnread(t) && <ReadButton t={t} onRead={markRead} />}
+                <FromButton t={t} tools={tools} />
+                <ArchiveButton t={t} tools={tools} />
                 <select
                   className="efilter__tag"
                   value=""

@@ -183,6 +183,10 @@ export async function searchThreads(query: string, max = 8, interactive = false,
 /** Sample threads, marked as coming from an extra inbox (ids kept apart). */
 /** Sample threads marked read in this session. */
 const mockRead = new Set<string>()
+/** Sample threads archived in this session. */
+const mockArchived = new Set<string>()
+/** Sample reply drafts made in this session. */
+export const mockDrafts: { threadId: string; to: string; subject: string; body: string }[] = []
 
 function tagMock(list: ThreadSummary[], account?: string): ThreadSummary[] {
   const read = (t: ThreadSummary) => (mockRead.has(t.id) ? { ...t, labelIds: (t.labelIds ?? []).filter((l) => l !== 'UNREAD') } : t)
@@ -329,6 +333,148 @@ export async function markThreadRead(threadId: string, account?: string): Promis
   )
 }
 
+/** Archive a thread: take it out of the inbox (it stays in All Mail). */
+export async function archiveThread(threadId: string, account?: string): Promise<void> {
+  if (googleMock()) {
+    mockArchived.add(threadId)
+    return
+  }
+  const id = threadId.split('~')[0]
+  await gfetch<unknown>(
+    SCOPES.gmailModify,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}/modify`,
+    true,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ removeLabelIds: ['INBOX'] }) },
+    account && account !== PRIMARY ? account : undefined,
+  )
+}
+
+/** What a reply needs from a thread: who to answer, the headers to thread it, and the messages as text. */
+export interface ReplyContext {
+  threadId: string
+  account?: string
+  subject: string
+  to: string
+  inReplyTo: string
+  references: string
+  /** Oldest first, each trimmed. */
+  messages: { from: string; date: string; text: string }[]
+}
+
+interface FullPart {
+  mimeType?: string
+  body?: { data?: string }
+  parts?: FullPart[]
+}
+
+const b64urlDecode = (d: string) => {
+  const bin = atob(d.replace(/-/g, '+').replace(/_/g, '/'))
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))
+}
+const htmlToText = (h: string) =>
+  new DOMParser().parseFromString(h.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n\n'), 'text/html').body.textContent ?? ''
+
+function partText(p: FullPart): { plain: string; html: string } {
+  let plain = ''
+  let html = ''
+  if (p.mimeType === 'text/plain' && p.body?.data) plain += b64urlDecode(p.body.data)
+  if (p.mimeType === 'text/html' && p.body?.data) html += b64urlDecode(p.body.data)
+  for (const c of p.parts ?? []) {
+    const r = partText(c)
+    plain += r.plain
+    html += r.html
+  }
+  return { plain, html }
+}
+
+/** Drop quoted earlier messages ("On … wrote:" and "> " lines) so each message is just its own words. */
+function ownWords(text: string): string {
+  const lines = text.replace(/\r/g, '').split('\n')
+  const cut = lines.findIndex((l) => /^On .+wrote:\s*$/.test(l.trim()) || /^-{2,}\s*Original Message/i.test(l.trim()))
+  return (cut > 0 ? lines.slice(0, cut) : lines).filter((l) => !l.startsWith('>')).join('\n').trim()
+}
+
+/** Read a thread's messages as text, to write a reply. Nothing is kept. */
+export async function getReplyContext(threadId: string, account?: string): Promise<ReplyContext> {
+  if (account === PRIMARY) account = undefined
+  const id = threadId.split('~')[0]
+  if (googleMock()) {
+    const t = mockInbox().find((x) => x.id === id) ?? MOCK_THREADS[0]
+    return {
+      threadId,
+      account,
+      subject: t.subject,
+      to: `${t.from} <${t.fromEmail}>`,
+      inReplyTo: `<${id}@example.com>`,
+      references: `<${id}@example.com>`,
+      messages: [{ from: `${t.from} <${t.fromEmail}>`, date: t.date, text: `${t.snippet}\n\nCould you let me know by Friday?` }],
+    }
+  }
+  const t = await gfetch<{ messages: { payload: FullPart & { headers: { name: string; value: string }[] }; internalDate: string; labelIds?: string[] }[] }>(
+    SCOPES.gmail,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}?format=full`,
+    true,
+    undefined,
+    account,
+  )
+  const h = (m: (typeof t.messages)[number], n: string) => m.payload.headers.find((x) => x.name.toLowerCase() === n.toLowerCase())?.value ?? ''
+  const msgs = t.messages.filter((m) => !m.labelIds?.includes('DRAFT'))
+  // Answer the last message someone else sent; fall back to the last one.
+  const lastIn = [...msgs].reverse().find((m) => !m.labelIds?.includes('SENT')) ?? msgs[msgs.length - 1]
+  const subject = h(msgs[0], 'Subject') || '(no subject)'
+  const msgId = h(lastIn, 'Message-ID') || h(lastIn, 'Message-Id')
+  return {
+    threadId,
+    account,
+    subject,
+    to: h(lastIn, 'Reply-To') || h(lastIn, 'From'),
+    inReplyTo: msgId,
+    references: [h(lastIn, 'References'), msgId].filter(Boolean).join(' '),
+    messages: msgs.slice(-6).map((m) => {
+      const { plain, html } = partText(m.payload)
+      return { from: h(m, 'From'), date: new Date(Number(m.internalDate)).toISOString(), text: ownWords(plain || htmlToText(html)).slice(0, 6000) }
+    }),
+  }
+}
+
+const b64urlEncode = (s: string) => {
+  const bytes = new TextEncoder().encode(s)
+  let bin = ''
+  bytes.forEach((b) => (bin += String.fromCharCode(b)))
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+const encodeHeader = (v: string) => (/^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(v)))}?=`)
+
+/** Save a reply as a Gmail draft in the thread. It is never sent from here. Returns the draft's id. */
+export async function createReplyDraft(ctx: ReplyContext, body: string): Promise<string> {
+  const subject = /^re:/i.test(ctx.subject) ? ctx.subject : `Re: ${ctx.subject}`
+  if (googleMock()) {
+    mockDrafts.push({ threadId: ctx.threadId, to: ctx.to, subject, body })
+    return `mock-draft-${mockDrafts.length}`
+  }
+  const raw = [
+    `To: ${ctx.to}`,
+    `Subject: ${encodeHeader(subject)}`,
+    ctx.inReplyTo ? `In-Reply-To: ${ctx.inReplyTo}` : null,
+    ctx.references ? `References: ${ctx.references}` : null,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    body,
+  ]
+    .filter((l): l is string => l !== null)
+    .join('\r\n')
+  const r = await gfetch<{ id: string }>(
+    SCOPES.gmailModify,
+    'https://gmail.googleapis.com/gmail/v1/users/me/drafts',
+    true,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { raw: b64urlEncode(raw), threadId: ctx.threadId.split('~')[0] } }) },
+    ctx.account,
+  )
+  return r.id
+}
+
 /** How a label is written in a Gmail search. */
 export function labelSearchTerm(l: Pick<GmailLabel, 'id' | 'name' | 'type'>): string {
   if (l.type === 'system') return l.id === 'UNREAD' ? 'is:unread' : l.id === 'STARRED' ? 'is:starred' : l.id === 'IMPORTANT' ? 'is:important' : 'in:inbox'
@@ -418,7 +564,7 @@ export async function searchThreadsPage(
   }
   const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
   if (googleMock()) {
-    const hits = tagMock(mockInbox().filter((t) => mockMatches(t, query)), account)
+    const hits = tagMock(mockInbox().filter((t) => mockMatches(t, query)), account).filter((t) => !mockArchived.has(t.id) || !/in:inbox/.test(query))
     const from = Number(pageToken ?? 0)
     const next = from + pageSize < hits.length ? String(from + pageSize) : null
     return { threads: hits.slice(from, from + pageSize), next, estimate: hits.length }

@@ -350,3 +350,67 @@ export async function runDigest(input: DigestInput): Promise<{ items: DigestEntr
     throw e
   }
 }
+
+export interface ReplyDraftInput {
+  subject: string
+  /** The thread, oldest first. */
+  messages: { from: string; date: string; text: string }[]
+  /** Who the reply goes to. */
+  to: string
+  /** What the person wants the reply to say, if anything. */
+  instruction: string
+  signal?: AbortSignal
+}
+
+const REPLY_SYSTEM = `You draft email replies for one person. The draft is saved in their Gmail for them to read, change and send themselves.
+
+Write only the body of the reply: no subject line, no "Here is a draft" preface, no quoted earlier messages, and no placeholders in square brackets. Answer what the last message asks, in a natural, friendly and concise tone that matches the thread. If the person gave an instruction, follow it. If something can't be known from the thread, such as a date or a yes or no, write the reply so they can fill it in easily, and keep it short. End with a short sign-off but no name.`
+
+/** Claude writes the body of a reply to an email thread. */
+export async function draftReply(input: ReplyDraftInput): Promise<string> {
+  const apiKey = getClaudeKey()
+  if (!apiKey) throw new ClaudeKeyMissing()
+  const { default: Anthropic } = await import('@anthropic-ai/sdk')
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
+  const thread = input.messages.map((m) => `<message from="${m.from.replace(/"/g, "'")}" date="${m.date}">\n${m.text}\n</message>`).join('\n\n')
+  const userText = [
+    `Today: ${new Date().toDateString()}`,
+    `Subject: ${input.subject}`,
+    `Reply goes to: ${input.to}`,
+    `The thread:\n\n${thread}`,
+    input.instruction.trim() ? `What I want the reply to say:\n${input.instruction.trim()}` : 'No extra instruction: answer the last message sensibly.',
+  ].join('\n\n')
+  try {
+    const msg = await client.beta.messages
+      .stream(
+        {
+          model: CLAUDE_MODEL,
+          max_tokens: 8000,
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          output_config: { effort: 'low' },
+          system: REPLY_SYSTEM,
+          messages: [{ role: 'user', content: userText }],
+        },
+        { signal: input.signal },
+      )
+      .finalMessage()
+    if (msg.stop_reason === 'refusal') throw new Error('Claude declined to draft this reply.')
+    const text = msg.content
+      .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
+      .map((b) => b.text)
+      .join('')
+      .trim()
+    if (!text) throw new Error('Claude returned an empty reply.')
+    return text
+  } catch (e) {
+    if (e instanceof Anthropic.APIUserAbortError) throw new Error('Stopped.')
+    if (e instanceof Anthropic.AuthenticationError) throw new Error('Claude rejected the API key. Check it in Planner → Settings.')
+    if (e instanceof Anthropic.PermissionDeniedError) throw new Error('This API key is not allowed to use that model.')
+    if (e instanceof Anthropic.RateLimitError) throw new Error('Rate limited by Claude. Try again in a minute.')
+    if (e instanceof Anthropic.BadRequestError) throw new Error(`Claude couldn't take this request: ${e.message}`)
+    if (e instanceof Anthropic.APIConnectionError) throw new Error('Could not reach Claude. Check your connection.')
+    if (e instanceof Anthropic.APIError) throw new Error(`Claude error ${e.status ?? ''}: ${e.message}`)
+    throw e
+  }
+}

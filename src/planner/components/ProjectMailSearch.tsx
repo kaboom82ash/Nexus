@@ -4,6 +4,7 @@ import { createTask, createWorkstream, ensureContact, workstreamsOf } from '../a
 import { ByInbox, InboxBadge, ProjectInboxes } from './Inboxes'
 import { accountLabel, inboxesFor } from '../mailAccounts'
 import { GoogleAuthNeeded, googleMock, labelSearchTerm, listLabelsByInbox, markThreadRead, mergeLabels, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
+import { ArchiveButton, FromButton, MailToolbar, SelectBox, useMailTools } from './MailTools'
 import { TagFilter, type TagPicks } from './TagFilter'
 import { PRIMARY, allowChanges, canChange } from '../mailAccounts'
 import { errorText, useAsync, useNav } from '../ui'
@@ -274,18 +275,20 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
   const saved = showAll || criteriaIsSet(own)
   const query = showAll ? scansQuery(scans, labels) : saved ? buildMailQuery(own!, labels) : fallbackQuery
   const base = query
+  const tools = useMailTools(query)
+  const q = tools.query
   // Each inbox's own tag picks, as extra search words for that inbox only.
   const extraFor: Record<string, string> = Object.fromEntries(inboxes.map((a) => [a, tagsQuery(byInbox[a] ?? [], picks[a] ?? [])]).filter(([, q]) => q))
   const extraKey = JSON.stringify(extraFor)
   useEffect(() => {
     setTokens([undefined])
     setPage(0)
-  }, [query, inboxKey, extraKey])
-  const res = useAsync(() => searchThreadsPage(query, PAGE, tokens[page], interactive, inboxes, extraFor), [query, page, tokens[page], interactive, inboxKey, extraKey])
+  }, [q, inboxKey, extraKey])
+  const res = useAsync(() => searchThreadsPage(q, PAGE, tokens[page], interactive, inboxes, extraFor), [q, page, tokens[page], interactive, inboxKey, extraKey])
   // Tags on each email come from its own inbox's labels.
   const labelOf = (account: string | undefined, id: string) => (byInbox[account || PRIMARY] ?? []).find((l) => l.id === id)
   const { isUnread, markRead, readErr } = useMarkRead()
-  const threads = res.data?.threads ?? []
+  const threads = tools.visible(res.data?.threads ?? [])
   const next = res.data?.next ?? null
   const estimate = res.data?.estimate ?? 0
   const pages = Math.max(page + 1 + (next ? 1 : 0), Math.ceil(estimate / PAGE))
@@ -353,6 +356,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
         </p>
       ))}
       {Object.keys(byInbox).length > 0 && <TagFilter inboxes={inboxes} labelsByInbox={byInbox} value={picks} onChange={setPicks} />}
+      <MailToolbar tools={tools} threads={threads} />
       {googleMock() && <p className="settings__hint">Sample emails until a Google Client ID is set.</p>}
       {res.error instanceof GoogleAuthNeeded || labelsRes.error instanceof GoogleAuthNeeded ? (
         <p className="settings__hint">
@@ -369,6 +373,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
         <ByInbox items={threads} inboxOf={(t) => t.account} render={(part) => part.map((t) => (
           <div key={t.id} className={`mailrow mailrow--compact pmailsearch__row ${isUnread(t) ? 'is-unread' : ''}`}>
             <div className="pmailsearch__line">
+              <SelectBox t={t} tools={tools} />
               <a className="mailrow__main" href={t.url} target="_blank" rel="noreferrer">
                 <div className="mailrow__subject">
                   {isUnread(t) && <span className="munread" title="Unread" aria-label="Unread" />}
@@ -391,6 +396,8 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
               {isUnread(t) && (
                 <ReadButton t={t} onRead={markRead} />
               )}
+              <FromButton t={t} tools={tools} />
+              <ArchiveButton t={t} tools={tools} />
               <button className={`btn btn--sm ${taskFor === t.id ? 'btn--primary' : ''}`} onClick={() => setTaskFor(taskFor === t.id ? null : t.id)} title="Make a task from this email, in a workstream you choose">
                 + Task
               </button>

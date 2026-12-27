@@ -727,6 +727,16 @@ device signed in to your planner account. It needs Supabase sign-in and the
 - **✓ Read** on an unread email marks the thread read in Gmail. The first time,
   Google asks you to allow Nexus to change mail (for the main sign-in, and
   once for each extra inbox). Nexus still never sends email.
+- **🔍 From** on an email shows every email from that sender in the same list;
+  ✕ Back to the list returns to the scan or filter.
+- **🗄 Archive** takes a thread out of the inbox in Gmail (it stays in All
+  Mail).
+- **☑ Pick emails** puts a checkbox on each row. Archive the picked emails in
+  one go, or **✍ Draft replies**: add an optional note on what the replies
+  should say, and Claude (your key from Settings) writes a reply to each. Each
+  reply is saved as a draft in its own Gmail thread for you to check and send.
+  Nexus reads the thread only to write the reply, keeps nothing, and never
+  sends.
 - **Remove** disconnects the inbox at Google and takes it off its projects.
   Nicknames and colours are kept per device.
 
