@@ -10,7 +10,7 @@
 import { newId, store } from './store'
 import { createProject, createTask, createWorkstream, logActivity } from './actions'
 import { todayStr } from './dates'
-import type { Cadence, MailCriteria, Project, RoutineItem, RoutineSession, Task, Template } from './types'
+import type { Cadence, MailCriteria, MailScan, Project, RoutineItem, RoutineSession, Task, Template } from './types'
 
 type WsT = { key: string; name: string; color: string | null; icon: string | null; sortOrder: number }
 type RoutineT = Omit<RoutineItem, 'id' | 'updatedAt' | 'projectId' | 'workstreamId' | 'taskId' | 'lastRunAt' | 'startDate'> & { wsKey: string | null }
@@ -18,7 +18,7 @@ type SessionT = Omit<RoutineSession, 'id' | 'updatedAt' | 'projectId' | 'workstr
 type TaskT = Pick<Task, 'title' | 'notes' | 'estimateHours' | 'priority'> & { wsKey: string }
 
 export interface ProjectTemplateData {
-  project: Pick<Project, 'color' | 'icon' | 'goal' | 'weeklyHours' | 'keyInfo' | 'gmailQuery'> & { mailCriteria: MailCriteria | null; defaultWsKey: string | null }
+  project: Pick<Project, 'color' | 'icon' | 'goal' | 'weeklyHours' | 'keyInfo' | 'gmailQuery'> & { mailCriteria: MailCriteria | null; defaultWsKey: string | null; mailScans?: MailScan[] | null }
   workstreams: WsT[]
   routines: RoutineT[]
   sessions: SessionT[]
@@ -57,6 +57,7 @@ export function projectTemplateData(projectId: string, withTasks: boolean): Proj
       gmailQuery: pr.gmailQuery,
       mailCriteria: pr.mailCriteria ? (crit as MailCriteria) : null,
       defaultWsKey: defaultWorkstreamId ?? null,
+      mailScans: pr.mailScans?.length ? pr.mailScans.map((x) => ({ ...x, criteria: { ...x.criteria, defaultWorkstreamId: null } })) : null,
     },
     workstreams: ws.map((w) => ({ key: w.id, name: w.name, color: w.color ?? null, icon: w.icon ?? null, sortOrder: w.sortOrder })),
     // Routines that only track a repeating task come back with that task, so leave them out.
@@ -123,7 +124,7 @@ export function describeProjectTemplate(t: Template): string {
     n(d.workstreams?.length ?? 0, 'workstream'),
     n(d.routines?.length ?? 0, 'routine'),
     n(d.sessions?.length ?? 0, 'work session'),
-    d.project?.mailCriteria ? 'email scan' : '',
+    d.project?.mailScans?.length ? `${d.project.mailScans.length} email scan${d.project.mailScans.length > 1 ? 's' : ''}` : d.project?.mailCriteria ? 'email scan' : '',
     n(d.folders?.length ?? 0, 'folder'),
     n(d.tasks?.length ?? 0, 'starter task'),
   ]
@@ -164,6 +165,7 @@ export function createFromTemplate(t: Template, name: string, extra: Partial<Pro
     const ws = (key: string | null) => (key ? wsIds.get(key) ?? null : null)
 
     if (d.project.mailCriteria) store.patch('projects', pr.id, { mailCriteria: { ...d.project.mailCriteria, defaultWorkstreamId: ws(d.project.defaultWsKey) } })
+    if (d.project.mailScans?.length) store.patch('projects', pr.id, { mailScans: d.project.mailScans })
     const at = new Date().toISOString()
     for (const r of d.routines ?? []) {
       const { wsKey, ...rest } = r

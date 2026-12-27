@@ -16,7 +16,7 @@ import { addDays, todayStr, ymd } from './dates'
 import { dueReminders } from './reminders'
 import { inboxesFor } from './mailAccounts'
 import { GoogleAuthNeeded, listGmailLabels, searchThreads, type GmailLabel, type ThreadSummary } from './google'
-import { buildMailQuery, criteriaIsSet } from './components/ProjectMailSearch'
+import { buildMailQuery, scansOf } from './components/ProjectMailSearch'
 import { wsMailQuery } from './components/WsMail'
 import type { FeedItem, Reminder, Task } from './types'
 
@@ -148,12 +148,13 @@ export function refreshTriageMail() {
 /** The background searches: each project's saved scan (last 7 days) and each workstream's people. */
 function mailQueries(): { q: string; projectId: string; workstreamId: string | null }[] {
   const out: { q: string; projectId: string; workstreamId: string | null }[] = []
-  const projects = store.list('projects').filter((p) => criteriaIsSet(p.mailCriteria))
-  if (projects.some((p) => p.mailCriteria!.labels.length)) loadLabels()
-  for (const p of projects) {
-    const c = p.mailCriteria!
-    const q = buildMailQuery({ ...c, newerThanDays: c.newerThanDays && c.newerThanDays < 7 ? c.newerThanDays : 7 }, labels ?? [])
-    if (q) out.push({ q, projectId: p.id, workstreamId: null })
+  const projects = store.list('projects').map((p) => ({ p, scans: scansOf(p) })).filter((x) => x.scans.length)
+  if (projects.some((x) => x.scans.some((sc) => sc.criteria.labels.length))) loadLabels()
+  for (const { p, scans } of projects) {
+    for (const { criteria: c } of scans) {
+      const q = buildMailQuery({ ...c, newerThanDays: c.newerThanDays && c.newerThanDays < 7 ? c.newerThanDays : 7 }, labels ?? [])
+      if (q) out.push({ q, projectId: p.id, workstreamId: null })
+    }
   }
   for (const w of store.list('workstreams')) {
     const q = wsMailQuery(w.id)

@@ -711,6 +711,11 @@ device signed in to your planner account. It needs Supabase sign-in and the
   list reads (Unread, Starred and that inbox's own Gmail labels). Tick any
   number; ticks in a column filter only that inbox, and an inbox with nothing
   ticked shows all its mail. Each email shows the tags from its own inbox.
+- **Several scans per project or workstream.** On an Email tile, ＋ New scan
+  adds a named scan; chips switch between them, and All scans shows
+  everything any of them finds. Triage looks at every project scan, and each
+  scan is its own chip on the Email page's Saved filters tab. Project
+  templates carry their scans.
 - **Workstreams** have the same inbox scan as projects on their Email tile:
   set up a scan (senders, words, labels, filters), filter by tag per inbox,
   ten a page, + Task and 📌. With no scan saved, it searches mail from the

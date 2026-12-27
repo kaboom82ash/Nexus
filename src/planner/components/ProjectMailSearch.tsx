@@ -41,12 +41,13 @@ export function buildMailQuery(c: MailCriteria, labels: GmailLabel[]): string {
   return parts.join(' ')
 }
 
-/** A workstream's scans: its named list, or its older single scan. */
-export function wsScans(ws: Workstream | undefined): MailScan[] {
-  if (!ws) return []
-  if (ws.mailScans?.length) return ws.mailScans
-  return criteriaIsSet(ws.mailCriteria) ? [{ id: 'main', name: 'Scan', criteria: ws.mailCriteria! }] : []
+/** A project's or workstream's scans: its named list, or its older single scan. */
+export function scansOf(owner: Project | Workstream | undefined): MailScan[] {
+  if (!owner) return []
+  if (owner.mailScans?.length) return owner.mailScans
+  return criteriaIsSet(owner.mailCriteria) ? [{ id: 'main', name: 'Scan', criteria: owner.mailCriteria! }] : []
 }
+export const wsScans = (ws: Workstream | undefined) => scansOf(ws)
 
 /** One Gmail search that finds what any of the scans finds. */
 export function scansQuery(scans: MailScan[], labels: GmailLabel[]): string {
@@ -55,38 +56,35 @@ export function scansQuery(scans: MailScan[], labels: GmailLabel[]): string {
   return `{${qs.map((q) => `(${q})`).join(' ')}}`
 }
 
-function saveScans(ws: Workstream, list: MailScan[], label: string) {
-  store.patch('workstreams', ws.id, { mailScans: list.length ? list : null, mailCriteria: null }, label)
+function saveScans(project: Project, ws: Workstream | undefined, list: MailScan[], label: string) {
+  if (ws) store.patch('workstreams', ws.id, { mailScans: list.length ? list : null, mailCriteria: null }, label)
+  // A project keeps only its remembered workstream for new tasks in mailCriteria.
+  else store.patch('projects', project.id, { mailScans: list.length ? list : null, mailCriteria: { ...EMPTY, defaultWorkstreamId: project.mailCriteria?.defaultWorkstreamId ?? null } }, label)
 }
 
 function CriteriaEditor({ project, ws, scan, labels, onDone }: { project: Project; ws?: Workstream; /** The workstream scan being edited; none = a new one. */ scan?: MailScan; labels: GmailLabel[]; onDone: (savedId?: string) => void }) {
-  const own = ws ? scan?.criteria : project.mailCriteria
-  const start = own ?? { ...EMPTY, extra: ws ? '' : project.gmailQuery ?? '' }
-  const [name, setName] = useState(scan?.name ?? (ws ? `Scan ${wsScans(ws).length + 1}` : ''))
+  const owner = ws ?? project
+  const own = scan?.criteria
+  const isFirst = !ws && !scansOf(project).length
+  const start = own ?? { ...EMPTY, extra: isFirst ? project.gmailQuery ?? '' : '' }
+  const [name, setName] = useState(scan?.name ?? `Scan ${scansOf(owner).length + 1}`)
   const [c, setC] = useState<MailCriteria>(start)
   const [fromText, setFromText] = useState(start.from.join(', '))
   const cur = { ...c, from: fromText.split(/[,;\s]+/).filter(Boolean) }
   const set = (x: Partial<MailCriteria>) => setC({ ...c, ...x })
   const save = () => {
-    if (ws) {
-      const list = wsScans(ws)
-      const id = scan?.id ?? newId()
-      const next = { id, name: name.trim() || 'Scan', criteria: { ...cur, defaultWorkstreamId: ws.id } }
-      saveScans(ws, scan ? list.map((x) => (x.id === scan.id ? next : x)) : [...list, next], `Saved email scan “${next.name}”`)
-      onDone(id)
-      return
-    }
-    store.patch('projects', project.id, { mailCriteria: { ...cur, defaultWorkstreamId: project.mailCriteria?.defaultWorkstreamId ?? null } }, 'Saved email scan')
-    onDone()
+    const list = scansOf(owner)
+    const id = scan?.id ?? newId()
+    const next = { id, name: name.trim() || 'Scan', criteria: { ...cur, defaultWorkstreamId: ws ? ws.id : null } }
+    saveScans(project, ws, scan ? list.map((x) => (x.id === scan.id ? next : x)) : [...list, next], `Saved email scan “${next.name}”`)
+    onDone(id)
   }
   return (
     <div className="mcrit">
-      {ws && (
-        <label className="mcrit__field">
-          <span>Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Suppliers, Invoices, Client A" aria-label="Scan name" />
-        </label>
-      )}
+      <label className="mcrit__field">
+        <span>Name</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Suppliers, Invoices, Client A" aria-label="Scan name" />
+      </label>
       <label className="mcrit__field">
         <span>From</span>
         <input value={fromText} onChange={(e) => setFromText(e.target.value)} placeholder="people or domains, e.g. jordan@acme.com, acme.com" />
@@ -140,20 +138,15 @@ function CriteriaEditor({ project, ws, scan, labels, onDone }: { project: Projec
         <button className="btn btn--sm btn--ghost" onClick={() => onDone()}>
           Cancel
         </button>
-        {(ws ? !!scan : criteriaIsSet(own)) && (
+        {!!scan && (
           <button
             className="btn btn--sm btn--ghost"
             onClick={() => {
-              if (ws && scan) {
-                saveScans(ws, wsScans(ws).filter((x) => x.id !== scan.id), `Deleted email scan “${scan.name}”`)
-                onDone('')
-                return
-              }
-              store.patch('projects', project.id, { mailCriteria: null }, 'Cleared email scan')
-              onDone()
+              saveScans(project, ws, scansOf(owner).filter((x) => x.id !== scan.id), `Deleted email scan “${scan.name}”`)
+              onDone('')
             }}
           >
-            {ws ? 'Delete scan' : 'Clear'}
+            Delete scan
           </button>
         )}
       </div>
@@ -260,14 +253,14 @@ export function ReadButton({ t, onRead }: { t: ThreadSummary; onRead: (t: Thread
   )
 }
 
-export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scanId }: { project: Project; projectIds: string[]; /** Used when no scan is saved yet. */ fallbackQuery: string; /** A workstream's own scans instead of the project's. */ ws?: Workstream; /** Which of the workstream's scans to open first ('all' = every scan). */ scanId?: string }) {
+export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scanId }: { project: Project; projectIds: string[]; /** Used when no scan is saved yet. */ fallbackQuery: string; /** A workstream's own scans instead of the project's. */ ws?: Workstream; /** Which scan to open first ('all' = every scan). */ scanId?: string }) {
   usePlanner()
   const [interactive, setInteractive] = useState(false)
   const [editing, setEditing] = useState<false | 'edit' | 'new'>(false)
-  const scans = wsScans(ws)
+  const scans = scansOf(ws ?? project)
   const [scanSel, setScanSel] = useState<string>(() => scanId ?? (scans.length > 1 ? 'all' : scans[0]?.id ?? ''))
   const curScan = scanSel === 'all' ? undefined : scans.find((x) => x.id === scanSel) ?? (scanSel === 'all' || scans.length > 1 ? undefined : scans[0])
-  const showAll = !!ws && scans.length > 1 && !curScan
+  const showAll = scans.length > 1 && !curScan
   const [picks, setPicks] = useState<TagPicks>({})
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined])
   const [page, setPage] = useState(0)
@@ -277,7 +270,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
   const labelsRes = useAsync(() => listLabelsByInbox(interactive, inboxes), [interactive, inboxKey])
   const byInbox = useMemo(() => labelsRes.data ?? {}, [labelsRes.data])
   const labels = useMemo(() => mergeLabels(byInbox), [byInbox])
-  const own = ws ? curScan?.criteria : project.mailCriteria
+  const own = curScan?.criteria
   const saved = showAll || criteriaIsSet(own)
   const query = showAll ? scansQuery(scans, labels) : saved ? buildMailQuery(own!, labels) : fallbackQuery
   const base = query
@@ -309,19 +302,19 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
   return (
     <div className="pmailsearch">
       <div className="pmail__head pmailsearch__head">
-        <span>🔎 Inbox scan{ws && scans.length > 1 ? 's' : ''} for this {ws ? 'workstream' : 'project'}</span>
-        {!(ws && showAll) && (
+        <span>🔎 Inbox scan{scans.length > 1 ? 's' : ''} for this {ws ? 'workstream' : 'project'}</span>
+        {!showAll && (
           <button className={`btn btn--sm ${editing === 'edit' ? 'btn--primary' : ''}`} onClick={() => setEditing(editing === 'edit' ? false : 'edit')} aria-expanded={editing === 'edit'}>
             ✎ {saved ? 'Edit scan' : 'Set up scan'}
           </button>
         )}
-        {ws && scans.length > 0 && (
+        {scans.length > 0 && (
           <button className={`btn btn--sm ${editing === 'new' ? 'btn--primary' : ''}`} onClick={() => setEditing(editing === 'new' ? false : 'new')} aria-expanded={editing === 'new'}>
             ＋ New scan
           </button>
         )}
       </div>
-      {ws && scans.length > 0 && (
+      {scans.length > 0 && (
         <div className="mtags wsscans" role="group" aria-label="Email scans">
           {scans.length > 1 && (
             <button className={`mtag ${showAll ? 'is-on' : ''}`} aria-pressed={showAll} onClick={() => { setScanSel('all'); setEditing(false) }}>
