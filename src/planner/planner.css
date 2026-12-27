@@ -9467,3 +9467,17 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .hlinks__btn:hover { border-color: var(--accent); }
 @media (max-width: 760px) { .hlinks { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
 @media (max-width: 760px) { .today__cal .cal-scroll { max-height: 340px; min-height: 260px; } }
+/* All-day events: bigger and easier to read, tinted with their calendar's colour */
+.allday.allday {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 5px 9px;
+  margin-top: 4px;
+  border-radius: 8px;
+  border-left: 4px solid var(--ec, var(--accent));
+  background: color-mix(in srgb, var(--ec, var(--accent)) 24%, var(--bg-elev-2));
+  color: var(--text);
+}
+@media (max-width: 760px) { .allday.allday { font-size: 15px; padding: 7px 10px; } }
+.allday.allday { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }

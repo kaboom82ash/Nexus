@@ -472,7 +472,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                       {visibleEvents
                         .filter((e) => e.allDay && ymd(new Date(e.start)) <= ymd(d) && ymd(new Date(+new Date(e.end) - 1)) >= ymd(d))
                         .map((e) => (
-                          <div key={e.id} className="allday" title={e.title} style={e.color ? { borderLeftColor: e.color } : undefined}>
+                          <div key={e.id} className="allday" title={e.title} style={e.color ? { borderLeftColor: e.color, ['--ec' as string]: e.color } : undefined}>
                             {e.title}
                           </div>
                         ))}
