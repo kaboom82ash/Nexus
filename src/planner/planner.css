@@ -9356,3 +9356,18 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 @media (max-width: 760px) {
   .util .util__results.util__results { grid-template-columns: 1fr; }
 }
+
+/* ---- Email rows in narrow spaces: text full width, buttons on a row below ---- */
+.pmailsearch, .efilters, .eview { container-type: inline-size; }
+@container (max-width: 560px) {
+  .pmailsearch__line { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; }
+  .pmailsearch__line > .mailrow__main { flex: 1 1 100%; }
+  .pmailsearch__line > .btn:first-of-type { margin-left: auto; }
+  .pmailsearch__line .mailrow__subject { word-break: break-word; }
+  .pmailsearch__line .inboxbadge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 760px) {
+  .pmailsearch__line { flex-wrap: wrap; align-items: flex-start; row-gap: 8px; }
+  .pmailsearch__line > .mailrow__main { flex: 1 1 100%; }
+  .pmailsearch__line > .btn:first-of-type { margin-left: auto; }
+}
