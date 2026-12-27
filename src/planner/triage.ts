@@ -162,6 +162,12 @@ const MAIL_DAYS = 14
 /** Catch-all per inbox: mail Gmail sorted into the main inbox, minus promotions, social, updates and forums. */
 const IMPORTANT_Q = `in:inbox newer_than:${MAIL_DAYS}d -category:promotions -category:social -category:updates -category:forums`
 
+/** A search limited to Triage's window, whatever dates the saved scan had (or didn't have). */
+const recent = (q: string) => {
+  const bare = q.replace(/\s*\b(newer_than|older_than):\d+[dmy]\b/g, '').trim()
+  return bare ? `(${bare}) newer_than:${MAIL_DAYS}d` : ''
+}
+
 /** The background searches: each project's saved scan and each workstream's people, last MAIL_DAYS days. */
 function mailQueries(): { q: string; projectId: string; workstreamId: string | null }[] {
   const out: { q: string; projectId: string; workstreamId: string | null }[] = []
@@ -170,15 +176,17 @@ function mailQueries(): { q: string; projectId: string; workstreamId: string | n
   for (const { p, scans } of projects) {
     for (const { criteria: c } of scans) {
       const q = buildMailQuery({ ...c, newerThanDays: c.newerThanDays && c.newerThanDays < MAIL_DAYS ? c.newerThanDays : MAIL_DAYS }, labels ?? [])
-      if (q) {
-        scanQueries.add(q)
-        out.push({ q, projectId: p.id, workstreamId: null })
+      const lim = recent(q)
+      if (lim) {
+        scanQueries.add(lim)
+        out.push({ q: lim, projectId: p.id, workstreamId: null })
       }
     }
   }
   for (const w of store.list('workstreams')) {
     const q = wsMailQuery(w.id)
-    if (q) out.push({ q: q.replace(/newer_than:\d+d/, `newer_than:${MAIL_DAYS}d`), projectId: w.projectId, workstreamId: w.id })
+    const lim = q && recent(q)
+    if (lim) out.push({ q: lim, projectId: w.projectId, workstreamId: w.id })
   }
   return out
 }
@@ -211,7 +219,8 @@ export function triageItems(now = new Date()): TriageItem[] {
   const ageDays = (d: string) => Math.max(0, (now.getTime() - Date.parse(d)) / 86_400_000)
   const add = (t: ThreadSummary, why: 'scan' | 'people' | 'important', projectId: string | null, workstreamId: string | null) => {
     const key = `mail:${t.id}`
-    if (known.has(t.id) || hidden(key)) return
+    // Backstop: never anything older than the window, whatever a search returned.
+    if (known.has(t.id) || hidden(key) || !(ageDays(t.date) <= MAIL_DAYS + 1)) return
     const labels = t.labelIds ?? []
     const score =
       (why === 'scan' ? 4 : why === 'people' ? 4 : 0) +
