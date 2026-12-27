@@ -9481,3 +9481,29 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 }
 @media (max-width: 760px) { .allday.allday { font-size: 15px; padding: 7px 10px; } }
 .allday.allday { white-space: normal; text-overflow: clip; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+
+/* Calendar: bigger, easier-to-read time line and entries */
+.cal-hour { font-size: 13px; font-weight: 500; color: var(--text-dim); padding-right: 8px; transform: translateY(-8px); }
+.cal-event, .cal-block { font-size: 13.5px; line-height: 1.3; padding: 4px 7px; border-radius: 8px; }
+.cal-event { color: var(--text); border-left-width: 4px; }
+.cal-block__title { font-size: 13.5px; }
+.cal-block__time { font-size: 12px; }
+.cal-session { font-size: 12px; padding: 2px 6px; }
+.cal-head .cal-dayname, .cal-head b { font-size: 15px; }
+@media (max-width: 760px) {
+  .cal-event, .cal-block, .cal-block__title { font-size: 14.5px; }
+  .cal-hour { font-size: 13.5px; }
+}
+/* Today: suggested 2-hour work sessions */
+.tsess { display: flex; flex-direction: column; gap: 8px; }
+.tsess__bar { display: flex; height: 8px; border-radius: 99px; background: rgba(127,127,127,.2); overflow: hidden; }
+.tsess__bar > span { background: var(--accent); }
+.tsess__bar > span.is-sugg { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--accent) 55%, transparent) 0 5px, transparent 5px 10px); }
+.tsess__card { border: 1px solid var(--border-strong); border-left: 4px solid var(--pc, var(--accent)); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 5px; background: color-mix(in srgb, var(--pc, var(--accent)) 9%, transparent); }
+.tsess__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tsess__time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tsess__proj { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tsess__task { display: flex; justify-content: space-between; gap: 8px; text-align: left; background: rgba(127,127,127,.10); border: 1px solid transparent; border-radius: 9px; padding: 6px 9px; color: inherit; cursor: pointer; font-size: 14px; }
+.tsess__task:hover { border-color: var(--pc, var(--accent)); }
+.tsess__tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tsess__acts { gap: 6px; margin-top: 2px; }

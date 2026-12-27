@@ -16,6 +16,7 @@ import { WorkstreamColumn } from '../components/Board'
 import { Card, Empty, ProjectDot, Segmented, useNav } from '../ui'
 import { RoutineDialog } from '../components/RoutineDialog'
 import { CalendarView } from './CalendarView'
+import { TodaySessions } from '../components/TodaySessions'
 import { routineProgress, toggleRoutineNow } from '../routines'
 import { CADENCE_LETTER, type Task } from '../types'
 
@@ -128,7 +129,7 @@ export function Today() {
         </div>
         <div className="cols__side">
           <Card title="Today’s plan" actions={<button className="btn btn--sm" onClick={() => nav.go({ name: 'calendar' })}>Calendar</button>}>
-            {blocks.length === 0 && <p className="settings__hint">No work blocks today. Use “Plan my week” on the calendar.</p>}
+            {blocks.length > 0 && <div className="panel-sub">Booked</div>}
             {blocks.map((b) => {
               const t = p.get('tasks', b.taskId)
               const pr = t && p.get('projects', t.projectId)
@@ -141,6 +142,8 @@ export function Today() {
                 </div>
               )
             })}
+            <div className="panel-sub">Suggested work sessions</div>
+            <TodaySessions />
           </Card>
           <Card
             title={

@@ -737,6 +737,12 @@ device signed in to your planner account. It needs Supabase sign-in and the
   phone's Today tab. Both open with today's calendar on top (your meetings,
   work blocks and slots; ← → to move a day, Week or Month to widen), then
   overdue, due today, follow-ups, routines and call-backs.
+- **Today's plan** suggests work sessions to fill the day: 2-hour windows in
+  your free time around meetings and anything already booked, each filled
+  with your most urgent tasks (grouped by project where it can), until 8
+  hours are planned. If meetings leave less than that inside work hours, it
+  goes on to 7pm. Book a session, skip it, or book them all at once.
+- The calendar's time line and entries are bigger and easier to read.
 - The **Dashboard** has a row of links to every section at the top (it
   stays in view as you scroll); a link opens a folded section and jumps to
   it. **Weekly review** now sits first.

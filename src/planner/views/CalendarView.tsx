@@ -43,7 +43,7 @@ import type { RoutineSession, ScheduledBlock, Task } from '../types'
 const BLOCK_MIME = 'application/x-nexus-block'
 const DAY_START = 6 * 60
 const DAY_END = 23 * 60
-const HOUR_PX = 48
+const HOUR_PX = 64
 const MIN = 60_000
 
 type Mode = 'day' | 'week' | 'month'
@@ -453,7 +453,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
             }} />
           ) : (
             <>
-              <div className="cal-head" style={{ gridTemplateColumns: `48px repeat(${days.length}, 1fr)` }}>
+              <div className="cal-head" style={{ gridTemplateColumns: `60px repeat(${days.length}, 1fr)` }}>
                 <div />
                 {days.map((d) => {
                   const cap = capacity(d)
@@ -481,7 +481,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                 })}
               </div>
               <div className="cal-scroll" ref={scrollRef}>
-                <div className="cal-grid" style={{ gridTemplateColumns: `48px repeat(${days.length}, 1fr)`, height: hours.length * HOUR_PX }}>
+                <div className="cal-grid" style={{ gridTemplateColumns: `60px repeat(${days.length}, 1fr)`, height: hours.length * HOUR_PX }}>
                   <div className="cal-hours">
                     {hours.map((h) => (
                       <div key={h} className="cal-hour" style={{ height: HOUR_PX }}>
