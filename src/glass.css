@@ -311,3 +311,90 @@ label:has(> input[type='radio']) {
 }
 .subtask.subtask:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); border-color: var(--border); }
 .subtask.subtask:has(input:checked) > :not(input) { text-decoration: line-through; opacity: .6; }
+
+/* ---- Glass tiles: every card and tile is frosted glass with a lit edge ---- */
+:root {
+  --tile-glass: linear-gradient(155deg, rgba(255,255,255,.10) 0%, rgba(255,255,255,.035) 45%, rgba(255,255,255,.02) 100%);
+  --tile-tint: rgba(18, 20, 34, .42);
+  --tile-border: rgba(255,255,255,.14);
+  --tile-shine: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.03);
+  --tile-shadow: 0 10px 34px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.2);
+}
+:root[data-theme='light'] {
+  --tile-glass: linear-gradient(155deg, rgba(255,255,255,.92) 0%, rgba(255,255,255,.66) 55%, rgba(255,255,255,.52) 100%);
+  --tile-tint: rgba(255,255,255,.35);
+  --tile-border: rgba(255,255,255,.9);
+  --tile-shine: inset 0 1px 0 rgba(255,255,255,1), inset 0 0 0 1px rgba(15,23,42,.05);
+  --tile-shadow: 0 10px 30px rgba(15,23,42,.10), 0 2px 6px rgba(15,23,42,.06);
+}
+
+.pl-card.pl-card,
+.pcard.pcard,
+.xtile.xtile,
+.wscol.wscol,
+.remcard.remcard,
+.daycard.daycard,
+.rev__card.rev__card,
+.wiz__tile.wiz__tile,
+.launch__tile.launch__tile,
+.modal__panel.modal__panel,
+.tagf__pop.tagf__pop {
+  background: var(--tile-glass), var(--tile-tint);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid var(--tile-border);
+  box-shadow: var(--tile-shine), var(--tile-shadow);
+  border-radius: 20px;
+}
+/* Coloured tiles keep their colour as a soft wash under the glass. */
+.launch__tile.launch__tile,
+.wiz__tile.wiz__tile {
+  background: var(--tile-glass), linear-gradient(140deg, color-mix(in srgb, var(--c) 30%, transparent), transparent 70%), var(--tile-tint);
+  border-color: color-mix(in srgb, var(--c) 35%, var(--tile-border));
+}
+.wscol.wscol.is-colored {
+  background: var(--tile-glass), color-mix(in srgb, var(--wsc) 12%, transparent), var(--tile-tint);
+}
+/* Coloured top edges (project and workstream colours) stay. */
+.pcard.pcard { border-top-width: 5px; }
+.wscol.wscol { border-top: 3px solid var(--wsc, var(--tile-border)); }
+/* Lift on hover for tiles you tap. */
+.pcard.pcard,
+.xtile.xtile,
+.launch__tile.launch__tile,
+.wiz__tile.wiz__tile { transition: transform .15s ease, box-shadow .15s ease, border-color .15s; }
+.pcard.pcard:hover,
+.xtile.xtile:hover,
+.launch__tile.launch__tile:hover,
+.wiz__tile.wiz__tile:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--tile-shine), 0 16px 40px rgba(0,0,0,.4), 0 2px 8px rgba(0,0,0,.2);
+}
+:root[data-theme='light'] .pcard.pcard:hover,
+:root[data-theme='light'] .xtile.xtile:hover,
+:root[data-theme='light'] .launch__tile.launch__tile:hover,
+:root[data-theme='light'] .wiz__tile.wiz__tile:hover {
+  box-shadow: var(--tile-shine), 0 16px 36px rgba(15,23,42,.14), 0 2px 8px rgba(15,23,42,.08);
+}
+/* Card headers sit on a slightly clearer strip of glass. */
+.pl-card.pl-card > .pl-card__head {
+  border-bottom: 1px solid var(--tile-border);
+  background: linear-gradient(180deg, rgba(255,255,255,.05), transparent);
+  border-radius: 20px 20px 0 0;
+}
+/* Glass inside glass: inner cards stay light so text reads well. */
+.pl-card .pl-card.pl-card,
+.pcard .pl-card.pl-card {
+  background: rgba(255,255,255,.04);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+:root[data-theme='light'] .pl-card .pl-card.pl-card { background: rgba(255,255,255,.5); }
+/* Phones: lighter blur so scrolling stays smooth. */
+@media (max-width: 760px) {
+  .pl-card.pl-card, .pcard.pcard, .wscol.wscol, .xtile.xtile {
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+  }
+}
