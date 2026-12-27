@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react'
 import { store, usePlanner } from './store'
 import { addDays, todayStr, ymd } from './dates'
 import { dueReminders } from './reminders'
-import { inboxesFor } from './mailAccounts'
+import { allInboxes } from './mailAccounts'
 import { GoogleAuthNeeded, listGmailLabels, searchThreads, type GmailLabel, type ThreadSummary } from './google'
 import { buildMailQuery, scansOf } from './components/ProjectMailSearch'
 import { wsMailQuery } from './components/WsMail'
@@ -31,7 +31,18 @@ export const KIND_LABEL: Record<TriageKind, string> = {
 export const KIND_ICON: Record<TriageKind, string> = { email: '✉️', digest: '📰', notice: '🔔', followup: '↩️' }
 
 export type TriageItem =
-  | { key: string; kind: 'email'; at: string; projectId: string | null; workstreamId: string | null; thread: ThreadSummary }
+  | {
+      key: string
+      kind: 'email'
+      at: string
+      projectId: string | null
+      workstreamId: string | null
+      thread: ThreadSummary
+      /** Why it is here: it matched a project's scan, came from a workstream's people, or Gmail marks it important. */
+      why: 'scan' | 'people' | 'important'
+      /** Higher is more relevant. */
+      score: number
+    }
   | { key: string; kind: 'digest'; at: string; projectId: string; feed: FeedItem }
   | { key: string; kind: 'notice'; at: string; projectId: string | null; reminder: Reminder }
   | { key: string; kind: 'followup'; at: string; projectId: string; task: Task }
@@ -104,7 +115,7 @@ let labels: GmailLabel[] | null = null
 let labelsAsked = false
 let queue: Promise<void> = Promise.resolve()
 
-function fetchQuery(key: string) {
+function fetchQuery(key: string, max = 8) {
   const hit = mail.get(key)
   if (hit && (hit.pending || Date.now() - hit.at < TTL)) return
   mail.set(key, { at: Date.now(), data: hit?.data ?? null, error: null, pending: true })
@@ -114,7 +125,7 @@ function fetchQuery(key: string) {
   // One search at a time and never a sign-in pop-up: this runs in the background.
   queue = queue.then(async () => {
     try {
-      const data = await searchThreads(q, 8, false, inboxes)
+      const data = await searchThreads(q, max, false, inboxes)
       mail.set(key, { at: Date.now(), data, error: null, pending: false })
     } catch (error) {
       mail.set(key, { at: Date.now(), data: null, error, pending: false })
@@ -145,23 +156,36 @@ export function refreshTriageMail() {
   changed()
 }
 
-/** The background searches: each project's saved scan (last 7 days) and each workstream's people. */
+/** How far back Triage looks for email. */
+const MAIL_DAYS = 14
+
+/** Catch-all per inbox: mail Gmail sorted into the main inbox, minus promotions, social, updates and forums. */
+const IMPORTANT_Q = `in:inbox newer_than:${MAIL_DAYS}d -category:promotions -category:social -category:updates -category:forums`
+
+/** The background searches: each project's saved scan and each workstream's people, last MAIL_DAYS days. */
 function mailQueries(): { q: string; projectId: string; workstreamId: string | null }[] {
   const out: { q: string; projectId: string; workstreamId: string | null }[] = []
   const projects = store.list('projects').map((p) => ({ p, scans: scansOf(p) })).filter((x) => x.scans.length)
   if (projects.some((x) => x.scans.some((sc) => sc.criteria.labels.length))) loadLabels()
   for (const { p, scans } of projects) {
     for (const { criteria: c } of scans) {
-      const q = buildMailQuery({ ...c, newerThanDays: c.newerThanDays && c.newerThanDays < 7 ? c.newerThanDays : 7 }, labels ?? [])
-      if (q) out.push({ q, projectId: p.id, workstreamId: null })
+      const q = buildMailQuery({ ...c, newerThanDays: c.newerThanDays && c.newerThanDays < MAIL_DAYS ? c.newerThanDays : MAIL_DAYS }, labels ?? [])
+      if (q) {
+        scanQueries.add(q)
+        out.push({ q, projectId: p.id, workstreamId: null })
+      }
     }
   }
   for (const w of store.list('workstreams')) {
     const q = wsMailQuery(w.id)
-    if (q) out.push({ q: q.replace('newer_than:14d', 'newer_than:7d'), projectId: w.projectId, workstreamId: w.id })
+    if (q) out.push({ q: q.replace(/newer_than:\d+d/, `newer_than:${MAIL_DAYS}d`), projectId: w.projectId, workstreamId: w.id })
   }
   return out
 }
+
+/** Queries that came from a project's saved scan (as opposed to a workstream's people). */
+const scanQueries = new Set<string>()
+const projectScanQuery = (q: string) => scanQueries.has(q)
 
 /** Gmail is not connected (or not reachable) for every search we tried. */
 function mailProblem(): 'auth' | 'error' | null {
@@ -178,19 +202,45 @@ export function triageItems(now = new Date()): TriageItem[] {
   const hidden = (key: string) => !!st.dismissed[key] || (st.snoozed[key] ? Date.parse(st.snoozed[key]) > now.getTime() : false)
   const items: TriageItem[] = []
 
-  // Email: anything not already tagged to a project or linked to a task.
+  // Email from every connected inbox, whatever projects use it: what matches a project's scan or a
+  // workstream's people, plus what Gmail itself marks important or starred, or comes from a contact.
+  // Anything already tagged to a project or linked to a task is left out.
   const known = new Set(store.list('links').filter((l) => l.kind === 'email' && l.externalId).map((l) => l.externalId))
-  const seen = new Set<string>()
-  for (const { q, projectId, workstreamId } of mailQueries()) {
-    const key = `${inboxesFor(projectId).join(',')}|${q}`
-    fetchQuery(key)
+  const contacts = new Set(store.list('contacts').flatMap((c) => c.emails.map((e) => e.toLowerCase())))
+  const byId = new Map<string, Extract<TriageItem, { kind: 'email' }>>()
+  const ageDays = (d: string) => Math.max(0, (now.getTime() - Date.parse(d)) / 86_400_000)
+  const add = (t: ThreadSummary, why: 'scan' | 'people' | 'important', projectId: string | null, workstreamId: string | null) => {
+    const key = `mail:${t.id}`
+    if (known.has(t.id) || hidden(key)) return
+    const labels = t.labelIds ?? []
+    const score =
+      (why === 'scan' ? 4 : why === 'people' ? 4 : 0) +
+      (labels.includes('STARRED') ? 3 : 0) +
+      (labels.includes('IMPORTANT') ? 2 : 0) +
+      (labels.includes('UNREAD') ? 1 : 0) +
+      (contacts.has(t.fromEmail.toLowerCase()) ? 2 : 0) +
+      Math.max(0, 2 - ageDays(t.date) / 4) // newer counts a little more
+    const prev = byId.get(t.id)
+    if (prev && prev.score >= score) return
+    byId.set(t.id, { key, kind: 'email', at: t.date, projectId: projectId ?? prev?.projectId ?? null, workstreamId: workstreamId ?? prev?.workstreamId ?? null, thread: t, why: prev && prev.why !== 'important' ? prev.why : why, score })
+  }
+  const inboxes = allInboxes()
+  const queries = mailQueries()
+  for (const inbox of inboxes) {
+    for (const { q, projectId, workstreamId } of queries) {
+      const key = `${inbox}|${q}`
+      fetchQuery(key, 6)
+      for (const t of mail.get(key)?.data ?? []) add(t, workstreamId && !projectScanQuery(q) ? 'people' : 'scan', projectId, workstreamId)
+    }
+    const key = `${inbox}|${IMPORTANT_Q}`
+    fetchQuery(key, 25)
     for (const t of mail.get(key)?.data ?? []) {
-      const key = `mail:${t.id}`
-      if (seen.has(t.id) || known.has(t.id) || hidden(key)) continue
-      seen.add(t.id)
-      items.push({ key, kind: 'email', at: t.date, projectId, workstreamId, thread: t })
+      const labels = t.labelIds ?? []
+      // Only what looks important: Gmail's own importance marker, a star, or a sender in Contacts.
+      if (labels.includes('IMPORTANT') || labels.includes('STARRED') || contacts.has(t.fromEmail.toLowerCase())) add(t, 'important', null, null)
     }
   }
+  items.push(...[...byId.values()].sort((a, b) => b.score - a.score))
 
   for (const f of store.list('feed')) {
     const key = `feed:${f.id}`
@@ -210,7 +260,12 @@ export function triageItems(now = new Date()): TriageItem[] {
 
   // Due things first (notifications, follow-ups), then the newest.
   const rank: Record<TriageKind, number> = { notice: 0, followup: 1, email: 2, digest: 3 }
-  return items.sort((a, b) => rank[a.kind] - rank[b.kind] || String(b.at).localeCompare(String(a.at)))
+  return items.sort(
+    (a, b) =>
+      rank[a.kind] - rank[b.kind] ||
+      (a.kind === 'email' && b.kind === 'email' ? b.score - a.score : 0) ||
+      String(b.at).localeCompare(String(a.at)),
+  )
 }
 
 /** The queue, kept current as data, mail and the clock change. */

@@ -1,4 +1,4 @@
-import { ByInbox, InboxBadge } from '../components/Inboxes'
+import { ByInbox, InboxBadge, ProjectInboxes } from '../components/Inboxes'
 import { WsMeetings } from './Meetings'
 import { WorkTimeSummary } from '../components/WorkTime'
 import { useState } from 'react'
@@ -102,6 +102,7 @@ export function WorkstreamView({ id }: { id: string }) {
   const [layout, setLayout] = useState(loadWsLayout)
   const [pickTiles, setPickTiles] = useState(false)
   const [pickColor, setPickColor] = useState(false)
+  const [pickInbox, setPickInbox] = useState(false)
   useMailVersion()
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
@@ -286,6 +287,12 @@ export function WorkstreamView({ id }: { id: string }) {
             <WsColorPicker ws={ws} projectColor={pr.color} />
           </div>
         )}
+        {pickInbox && (
+          <div className="wshead__colors">
+            <span className="small dim">Email inboxes (shared with the whole {pr.name} project)</span>
+            <ProjectInboxes projectId={pr.id} always />
+          </div>
+        )}
         <div className="row wshead__actions">
           <button
             className="btn btn--sm"
@@ -302,6 +309,9 @@ export function WorkstreamView({ id }: { id: string }) {
           </button>
           <button className={`btn btn--sm ${pickColor ? 'btn--primary' : ''}`} onClick={() => setPickColor(!pickColor)} title="Colour this workstream's tiles">
             <span className="wsbtn__icon">🎨</span> Colour
+          </button>
+          <button className={`btn btn--sm ${pickInbox ? 'btn--primary' : ''}`} onClick={() => setPickInbox(!pickInbox)} title="Which email inboxes this workstream's email tiles search">
+            <span className="wsbtn__icon">✉</span> Inboxes
           </button>
           <button className={`btn btn--sm ${pickTiles ? 'btn--primary' : ''}`} onClick={() => setPickTiles(!pickTiles)} title="Choose which tiles show; drag a tile by ⠿ to move it">
             <span className="wsbtn__icon">🧱</span> Tiles

@@ -557,10 +557,16 @@ this device straight away; the setup steps below are optional.
 📥 **Triage** sits near the bottom of the Dashboard (the Triage tile jumps to
 it) and is one list of everything new that needs a decision:
 
-- **Email** from the last 7 days that matches a project's saved inbox scan,
-  or comes from the people on a workstream's tasks, and isn't tagged to a
-  project or linked to a task yet. The searches run quietly in the
-  background, without a sign-in pop-up; press Refresh to look again.
+- **Email** from the last 14 days, from **every connected inbox** whether or
+  not a project uses it, that isn't tagged to a project or linked to a task
+  yet. It's what matches a project's saved inbox scan (🔎) or comes from the
+  people on a workstream's tasks (👥), plus anything else Gmail marks
+  important or starred, or that's from one of your contacts (⭐). Promotions,
+  social, updates and forums mail is left out. The most relevant come first:
+  scan and people matches, then starred, important, contacts, unread, newer.
+  Each inbox has a chip with its count, even when it's 0. The searches run
+  quietly in the background, without a sign-in pop-up; press Refresh to look
+  again.
 - **Digest** updates from sites you digest that you haven't read.
 - **Notifications** whose time has come.
 - **Follow-ups**: open tasks whose follow-up date has arrived.
@@ -727,6 +733,9 @@ device signed in to your planner account. It needs Supabase sign-in and the
 - **✓ Read** on an unread email marks the thread read in Gmail. The first time,
   Google asks you to allow Nexus to change mail (for the main sign-in, and
   once for each extra inbox). Nexus still never sends email.
+- **Email inboxes** a project uses are set in its header's **Style & setup**,
+  or from a workstream's header with **✉ Inboxes** (shared with its whole
+  project). The project's email tiles show which inboxes they search.
 - **Workstreams board zoom**: − / + (or the slider) above a project's
   Workstreams tile zooms the columns in and out; the scrollbar sits above the
   columns. Zoom out to 65% or tap **▤ Overview** and each workstream becomes a

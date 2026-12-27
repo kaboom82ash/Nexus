@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { newId, store, usePlanner } from '../store'
 import { createTask, createWorkstream, ensureContact, workstreamsOf } from '../actions'
-import { ByInbox, InboxBadge, ProjectInboxes } from './Inboxes'
+import { ByInbox, InboxBadge, InboxSummary } from './Inboxes'
 import { accountLabel, inboxesFor } from '../mailAccounts'
 import { GoogleAuthNeeded, googleMock, labelSearchTerm, listLabelsByInbox, markThreadRead, mergeLabels, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
 import { ArchiveButton, FromButton, MailToolbar, ReplyButton, RowReply, SelectBox, useMailTools } from './MailTools'
@@ -348,7 +348,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
           {showAll ? `All ${scans.length} scans` : saved ? (curScan ? `Scan “${curScan.name}”` : 'Saved scan') : ws ? 'No scan saved yet, using the people on its tasks' : 'No scan saved yet, using'}: <code>{base || '(everything)'}</code>
         </div>
       )}
-      <ProjectInboxes projectId={project.id} />
+      <InboxSummary projectId={project.id} />
       {readErr && <p className="widget__error small">{readErr}</p>}
       {res.data?.failed?.map((f) => (
         <p key={f.account} className="widget__error small">

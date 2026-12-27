@@ -1,5 +1,5 @@
 import { InboxBadge, InboxHead } from '../components/Inboxes'
-import { PRIMARY, accountColor, accountLabel, groupByInbox, useMailAccounts } from '../mailAccounts'
+import { PRIMARY, accountColor, accountLabel, allInboxes, groupByInbox, useMailAccounts } from '../mailAccounts'
 import { suggestWorkstream } from '../claudeHelpers'
 import { hasClaudeKey } from '../claude'
 import { useState } from 'react'
@@ -220,6 +220,9 @@ function TriageRow({ it }: { it: TriageItem }) {
       <>
         {it.thread.from || it.thread.fromEmail} · {agoText(it.thread.date)}
         <InboxBadge account={it.thread.account} />
+        <span className={`tri__why tri__why--${it.why}`} title={WHY_TITLE[it.why]}>
+          {WHY_LABEL[it.why]}
+        </span>
         {it.thread.snippet && <span className="tri__snip"> — {it.thread.snippet}</span>}
       </>
     )
@@ -319,16 +322,24 @@ function TriageRow({ it }: { it: TriageItem }) {
   )
 }
 
+const WHY_LABEL = { scan: '🔎 Project scan', people: '👥 Workstream people', important: '⭐ Important' } as const
+const WHY_TITLE = {
+  scan: 'Matched a project’s inbox scan',
+  people: 'From someone on a workstream’s tasks',
+  important: 'Not matched to a project, but Gmail marks it important or starred, or it’s from one of your contacts',
+} as const
+
 /** The list with kind filters; used on its own page and inside the weekly review. */
 export function TriageList({ compact = false }: { compact?: boolean }) {
   const { items, loading, mailProblem } = useTriage()
   const [kind, setKind] = useState<TriageKind | 'all'>('all')
   const [shown, setShown] = useState(compact ? 8 : 30)
   const [inbox, setInbox] = useState('all')
-  useMailAccounts()
+  const extraInboxes = useMailAccounts()
   const inboxOf = (i: TriageItem) => (i.kind === 'email' ? i.thread.account || PRIMARY : undefined)
   const mailGroups = groupByInbox(items.filter((i) => i.kind === 'email'), (i) => inboxOf(i))
-  const split = mailGroups.length > 1
+  const split = extraInboxes.length > 0
+  const mailCount = (acct: string) => mailGroups.find((g) => g.account === acct)?.items.length ?? 0
   const count = (k: TriageKind) => items.filter((i) => i.kind === k).length
   const byKind = kind === 'all' ? items : items.filter((i) => i.kind === kind)
   const list = split && inbox !== 'all' ? byKind.filter((i) => inboxOf(i) === inbox) : byKind
@@ -363,14 +374,15 @@ export function TriageList({ compact = false }: { compact?: boolean }) {
           <button className={`mtag ${inbox === 'all' ? 'is-on' : ''}`} onClick={() => setInbox('all')}>
             All
           </button>
-          {mailGroups.map((g) => (
+          {allInboxes().map((acct) => (
             <button
-              key={g.account}
-              className={`mtag ${inbox === g.account ? 'is-on' : ''}`}
-              style={inbox === g.account ? { borderColor: accountColor(g.account), color: accountColor(g.account) } : undefined}
-              onClick={() => setInbox(inbox === g.account ? 'all' : g.account)}
+              key={acct}
+              className={`mtag ${inbox === acct ? 'is-on' : ''}`}
+              style={inbox === acct ? { borderColor: accountColor(acct), color: accountColor(acct) } : undefined}
+              onClick={() => setInbox(inbox === acct ? 'all' : acct)}
+              title={mailCount(acct) ? undefined : 'Scanned: nothing relevant in the last 14 days'}
             >
-              ✉ {accountLabel(g.account)} {g.items.length}
+              ✉ {accountLabel(acct)} {mailCount(acct)}
             </button>
           ))}
         </div>
@@ -421,7 +433,7 @@ export function TriageView() {
         </button>
       </div>
       <p className="settings__hint">
-        Everything new in one list: email from each project’s inbox scan and from the people on your workstreams (last 7 days, not yet tagged), unread digest updates,
+        Everything new in one list: email from every connected inbox (last 14 days, not yet tagged): what matches a project’s scan or comes from the people on your workstreams, plus what Gmail marks important or starred or is from one of your contacts, most relevant first, unread digest updates,
         notifications that are up and follow-ups that are due. Make a task, tag it to a project, snooze it or dismiss it.
       </p>
       <TriageList />

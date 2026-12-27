@@ -8,6 +8,7 @@ import { searchThreads } from '../google'
 import { errorText, useAsync, useNav } from '../ui'
 import { PROJECT_COLORS, type Project } from '../types'
 import { SaveTemplateRow } from './Templates'
+import { ProjectInboxes } from './Inboxes'
 import { areaFromParent, createArea, setProjectArea, sortedAreas } from '../areas'
 
 /** Which area the project is in; a new area can be made here, or from a parent and its sub-projects. */
@@ -174,6 +175,11 @@ export function StylePanel({ project, hasKids }: { project: Project; hasKids: bo
             </button>
           )}
           {err && <span className="danger-text small">{err}</span>}
+        </div>
+        <div className="pstyle__row">
+          <span className="pstyle__label">Email inboxes</span>
+          <ProjectInboxes projectId={project.id} always />
+          <span className="small dim">Its email tiles and scans search these. Triage scans every inbox either way.</span>
         </div>
         <AreaRow project={project} hasKids={hasKids} />
         <SaveTemplateRow project={project} />
