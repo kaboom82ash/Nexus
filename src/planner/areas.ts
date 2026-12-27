@@ -67,14 +67,17 @@ export function deleteArea(id: string) {
   })
 }
 
-/** Turn a parent project's family into an area: its sub-projects move into the area (the parent too). */
+/**
+ * Make an area named after a parent project, with the parent in it. Its
+ * sub-projects stay nested under it (they share its area), so deleting the
+ * area later leaves the family exactly as it was.
+ */
 export function areaFromParent(projectId: string): Area | null {
   const pr = store.get('projects', projectId)
   if (!pr) return null
   return store.transact(`Made area ${pr.name}`, () => {
     const area = createArea(pr.name, { icon: pr.icon || '', color: pr.color })
-    for (const kid of store.list('projects').filter((x) => x.parentId === projectId)) store.patch('projects', kid.id, { parentId: null, areaId: area.id })
-    store.patch('projects', projectId, { areaId: area.id, isParent: false })
+    store.patch('projects', projectId, { areaId: area.id })
     return area
   })
 }

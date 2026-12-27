@@ -69,8 +69,9 @@ function AreaRow({ project, hasKids }: { project: Project; hasKids: boolean }) {
       {hasKids && (
         <button
           className="btn btn--sm"
-          title="Make an area with this project's name; it and its sub-projects move into it"
+          title="Make an area with this project's name; it moves into it with its sub-projects still nested under it"
           onClick={() => {
+            if (!confirm(`Make an area called “${project.name}” and put this project in it? Its sub-projects stay nested under it.`)) return
             const a = areaFromParent(project.id)
             if (a) {
               nav.toast(`Made the area ${a.name}`)
