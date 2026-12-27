@@ -511,6 +511,9 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
             )}
             {g.entries.map(({ project: pr, depth }) => {
             const isOpen = expanded.has(pr.id) || currentWs?.projectId === pr.id
+            const kids = kidCount.get(pr.id) ?? 0
+            // A parent's arrow folds its sub-projects too, so it reads open while they show.
+            const chevOpen = isOpen || (kids > 0 && !foldedParents.has(pr.id))
             return (
               <div key={pr.id} className="pnav__group" style={depth ? { marginLeft: depth * 14 } : undefined}>
                 <div
@@ -541,11 +544,21 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                 >
                   <button
                     className="pnav__chev"
-                    onClick={() => toggleExpanded(pr.id)}
-                    aria-label={isOpen ? 'Hide workstreams' : 'Show workstreams'}
-                    aria-expanded={isOpen}
+                    onClick={() => {
+                      if (!kids) return toggleExpanded(pr.id)
+                      // Collapse: hide its workstreams and fold its sub-projects under it. Expand: show both.
+                      if (chevOpen) {
+                        if (expanded.has(pr.id)) toggleExpanded(pr.id)
+                        if (!foldedParents.has(pr.id)) toggleParentFold(pr.id)
+                      } else {
+                        if (!expanded.has(pr.id)) toggleExpanded(pr.id)
+                        if (foldedParents.has(pr.id)) toggleParentFold(pr.id)
+                      }
+                    }}
+                    aria-label={kids ? (chevOpen ? 'Collapse, with its sub-projects' : 'Expand, with its sub-projects') : isOpen ? 'Hide workstreams' : 'Show workstreams'}
+                    aria-expanded={chevOpen}
                   >
-                    {isOpen ? '▾' : '▸'}
+                    {chevOpen ? '▾' : '▸'}
                   </button>
                   <button
                     className="pnav__plink"

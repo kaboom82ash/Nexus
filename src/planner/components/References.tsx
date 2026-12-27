@@ -4,6 +4,7 @@ import { newId, store, usePlanner } from '../store'
 import { logActivity, touchTask } from '../actions'
 import { useNav } from '../ui'
 import { LinkRow } from './TaskPanel'
+import { PreviewRow, TaskDocs, tasksWithDocs } from './WsFiles'
 import { LinkFilePicker, webLink, type PickedFile } from './LinkFile'
 import { ProjectFiles } from './ProjectFiles'
 import { DigestToggle } from './ProjectFeed'
@@ -153,6 +154,7 @@ export function References({ scope, title }: { scope: RefScope; title?: ReactNod
     .filter((i) => filter === 'all' || (filter === 'pinned' ? i.pinned : i.type === filter))
     .filter((i) => !term || `${i.title} ${i.link?.url ?? ''} ${i.bookmark?.url ?? ''} ${i.where}`.toLowerCase().includes(term))
   const limited = all ? shown : shown.slice(0, 12)
+  const docs = task ? [] : tasksWithDocs(store.list('tasks').filter((t) => (ws ? t.workstreamId === ws.id : scope.projectIds.includes(t.projectId))))
   const folderCount = store.list('fileSources').filter((s) => scope.projectIds.includes(s.projectId)).length
 
   /** Save a picked file, folder, link or note at this scope. */
@@ -190,16 +192,27 @@ export function References({ scope, title }: { scope: RefScope; title?: ReactNod
         </div>
         {items.length > 5 && <input className="refs__search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search references" />}
       </div>
-      {shown.length === 0 && (
+      {shown.length === 0 && !(docs.length && !items.length) && (
         <p className="settings__hint">
           {items.length ? 'Nothing matches.' : 'Nothing here yet. Add a file or folder, a web page, or a OneNote, Evernote or Otter link below.'}
         </p>
+      )}
+      {!task && (filter === 'all' || filter === 'file') && !term && (
+        <div className="refs__docs">
+          <TaskDocs tasks={docs} />
+        </div>
       )}
       <div className="refs__list">
         {limited.map((i) => (
           <div key={i.key} className={`refs__item refs__item--${i.type} ${i.inherited ? 'is-inherited' : ''}`}>
             {i.link ? (
-              <LinkRow link={i.link} onRemove={i.inherited ? undefined : () => store.remove('links', i.link!.id, 'Removed reference')} />
+              i.type === 'file' || i.type === 'web' ? (
+                <PreviewRow link={i.link}>
+                  <LinkRow link={i.link} onRemove={i.inherited ? undefined : () => store.remove('links', i.link!.id, 'Removed reference')} />
+                </PreviewRow>
+              ) : (
+                <LinkRow link={i.link} onRemove={i.inherited ? undefined : () => store.remove('links', i.link!.id, 'Removed reference')} />
+              )
             ) : (
               <BookmarkRow b={i.bookmark!} removable={!i.inherited} onRun={() => setRun({ projectId: i.bookmark!.projectId, workstreamId: i.bookmark!.workstreamId ?? undefined, bookmarkId: i.bookmark!.id })} />
             )}

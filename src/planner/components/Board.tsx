@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { store, usePlanner } from '../store'
 import { BlockedBadge } from './WsLinks'
 import {
@@ -265,6 +265,114 @@ export function WorkstreamColumn({
   )
 }
 
+/** Board zoom steps. At MINI_AT and below each workstream shrinks to a summary card. */
+const ZOOMS = [0.5, 0.65, 0.8, 1, 1.15, 1.3]
+const MINI_AT = 0.65
+const ZOOM_KEY = 'nexus.planner.boardZoom'
+
+/** A workstream boiled down: progress, what's next, what's running. */
+export function WsMini({ workstream, filter, showDone }: { workstream: Workstream; filter?: (t: Task) => boolean; showDone: boolean }) {
+  const p = usePlanner()
+  const nav = useNav()
+  const all = tasksOf((t) => t.workstreamId === workstream.id)
+  const open = all.filter((t) => t.status !== 'done' && (!filter || filter(t)))
+  const done = all.filter((t) => t.status === 'done').length
+  const hours = open.reduce((s, t) => s + t.estimateHours, 0)
+  const doing = open.filter((t) => t.status === 'doing')
+  const next = open.filter((t) => t.status !== 'doing').sort((a, b) => PRIOS.findIndex((x) => x.value === a.priority) - PRIOS.findIndex((x) => x.value === b.priority))[0]
+  const high = open.filter((t) => t.priority === 'high').length
+  const color = wsColor(workstream, p.get('projects', workstream.projectId)?.color ?? '#6366f1')
+  const pct = all.length ? Math.round((done / all.length) * 100) : 0
+  const shown = (showDone ? all : open).length
+  return (
+    <div
+      className={`wsmini ${workstream.color ? 'is-colored' : ''}`}
+      style={{ ['--wsc' as string]: color }}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes(TASK_MIME)) {
+          e.preventDefault()
+          e.currentTarget.classList.add('is-dropover')
+        }
+      }}
+      onDragLeave={(e) => e.currentTarget.classList.remove('is-dropover')}
+      onDrop={(e) => {
+        e.currentTarget.classList.remove('is-dropover')
+        const id = e.dataTransfer.getData(TASK_MIME)
+        if (id) moveTask(id, workstream.id, null)
+      }}
+    >
+      <header className="wsmini__head">
+        <WsRoutineRing wsId={workstream.id} color={color} size={22} />
+        <button className="wsmini__name" onClick={() => nav.go({ name: 'workstream', id: workstream.id })} title={`Open ${workstream.name}`}>
+          <WsIconButton ws={workstream} size="sm" /> {workstream.name}
+        </button>
+        <BlockedBadge wsId={workstream.id} />
+        <WsMailIcon wsId={workstream.id} />
+      </header>
+      <div className="wsmini__bar" role="img" aria-label={`${done} of ${all.length} done`}>
+        <span style={{ width: `${pct}%` }} />
+      </div>
+      <div className="wsmini__stats">
+        <span>{done}/{all.length} done</span>
+        {hours > 0 && <span>{formatHours(hours)} left</span>}
+        {high > 0 && <span>🔴 {high}</span>}
+        {filter && <span className="dim">{shown} shown</span>}
+      </div>
+      {doing.map((t) => (
+        <button key={t.id} className="wsmini__task is-doing" onClick={() => nav.openTask(t.id)} title="In progress: open">
+          ▶ {t.title}
+        </button>
+      ))}
+      {next ? (
+        <button className="wsmini__task" onClick={() => nav.openTask(next.id)} title="Next up: open">
+          <span className="dim">Next:</span> {next.title}
+        </button>
+      ) : (
+        !doing.length && <div className="wsmini__task is-empty">{all.length ? '✓ All done' : 'No tasks yet'}</div>
+      )}
+    </div>
+  )
+}
+
+/** Keeps a scrollbar above a sideways-scrolling area, in step with the area's own. */
+function useTopScroll() {
+  const top = useRef<HTMLDivElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  const [needed, setNeeded] = useState(false)
+  useEffect(() => {
+    const b = body.current
+    if (!b) return
+    const measure = () => {
+      setWidth(b.scrollWidth)
+      setNeeded(b.scrollWidth > b.clientWidth + 2)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(b)
+    for (const c of Array.from(b.children)) ro.observe(c)
+    const mo = new MutationObserver(measure)
+    mo.observe(b, { childList: true, subtree: true })
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+    }
+  })
+  let syncing = false
+  const link = (from: HTMLDivElement | null, to: HTMLDivElement | null) => {
+    if (!from || !to || syncing) return
+    syncing = true
+    to.scrollLeft = from.scrollLeft
+    requestAnimationFrame(() => (syncing = false))
+  }
+  return {
+    topProps: { ref: top, onScroll: () => link(top.current, body.current) },
+    bodyProps: { ref: body, onScroll: () => link(body.current, top.current) },
+    width,
+    needed,
+  }
+}
+
 export function Board({
   projectId,
   filter,
@@ -277,37 +385,90 @@ export function Board({
   usePlanner()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
+  const [zoom, setZoomState] = useState<number>(() => {
+    const v = Number(localStorage.getItem(ZOOM_KEY) ?? '1')
+    return ZOOMS.includes(v) ? v : 1
+  })
+  const setZoom = (z: number) => {
+    localStorage.setItem(ZOOM_KEY, String(z))
+    setZoomState(z)
+  }
+  const step = (d: number) => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(zoom) + d))])
+  const mini = zoom <= MINI_AT
+  const scroll = useTopScroll()
   const list = workstreamsOf(projectId)
+  const addTile = (
+    <div className="wscol wscol--add">
+      {adding ? (
+        <input
+          autoFocus
+          className="addrow"
+          placeholder="Workstream name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={() => setAdding(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && name.trim()) {
+              createWorkstream(projectId, name.trim())
+              setName('')
+              setAdding(false)
+            }
+            if (e.key === 'Escape') setAdding(false)
+            e.stopPropagation()
+          }}
+        />
+      ) : (
+        <button className="btn btn--ghost wscol__addbtn" onClick={() => setAdding(true)}>
+          + Add workstream
+        </button>
+      )}
+    </div>
+  )
   return (
-    <div className="board">
-      {list.map((w) => (
-        <WorkstreamColumn key={w.id} workstream={w} filter={filter} showDone={showDone} />
-      ))}
-      <div className="wscol wscol--add">
-        {adding ? (
-          <input
-            autoFocus
-            className="addrow"
-            placeholder="Workstream name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => setAdding(false)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && name.trim()) {
-                createWorkstream(projectId, name.trim())
-                setName('')
-                setAdding(false)
-              }
-              if (e.key === 'Escape') setAdding(false)
-              e.stopPropagation()
-            }}
-          />
-        ) : (
-          <button className="btn btn--ghost wscol__addbtn" onClick={() => setAdding(true)}>
-            + Add workstream
-          </button>
-        )}
+    <div className="boardwrap">
+      <div className="boardzoom" role="group" aria-label="Board zoom">
+        <button className="btn btn--sm" onClick={() => step(-1)} disabled={zoom === ZOOMS[0]} aria-label="Zoom out" title="Zoom out">
+          −
+        </button>
+        <input
+          type="range"
+          min={0}
+          max={ZOOMS.length - 1}
+          step={1}
+          value={ZOOMS.indexOf(zoom)}
+          onChange={(e) => setZoom(ZOOMS[Number(e.target.value)])}
+          aria-label="Zoom"
+        />
+        <button className="btn btn--sm" onClick={() => step(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label="Zoom in" title="Zoom in">
+          +
+        </button>
+        <span className="boardzoom__pct">{Math.round(zoom * 100)}%</span>
+        <button className={`btn btn--sm ${mini ? 'btn--primary' : ''}`} onClick={() => setZoom(mini ? 1 : MINI_AT)} title={mini ? 'Back to full columns' : 'Zoom out to a summary of each workstream'}>
+          {mini ? '▦ Full view' : '▤ Overview'}
+        </button>
       </div>
+      {mini ? (
+        <div className="board board--mini" style={{ zoom: zoom / MINI_AT }}>
+          {list.map((w) => (
+            <WsMini key={w.id} workstream={w} filter={filter} showDone={showDone} />
+          ))}
+          {addTile}
+        </div>
+      ) : (
+        <>
+          <div className="board__topscroll" {...scroll.topProps} hidden={!scroll.needed} aria-hidden>
+            <div style={{ width: scroll.width }} />
+          </div>
+          <div className="board__scroll" {...scroll.bodyProps}>
+            <div className="board board--zoomed" style={{ zoom }}>
+              {list.map((w) => (
+                <WorkstreamColumn key={w.id} workstream={w} filter={filter} showDone={showDone} />
+              ))}
+              {addTile}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

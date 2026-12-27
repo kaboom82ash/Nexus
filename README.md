@@ -727,6 +727,17 @@ device signed in to your planner account. It needs Supabase sign-in and the
 - **✓ Read** on an unread email marks the thread read in Gmail. The first time,
   Google asks you to allow Nexus to change mail (for the main sign-in, and
   once for each extra inbox). Nexus still never sends email.
+- **Workstreams board zoom**: − / + (or the slider) above a project's
+  Workstreams tile zooms the columns in and out; the scrollbar sits above the
+  columns. Zoom out to 65% or tap **▤ Overview** and each workstream becomes a
+  summary card: progress bar, done count, hours left, what's in progress and
+  what's next. **▦ Full view** goes back. The zoom is remembered per device.
+- **👁 Preview** on a workstream's documents (References and Files tiles):
+  images, PDFs, text files and Google Docs open inline. Documents attached
+  as a task's output are listed there too, under "Documents made for its
+  tasks".
+- In the left menu, collapsing a parent project (▾) also folds its
+  sub-projects under it; expanding brings them back.
 - **✍ Reply** on an email reads the whole thread and has Claude draft a reply
   under it. Edit it, ask for a change (shorter, say no politely, suggest a
   day) with Rewrite, then Save as Gmail draft: it lands in that thread for you

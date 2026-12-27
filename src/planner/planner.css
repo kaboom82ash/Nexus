@@ -9399,3 +9399,58 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .mtools__days { display: flex; flex-wrap: nowrap; gap: 6px; }
 .mtools__days::before { content: '📅'; align-self: center; margin-right: 2px; }
 .mtools__days .mtag { flex: 1 1 0; justify-content: center; text-align: center; min-width: 0; padding-left: 8px; padding-right: 8px; }
+
+/* ---- Workstream board: zoom, scrollbar on top, summary overview ---- */
+.boardwrap { min-width: 0; }
+.boardzoom { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
+.boardzoom input[type='range'] { width: 120px; accent-color: var(--accent); }
+.boardzoom__pct { min-width: 3.2em; font-variant-numeric: tabular-nums; color: var(--text-dim); font-size: 13px; }
+.boardzoom .btn { min-width: 40px; }
+.board__topscroll { overflow-x: auto; overflow-y: hidden; height: 16px; margin-bottom: 6px; }
+.board__topscroll > div { height: 1px; }
+.board__topscroll[hidden] { display: none; }
+.board__scroll { overflow-x: auto; scrollbar-width: none; }
+.board__scroll::-webkit-scrollbar { display: none; }
+.board.board--zoomed { overflow: visible; padding-bottom: 2px; }
+.board.board--mini { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); grid-auto-columns: auto; overflow: visible; }
+.wsmini {
+  border: 1px solid var(--tile-border, var(--border));
+  border-top: 4px solid var(--wsc);
+  border-radius: 18px;
+  padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 6px;
+  background: var(--tile-glass, transparent), var(--tile-tint, var(--bg-elev-2));
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--tile-shine, none);
+  min-width: 0;
+}
+.wsmini.is-colored { background: var(--tile-glass, transparent), color-mix(in srgb, var(--wsc) 14%, transparent), var(--tile-tint, var(--bg-elev-2)); }
+.wsmini.is-dropover { border-color: var(--accent); }
+.wsmini__head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wsmini__name { flex: 1; min-width: 0; text-align: left; font-weight: 700; font-size: 15px; background: none; border: 0; color: inherit; cursor: pointer; padding: 2px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsmini__name:hover { color: var(--accent); }
+.wsmini__bar { height: 6px; border-radius: 99px; background: rgba(127,127,127,.22); overflow: hidden; }
+.wsmini__bar > span { display: block; height: 100%; background: var(--wsc); border-radius: inherit; transition: width .3s; }
+.wsmini__stats { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-dim); }
+.wsmini__task { text-align: left; background: rgba(127,127,127,.10); border: 1px solid transparent; border-radius: 10px; padding: 6px 8px; font-size: 13.5px; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsmini__task:hover { border-color: var(--wsc); }
+.wsmini__task.is-doing { background: color-mix(in srgb, var(--wsc) 22%, transparent); font-weight: 600; }
+.wsmini__task.is-empty { cursor: default; color: var(--text-dim); }
+@media (max-width: 760px) {
+  .board.board--mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board__topscroll { display: none; }
+}
+/* Workstream files: preview under a row */
+.wsprev { display: flex; flex-direction: column; gap: 6px; }
+.wsprev__row { display: flex; align-items: center; gap: 8px; }
+.wsprev__main { flex: 1; min-width: 0; }
+.wsprev.is-open { padding-bottom: 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.wsprev .outprev--frame { width: 100%; min-height: 420px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.wsfiles__out { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px; }
+.wsfiles__outname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Always-visible top scrollbar (Mac and iPhone hide plain ones until you scroll). */
+.board__topscroll { scrollbar-width: auto; scrollbar-color: color-mix(in srgb, var(--accent) 70%, transparent) rgba(127,127,127,.15); }
+.board__topscroll::-webkit-scrollbar { height: 12px; }
+.board__topscroll::-webkit-scrollbar-track { background: rgba(127,127,127,.15); border-radius: 99px; }
+.board__topscroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 70%, transparent); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
