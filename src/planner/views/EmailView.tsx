@@ -6,7 +6,7 @@ import { newId, store, usePlanner } from '../store'
 import { projectTree, workstreamsOf } from '../actions'
 import { Empty, ProjectDot, Segmented, errorText, useAsync, useNav } from '../ui'
 import { ProjectFilterChips, useProjectFilter } from '../components/ProjectFilter'
-import { ProjectMailSearch, ReadButton, TaskFromEmail, buildMailQuery, criteriaIsSet, useMarkRead } from '../components/ProjectMailSearch'
+import { ProjectMailSearch, ReadButton, TaskFromEmail, buildMailQuery, criteriaIsSet, useMarkRead, wsScans } from '../components/ProjectMailSearch'
 import { isTagged, tagEmail } from '../components/ProjectEmails'
 import { GoogleAuthNeeded, getThread, googleMock, listGmailLabels, listLabelsByInbox, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
 import type { Contact, LinkedItem, Project } from '../types'
@@ -476,7 +476,7 @@ function FiltersTab() {
   const [mine, setMine] = useState<SavedFilter[]>(readFilters)
   const scans = projectTree((x) => x.status === 'active').map((x) => x.project).filter((pr) => criteriaIsSet(pr.mailCriteria))
   const activeIds = new Set(scans.map((pr) => pr.id))
-  const wsScans = p.list('workstreams').filter((w) => criteriaIsSet(w.mailCriteria) && (activeIds.has(w.projectId) || p.get('projects', w.projectId)?.status === 'active'))
+  const wsScanList = p.list('workstreams').filter((w) => activeIds.has(w.projectId) || p.get('projects', w.projectId)?.status === 'active').flatMap((w) => wsScans(w).map((sc) => ({ w, sc })))
   const [sel, setSel] = useState<string>(() => localStorage.getItem('nexus.planner.emailFilterSel') ?? '')
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -490,10 +490,11 @@ function FiltersTab() {
     writeFilters(list)
     setMine(list)
   }
-  const options = [...scans.map((pr) => ({ id: `p:${pr.id}`, label: `${pr.icon} ${pr.name}`, hint: buildMailQuery(pr.mailCriteria!, labels) })), ...wsScans.map((w) => ({ id: `w:${w.id}`, label: `${w.icon ?? '🧭'} ${w.name} · ${p.get('projects', w.projectId)?.name ?? ''}`, hint: buildMailQuery(w.mailCriteria!, labels) })), ...mine.map((f) => ({ id: `f:${f.id}`, label: `🔎 ${f.name}`, hint: f.query }))]
+  const options = [...scans.map((pr) => ({ id: `p:${pr.id}`, label: `${pr.icon} ${pr.name}`, hint: buildMailQuery(pr.mailCriteria!, labels) })), ...wsScanList.map(({ w, sc }) => ({ id: `w:${w.id}:${sc.id}`, label: `${w.icon ?? '🧭'} ${w.name}${wsScans(w).length > 1 ? ` · ${sc.name}` : ''} · ${p.get('projects', w.projectId)?.name ?? ''}`, hint: buildMailQuery(sc.criteria, labels) })), ...mine.map((f) => ({ id: `f:${f.id}`, label: `🔎 ${f.name}`, hint: f.query }))]
   const current = options.find((o) => o.id === sel) ?? options[0]
   const curProject = current?.id.startsWith('p:') ? p.get('projects', current.id.slice(2)) : undefined
-  const curWs = current?.id.startsWith('w:') ? p.get('workstreams', current.id.slice(2)) : undefined
+  const [, curWsId, curScanId] = current?.id.startsWith('w:') ? current.id.split(':') : []
+  const curWs = curWsId ? p.get('workstreams', curWsId) : undefined
   const curWsProject = curWs ? p.get('projects', curWs.projectId) : undefined
   const curFilter = current?.id.startsWith('f:') ? mine.find((f) => `f:${f.id}` === current.id) : undefined
   return (
@@ -534,7 +535,7 @@ function FiltersTab() {
           Set up an inbox scan on a project’s or workstream’s Email tile, or add your own filter with ＋ New filter.
         </Empty>
       )}
-      {curWs && curWsProject && <ProjectMailSearch project={curWsProject} projectIds={[curWsProject.id]} ws={curWs} fallbackQuery="" />}
+      {curWs && curWsProject && <ProjectMailSearch key={current!.id} project={curWsProject} projectIds={[curWsProject.id]} ws={curWs} scanId={curScanId} fallbackQuery="" />}
       {curProject && (
         <ProjectMailSearch project={curProject} projectIds={[curProject.id, ...p.list('projects').filter((x) => x.parentId === curProject.id).map((x) => x.id)]} fallbackQuery="" />
       )}

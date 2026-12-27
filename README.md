@@ -714,8 +714,11 @@ device signed in to your planner account. It needs Supabase sign-in and the
 - **Workstreams** have the same inbox scan as projects on their Email tile:
   set up a scan (senders, words, labels, filters), filter by tag per inbox,
   ten a page, + Task and 📌. With no scan saved, it searches mail from the
-  people on the workstream's tasks. Saved workstream scans also show on the
-  Email page's Saved filters tab.
+  people on the workstream's tasks. A workstream can keep several named scans
+  (＋ New scan): pick one from the chips above the list, or All scans to see
+  everything any of them finds. Edit scan renames or changes the one shown;
+  Delete scan removes it. Each scan also shows on the Email page's Saved
+  filters tab.
 - **✓ Read** on an unread email marks the thread read in Gmail. The first time,
   Google asks you to allow Nexus to change mail (for the main sign-in, and
   once for each extra inbox). Nexus still never sends email.

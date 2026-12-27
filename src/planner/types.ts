@@ -100,6 +100,13 @@ export interface Template extends Base {
 }
 
 /** A project's saved inbox scan. Turned into a Gmail search; only the criteria are kept. */
+/** A named email scan (a workstream can keep several). */
+export interface MailScan {
+  id: string
+  name: string
+  criteria: MailCriteria
+}
+
 export interface MailCriteria {
   /** Senders (addresses or domains) to match; any of them. */
   from: string[]
@@ -136,8 +143,10 @@ export interface Workstream extends Base {
   starred?: boolean | null
   /** An emoji shown beside the name. */
   icon?: string | null
-  /** The workstream's own email scan (same shape as a project's). */
+  /** Older single email scan; read as the first of mailScans. */
   mailCriteria?: MailCriteria | null
+  /** The workstream's named email scans. */
+  mailScans?: MailScan[] | null
 }
 
 export interface Subtask {
