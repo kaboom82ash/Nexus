@@ -263,8 +263,33 @@ export interface RoutineItem extends Base {
   taskId?: string | null
   /** When it is worked on, for booking sessions ahead at its cadence. */
   schedule?: CadenceSchedule | null
+  /** Which days it falls on within each period (shown on calendars). */
+  days?: RoutineWhen | null
   title: string
   sortOrder: number
+}
+
+/**
+ * The days a routine falls on. Weekly: `weekdays`. Monthly: `monthDays`
+ * (-1 = last day) or the nth `weekday`. Quarterly: start, end, or a day in
+ * one of the quarter's months. Yearly: `month` and `day`.
+ */
+export interface RoutineWhen {
+  weekdays?: number[] | null
+  monthMode?: 'days' | 'nth' | null
+  monthDays?: number[] | null
+  /** 1–4, or -1 for the last, with `weekday` (monthly 'nth'). */
+  ordinal?: number | null
+  weekday?: number | null
+  quarterPos?: 'start' | 'end' | 'day' | null
+  /** 1–3: month within the quarter, with `day` (quarterly 'day'). */
+  quarterMonth?: number | null
+  /** 1–12 (yearly). */
+  month?: number | null
+  /** Day of month; -1 = last day. */
+  day?: number | null
+  /** HH:MM, or none for any time that day. */
+  time?: string | null
 }
 
 export type RoutineOutputKind = 'none' | 'document' | 'task' | 'worksheet'

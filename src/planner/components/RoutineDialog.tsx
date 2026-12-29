@@ -6,6 +6,7 @@ import { sortedProjects, workstreamsOf } from '../actions'
 import { formatHours, todayStr } from '../dates'
 import { InlineText, Segmented, useNav } from '../ui'
 import { RoutinePromptDialog } from './RoutinePrompt'
+import { RoutineWhenEditor } from './RoutineWhenEditor'
 import { WorksheetForm, WorksheetSetup, WorksheetSummary } from './Worksheet'
 import {
   RING_WINDOW,
@@ -245,6 +246,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
               }}
             />
           </label>
+          <RoutineWhenEditor item={item} locked={!!linkedTask} />
           <div className="occ__field">
             <span>Each time it produces</span>
             <Segmented

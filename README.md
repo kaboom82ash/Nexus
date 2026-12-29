@@ -749,6 +749,13 @@ device signed in to your planner account. It needs Supabase sign-in and the
 - **Drag any entry to move it**, to another time or day (on a phone, press and
   hold first). Moving a Google Calendar event asks before it changes Google;
   read-only calendars can't be moved.
+- A routine's window has a **When** section: how often, an optional time,
+  and which days. Weekly: pick weekdays. Monthly: days of the month (1st,
+  15th, last…) or the nth weekday. Quarterly: start, end, or a date in one of
+  the quarter's months. Yearly: a date.
+- Calendars show routines in a **Routines row** of their own under the day
+  headers (and as chips in Month view). Done ones are ticked; click one to
+  open it.
 - **Click empty time to add an entry** (drag down to set its length): a work
   block (a new task booked there), an event on one of your Google calendars,
   or a repeating time slot.

@@ -16,6 +16,8 @@ import {
 import { GoogleAuthNeeded, googleMock, moveEvent, type CalEvent } from '../google'
 import { patchCachedEvent, replanWeek, weekEvents } from '../scheduleOps'
 import { NewEntryDialog, type EntryDraft } from '../components/NewEntryDialog'
+import { RoutineChip, RoutinesRow, useRoutinesOn } from '../components/CalendarRoutines'
+import { RoutineDialog } from '../components/RoutineDialog'
 import {
   DEFAULT_PLANNER_COLORS,
   PLANNER_COLOR_LABELS,
@@ -132,6 +134,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
   const [slot, setSlot] = useState<SlotDraft | null>(null)
   // Click on empty time: a new entry (work block, Google event or repeating slot).
   const [entry, setEntry] = useState<EntryDraft | null>(null)
+  const [routineOpen, setRoutineOpen] = useState<string | null>(null)
   // An entry being dragged to a new time: where it would land.
   const [moving, setMoving] = useState<{ key: string; day: number; startMin: number; len: number } | null>(null)
   // Highlight one project or workstream; everything else fades.
@@ -545,7 +548,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
       <div className={`cal-layout ${embedded ? 'cal-layout--embed' : ''}`}>
         <div className="cal-main">
           {mode === 'month' ? (
-            <MonthGrid anchor={anchor} onPickDay={(d) => {
+            <MonthGrid anchor={anchor} projectIds={homeProject ? [homeProject] : null} onOpenRoutine={setRoutineOpen} onPickDay={(d) => {
               setAnchor(d)
               setMode('day')
             }} />
@@ -578,6 +581,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                   )
                 })}
               </div>
+              <RoutinesRow days={days} projectIds={homeProject ? [homeProject] : null} onOpen={setRoutineOpen} />
               <div className="cal-scroll" ref={scrollRef}>
                 <div className="cal-grid" style={{ gridTemplateColumns: `60px repeat(${days.length}, 1fr)`, height: hours.length * HOUR_PX }}>
                   <div className="cal-hours">
@@ -808,6 +812,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
         )}
       </div>
       {slot && <SlotDialog draft={slot} onClose={() => setSlot(null)} />}
+      {routineOpen && <RoutineDialog itemId={routineOpen} onClose={() => setRoutineOpen(null)} />}
       {entry && (
         <NewEntryDialog
           draft={entry}
@@ -828,11 +833,12 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
   )
 }
 
-function MonthGrid({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: Date) => void }) {
+function MonthGrid({ anchor, onPickDay, projectIds, onOpenRoutine }: { anchor: Date; onPickDay: (d: Date) => void; projectIds?: string[] | null; onOpenRoutine: (id: string) => void }) {
   const p = usePlanner()
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
   const start = startOfWeek(first)
   const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i))
+  const { byDay: routinesOn } = useRoutinesOn(cells, projectIds)
   const tasks = p.list('tasks').filter((t) => t.status !== 'done' && t.dueDate)
   const blocks = p.list('blocks')
   return (
@@ -850,6 +856,10 @@ function MonthGrid({ anchor, onPickDay }: { anchor: Date; onPickDay: (d: Date) =
           <button key={key} className={`month__cell ${d.getMonth() !== anchor.getMonth() ? 'is-out' : ''} ${key === ymd(new Date()) ? 'is-today' : ''}`} onClick={() => onPickDay(d)}>
             <span className="month__num">{d.getDate()}</span>
             {booked > 0 && <span className="chip">⏱ {formatHours(booked)}</span>}
+            {(routinesOn[key] ?? []).slice(0, 2).map((r) => (
+              <RoutineChip key={r.item.id} r={r} onOpen={onOpenRoutine} />
+            ))}
+            {(routinesOn[key]?.length ?? 0) > 2 && <span className="small dim">+{routinesOn[key].length - 2} routines</span>}
             {due.slice(0, 3).map((t) => (
               <span key={t.id} className="month__task" style={{ borderLeftColor: p.get('projects', t.projectId)?.color }}>
                 {t.title}
