@@ -265,6 +265,16 @@ export interface RoutineItem extends Base {
   schedule?: CadenceSchedule | null
   /** Which days it falls on within each period (shown on calendars). */
   days?: RoutineWhen | null
+  /**
+   * 'task' (default): something done each period; shown in the calendar's
+   * Routines row, with a history and a record file per instance.
+   * 'session': a work-session plan; shown as time on the calendar.
+   */
+  kind?: 'task' | 'session' | null
+  /** An Excel file copied to make each instance's record. */
+  templateFile?: TaskOutput | null
+  /** Where instance records are kept: a project folder and a path inside it. */
+  recordFolder?: { sourceId: string; path: string } | null
   title: string
   sortOrder: number
 }
@@ -339,6 +349,8 @@ export interface RoutineCheck extends Base {
   outputTaskId?: string | null
   /** This period's worksheet entries. */
   entries?: WorksheetEntries | null
+  /** This instance's own record file (copied from the template). */
+  recordFile?: TaskOutput | null
 }
 
 export interface ScheduledBlock extends Base {

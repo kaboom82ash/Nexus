@@ -9606,3 +9606,7 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .rchip.is-skipped { opacity: .45; }
 .month__cell .rchip { font-size: 11.5px; padding: 2px 5px; }
 .rdlg__settings .rwhen { flex: 1 1 100%; padding: 10px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.rdlg__settings .rrec { flex: 1 1 100%; display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.rrec .row { gap: 8px; align-items: center; flex-wrap: wrap; }
+.rrec__path { width: 240px; max-width: 100%; }
+.occ__rec { gap: 8px; align-items: center; margin-top: 6px; }

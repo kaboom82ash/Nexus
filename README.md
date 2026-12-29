@@ -753,6 +753,15 @@ device signed in to your planner account. It needs Supabase sign-in and the
   and which days. Weekly: pick weekdays. Monthly: days of the month (1st,
   15th, last…) or the nth weekday. Quarterly: start, end, or a date in one of
   the quarter's months. Yearly: a date.
+- Routines come in two types. A **task routine** is done each period: it
+  shows in the calendar's Routines row, keeps a history, and each instance
+  gets its own record file. A **work session plan** is time set aside for the
+  work: it shows as a block of time on the calendar (its time, for its hours).
+- A task routine can have an Excel **template**. Starting an instance copies
+  it into the project's folder, under "Routines/<routine name>" by default,
+  as "<routine> <period>.xlsx", and links it to that instance. With no
+  template, the worksheet (or a simple log sheet) is used. Only the file's
+  location is stored in the planner.
 - Calendars show routines in a **Routines row** of their own under the day
   headers (and as chips in Month view). Done ones are ticked; click one to
   open it.

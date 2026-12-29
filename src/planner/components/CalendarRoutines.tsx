@@ -10,12 +10,19 @@ export interface RoutineOnDay {
   skipped: boolean
 }
 
-/** The routines that fall on each of `days`, keyed YYYY-MM-DD. */
-export function useRoutinesOn(days: Date[], projectIds?: string[] | null): { byDay: Record<string, RoutineOnDay[]>; any: boolean } {
+export const isSession = (r: RoutineItem) => r.kind === 'session'
+/** Work-session routines with a time are drawn as blocks of time instead of chips. */
+const asBlock = (r: RoutineItem) => isSession(r) && !!r.days?.time
+
+/**
+ * The routines that fall on each of `days`, keyed YYYY-MM-DD.
+ * 'row': task routines (and session plans without a time); 'all': every routine.
+ */
+export function useRoutinesOn(days: Date[], projectIds?: string[] | null, which: 'row' | 'all' = 'row'): { byDay: Record<string, RoutineOnDay[]>; any: boolean } {
   const p = usePlanner()
   const byDay: Record<string, RoutineOnDay[]> = {}
   if (!days.length) return { byDay, any: false }
-  const items = p.list('routineItems').filter((r) => hasWhen(r) && (!projectIds?.length || (r.projectId && projectIds.includes(r.projectId))))
+  const items = p.list('routineItems').filter((r) => hasWhen(r) && (which === 'all' || !asBlock(r)) && (!projectIds?.length || (r.projectId && projectIds.includes(r.projectId))))
   const from = days[0]
   const to = days[days.length - 1]
   for (const item of items) {
@@ -54,7 +61,7 @@ export function RoutineChip({ r, onOpen }: { r: RoutineOnDay; onOpen: (id: strin
         onOpen(r.item.id)
       }}
     >
-      {r.done ? '✓' : '🔁'} {t && <b>{timeText(t)}</b>} {r.item.title}
+      {r.done ? '✓' : isSession(r.item) ? '🧱' : '🔁'} {t && <b>{timeText(t)}</b>} {r.item.title}
     </span>
   )
 }
@@ -75,4 +82,28 @@ export function RoutinesRow({ days, projectIds, onOpen }: { days: Date[]; projec
       ))}
     </div>
   )
+}
+
+export interface RoutineBlock {
+  item: RoutineItem
+  start: number
+  end: number
+}
+
+/** Work-session routines as time on the calendar: from their time, for their hours (1h when unset). */
+export function useRoutineBlocks(days: Date[], projectIds?: string[] | null): RoutineBlock[] {
+  const p = usePlanner()
+  if (!days.length) return []
+  const out: RoutineBlock[] = []
+  const items = p.list('routineItems').filter((r) => asBlock(r) && hasWhen(r) && (!projectIds?.length || (r.projectId && projectIds.includes(r.projectId))))
+  for (const item of items) {
+    const [hh, mm] = item.days!.time!.split(':').map(Number)
+    const mins = Math.max(15, Math.round((item.estimateHours || 1) * 60))
+    for (const k of routineDays(item, days[0], days[days.length - 1])) {
+      const [y, m, d] = k.split('-').map(Number)
+      const start = +new Date(y, m - 1, d, hh, mm)
+      out.push({ item, start, end: start + mins * 60000 })
+    }
+  }
+  return out
 }

@@ -7,6 +7,9 @@ import { formatHours, todayStr } from '../dates'
 import { InlineText, Segmented, useNav } from '../ui'
 import { RoutinePromptDialog } from './RoutinePrompt'
 import { RoutineWhenEditor } from './RoutineWhenEditor'
+import { RecordButton, RoutineRecordsSetup } from './RoutineRecords'
+import { createRecord, recordFolderOf } from '../routineRecords'
+import { errorText } from '../ui'
 import { WorksheetForm, WorksheetSetup, WorksheetSummary } from './Worksheet'
 import {
   RING_WINDOW,
@@ -49,7 +52,18 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet }: { item: Routine
         {occ.state !== 'done' ? (
           <>
             {occ.state === 'todo' && (
-              <button className="btn btn--sm" onClick={() => set({ status: 'doing' })}>
+              <button
+                className="btn btn--sm"
+                onClick={() => {
+                  set({ status: 'doing' })
+                  // Starting a task routine makes its record, when there is a folder for it.
+                  if ((item.kind ?? 'task') === 'task' && !ch?.recordFile && recordFolderOf(item))
+                    createRecord(item, occ.period).then(
+                      (r) => nav.toast(`Record saved: ${r.ref}`),
+                      (e) => nav.toast(errorText(e)),
+                    )
+                }}
+              >
                 ▶ Start
               </button>
             )}
@@ -101,6 +115,7 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet }: { item: Routine
           </label>
         )}
       </div>
+      {(item.kind ?? 'task') === 'task' && (ch?.recordFile || recordFolderOf(item)) && <RecordButton item={item} period={occ.period} check={ch} />}
       {kind === 'worksheet' && <WorksheetSummary item={item} period={occ.period} onOpen={() => onWorksheet(occ.period)} />}
       {kind === 'document' && ch?.outputUrl && (
         <a className="occ__out" href={ch.outputUrl} target="_blank" rel="noreferrer">
@@ -246,7 +261,24 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
               }}
             />
           </label>
+          <div className="occ__field occ__field--wide">
+            <span>Type</span>
+            <Segmented
+              value={item.kind ?? 'task'}
+              onChange={(k) => patch({ kind: k as 'task' | 'session' }, k === 'session' ? 'Made it a work-session plan' : 'Made it a task routine')}
+              options={[
+                { value: 'task', label: '☑ Task routine' },
+                { value: 'session', label: '🧱 Work session plan' },
+              ]}
+            />
+            <span className="small dim">
+              {(item.kind ?? 'task') === 'task'
+                ? 'Done each period: shown in the calendar’s Routines row, with a history and a record file for each one.'
+                : 'Time set aside for this work: shown as a block of time on the calendar on its days.'}
+            </span>
+          </div>
           <RoutineWhenEditor item={item} locked={!!linkedTask} />
+          {(item.kind ?? 'task') === 'task' && <RoutineRecordsSetup item={item} />}
           <div className="occ__field">
             <span>Each time it produces</span>
             <Segmented
@@ -319,6 +351,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
                 {o.check?.hours != null && <span className="small dim">{formatHours(o.check.hours)}</span>}
                 {(o.check?.outputUrl || o.check?.outputName) && <span title={o.check.outputName ?? o.check.outputUrl ?? ''}>📄</span>}
                 {o.check?.outputTaskId && <span title="Has a follow-up task">☑</span>}
+                {o.check?.recordFile && <span title={`Record: ${o.check.recordFile.name}`}>📗</span>}
                 {o.check?.completedAt && <span className="small dim">{new Date(o.check.completedAt).toLocaleDateString()}</span>}
               </summary>
               <OccurrenceCard item={item} occ={o} onRunPrompt={setPromptFor} onWorksheet={setSheetFor} />

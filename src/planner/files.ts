@@ -558,3 +558,47 @@ export async function openFolderRefChild(ref: string, name: string) {
   }
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
+
+// ---- Binary files in a local project folder ----------------------------------------
+async function dirAt(src: FileSource, path: string, create: boolean, interactive: boolean): Promise<PermHandle> {
+  let dir = await getHandle(src.ref, interactive, create ? 'readwrite' : 'read')
+  for (const part of path.split('/').filter(Boolean)) dir = (await dir.getDirectoryHandle(part, { create })) as PermHandle
+  return dir
+}
+
+/** A file's bytes from a local project folder (`path` is relative to the folder). */
+export async function readLocalBytes(src: FileSource, path: string, interactive = true): Promise<Uint8Array> {
+  if (src.ref.startsWith('path:')) throw new Error('Open Nexus in Chrome or Edge to use files from this folder.')
+  const parts = path.split('/').filter(Boolean)
+  const name = parts.pop()!
+  const dir = await dirAt(src, parts.join('/'), false, interactive)
+  return new Uint8Array(await (await (await dir.getFileHandle(name)).getFile()).arrayBuffer())
+}
+
+/**
+ * Write a new file into `folder` (created if needed) inside a local project
+ * folder; never overwrites. Returns the path of the file, relative to the folder.
+ */
+export async function writeLocalBytes(src: FileSource, folder: string, fileName: string, bytes: Uint8Array): Promise<string> {
+  if (src.kind !== 'local') throw new Error('Records can only be saved to a folder on this computer (not Google Drive or OneDrive).')
+  if (src.ref.startsWith('path:')) throw new Error('Open Nexus in Chrome or Edge to save records to this folder.')
+  const clean = (x: string) => x.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/^\.+/, '').trim().slice(0, 120)
+  const sub = folder.split('/').map(clean).filter(Boolean).join('/')
+  const dir = await dirAt(src, sub, true, true)
+  const safe = clean(fileName) || 'record.xlsx'
+  const dot = safe.lastIndexOf('.')
+  let name = safe
+  for (let i = 2; i < 100; i++) {
+    try {
+      await dir.getFileHandle(name)
+      name = dot > 0 ? `${safe.slice(0, dot)} (${i})${safe.slice(dot)}` : `${safe} (${i})`
+    } catch {
+      break
+    }
+  }
+  const fh = await dir.getFileHandle(name, { create: true })
+  const w = await (fh as FileSystemFileHandle & { createWritable: () => Promise<FileSystemWritableFileStream> }).createWritable()
+  await w.write(bytes as unknown as BufferSource)
+  await w.close()
+  return sub ? `${sub}/${name}` : name
+}

@@ -16,7 +16,7 @@ import {
 import { GoogleAuthNeeded, googleMock, moveEvent, type CalEvent } from '../google'
 import { patchCachedEvent, replanWeek, weekEvents } from '../scheduleOps'
 import { NewEntryDialog, type EntryDraft } from '../components/NewEntryDialog'
-import { RoutineChip, RoutinesRow, useRoutinesOn } from '../components/CalendarRoutines'
+import { RoutineChip, RoutinesRow, useRoutineBlocks, useRoutinesOn } from '../components/CalendarRoutines'
 import { RoutineDialog } from '../components/RoutineDialog'
 import {
   DEFAULT_PLANNER_COLORS,
@@ -174,6 +174,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
   }, [mode])
 
   const sessions = p.list('routineSessions')
+  const routineBlocks = useRoutineBlocks(days, homeProject ? [homeProject] : null)
   const sessionList = useMemo(() => sessionIntervals(sessions, weekStart), [sessions, weekStart.getTime()]) // eslint-disable-line react-hooks/exhaustive-deps
   const blocks = p
     .list('blocks')
@@ -650,6 +651,33 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                             </div>
                           )
                         })}
+                        {showSlots &&
+                          lanes(routineBlocks.filter((x) => x.start >= dayStart && x.start < dayEnd)).map((x) => {
+                            const pr = x.item.projectId ? p.get('projects', x.item.projectId) : null
+                            const c = calState.plannerColors.sessions
+                            return (
+                              <div
+                                key={`r${x.item.id}`}
+                                className={`cal-session is-neon is-routine ${focusMatch(x.item.projectId ?? null, x.item.workstreamId ?? null) ? '' : 'is-dim'}`}
+                                style={{
+                                  top: top(x.start),
+                                  height: height(x.start, x.end),
+                                  left: x.lanes > 1 ? `${(x.lane / x.lanes) * 100}%` : undefined,
+                                  width: x.lanes > 1 ? `${100 / x.lanes}%` : undefined,
+                                  right: x.lanes > 1 ? 'auto' : undefined,
+                                  ['--neon' as string]: c,
+                                  background: `${c}22`,
+                                  borderColor: c,
+                                  ['--pc' as string]: pr?.color,
+                                }}
+                                title={`${x.item.title} (work session plan) · ${formatTime(new Date(x.start))}–${formatTime(new Date(x.end))}`}
+                              >
+                                <button className="cal-session__name" onPointerDown={(e) => e.stopPropagation()} onClick={() => setRoutineOpen(x.item.id)}>
+                                  🧱 {x.item.title}
+                                </button>
+                              </div>
+                            )
+                          })}
                         {sel && sel.day === dayIdx && (
                           <div
                             className="cal-sel"
@@ -838,7 +866,7 @@ function MonthGrid({ anchor, onPickDay, projectIds, onOpenRoutine }: { anchor: D
   const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
   const start = startOfWeek(first)
   const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i))
-  const { byDay: routinesOn } = useRoutinesOn(cells, projectIds)
+  const { byDay: routinesOn } = useRoutinesOn(cells, projectIds, 'all')
   const tasks = p.list('tasks').filter((t) => t.status !== 'done' && t.dueDate)
   const blocks = p.list('blocks')
   return (
