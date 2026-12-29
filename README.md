@@ -405,11 +405,19 @@ this device straight away; the setup steps below are optional.
   workstream, as a link on a task) or a note; 📂 Project folders connects and
   browses folders. A task also shows its workstream's and project's bookmarks
   and pinned references ("From its project"). Emails stay in their own list.
-- **Task panel: Do, Context, History.** Do has everything to get it done
-  (status, priority, estimate, when, notifications, output, routine,
-  checklist, notes). Context has its References, then Emails, Dependencies,
-  People and Calendar. History shows hours logged against the estimate, days
-  worked and everything that happened.
+- **Task panel: Do and History.** Do has everything to get it done (status,
+  priority, estimate, context links, notifications, output, routine,
+  checklist, notes). **🧭 Context links** is a section on the task page, not a
+  tab: Files, pages & notes; Emails; People; Dependencies; Calendar. Each part
+  shows its count and first items even when folded; files and pages have
+  👁 Preview, and a linked email shows its sender, date and first lines, with
+  👁 Preview to read the message in place. History shows hours logged
+  against the estimate, days worked and everything that happened.
+- **A repeating task's routine looks like the task page.** Its section uses the
+  same fields (How often, Type, Last done, Next) and the same occurrence cards
+  as the routine window (Start, Done, Skip, hours, notes, record, Fill with
+  Claude), then folds away When, records and websites, and Book its sessions.
+  Its cadence is set there only, not twice.
 - **A slimmer project dashboard.** By default it shows Work sessions, **▶ Now**
   (in progress with timers, then up next, today's picks first), Workstreams,
   Routines, **📥 Inbox** (email and the feed in one tile) and **📚
@@ -683,7 +691,7 @@ notetaker) records a call and writes the notes.
   **Add tasks**; each task notes the meeting it came from.
 - **Where it lives:** choose a project, workstream and task before or after
   recording. A workstream page has a Meetings tile, a task shows its meetings
-  in its Context tab, and both have a button that starts new notes already
+  in its Context links section, and both have a button that starts new notes already
   filed there.
 - **Privacy:** the audio passes through the `meetings` Edge Function to
   AssemblyAI and is not kept; only the transcript and notes are saved, in
@@ -864,7 +872,7 @@ for Videos & podcasts on a task below.
 
 ### Videos & podcasts on a task
 
-Open a task, go to the Context tab and unfold **🎬 Videos & podcasts**.
+Open a task, scroll to Context links and unfold **🎬 Videos & podcasts**.
 
 - **Find:** switch between YouTube and Spotify and search. On Spotify, a show
   in the results lists its latest episodes. Or unfold **Paste a list of

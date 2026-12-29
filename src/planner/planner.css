@@ -9624,3 +9624,130 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .fillrec__table th, .fillrec__table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .fillrec__table input:not([type=checkbox]) { width: 100%; min-width: 90px; }
 @media (max-width: 640px) { .fillrec__table th:nth-child(5), .fillrec__table td:nth-child(5) { display: none; } }
+
+/* Task page: Context links section (was a tab) */
+.tctx {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tctx__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tctx__title .tsec__badge {
+  text-transform: none;
+  letter-spacing: 0;
+}
+.tctx__part {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.05));
+}
+.tctx__part.is-warn {
+  border-color: var(--warn, #e0a23a);
+}
+.tctx__parthead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.tctx__partlabel {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tctx__peek {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tctx__caret {
+  margin-left: auto;
+}
+.tctx__body {
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tctx__body > div > .panel-sub:first-child {
+  margin-top: 0;
+}
+.tctx__mail {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--surface, transparent);
+}
+.tctx__mailrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.tctx__mailmain {
+  flex: 1;
+  min-width: 0;
+}
+.tctx__mailsubj {
+  font-weight: 600;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tctx__snippet {
+  margin-top: 3px;
+  color: var(--text-dim, inherit);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tctx__mailbtns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.tctx__mail .mprev {
+  margin-top: 8px;
+}
+.fields__ro {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.fields__ro b {
+  font-size: 14px;
+  color: var(--text);
+  font-weight: 600;
+}
+.trout__settings {
+  margin-bottom: 4px;
+}
+@media (max-width: 520px) {
+  .tctx__mailrow {
+    flex-wrap: wrap;
+  }
+  .tctx__mailbtns {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+/* Routine cards in the task panel: the period name keeps a sensible width; buttons wrap below. */
+.trout .occ__head > b.grow {
+  min-width: 140px;
+}

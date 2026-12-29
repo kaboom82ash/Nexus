@@ -14,7 +14,6 @@ import {
   taskDependents,
   taskPrereqs,
   wsRelations,
-  linkTaskRoutine,
   logActivity, touchTask,
   moveTask,
   setTaskRepeat,
@@ -36,6 +35,7 @@ import { bookSlot, slotLabel } from '../slots'
 import { SlotPlanner } from './SlotPlanner'
 import { TaskOutputCard, hasOutputFile } from './TaskOutput'
 import { TaskRoutineCard } from './TaskRoutine'
+import { MailPreview } from './MailPreview'
 import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
 import { wsTitle } from './Emoji'
@@ -50,13 +50,10 @@ import { TaskReminders } from './Notifications'
 import { NOTE_ICON, NOTE_LABEL, isNoteLink, type NoteApp } from './NoteLinks'
 import type { LinkedItem, Task } from '../types'
 
-type Tab = 'emails' | 'deps' | 'contacts' | 'calendar'
-const TABS: Tab[] = ['emails', 'deps', 'contacts', 'calendar']
-const TAB_KEY = 'nexus.planner.panelTab'
 /** The panel's three tabs. The parts inside Do keep their own names. */
-type Sec = 'do' | 'context' | 'history'
+type Sec = 'do' | 'history'
 type Part = 'details' | 'when' | 'output' | 'routine' | 'checklist' | 'notes' | 'related'
-const SECS: Sec[] = ['do', 'context', 'history']
+const SECS: Sec[] = ['do', 'history']
 const SEC_KEY = 'nexus.planner.panelSec2'
 
 export function composeUrl(to: string[], subject: string, body = ''): string {
@@ -176,7 +173,78 @@ export function LinkRow({ link, onRemove }: { link: LinkedItem; onRemove?: () =>
 
 function EmailsTab({ task }: { task: Task }) {
   const p = usePlanner()
-  const links = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email')
+  const links = p
+    .list('links')
+    .filter((l) => l.taskId === task.id && l.kind === 'email')
+    .sort((a, b) => String(b.meta.date ?? '').localeCompare(String(a.meta.date ?? '')))
+  const [find, setFind] = useState(false)
+  return (
+    <div>
+      {links.length === 0 && <p className="settings__hint">No emails linked yet.</p>}
+      {links.map((l) => (
+        <EmailCard key={l.id} link={l} />
+      ))}
+      <button className={`btn btn--sm ${find ? 'btn--primary' : ''}`} aria-expanded={find} onClick={() => setFind(!find)}>
+        🔎 {find ? 'Hide suggestions' : 'Find emails to link'}
+      </button>
+      {find && <EmailSuggestions task={task} linkedIds={new Set(links.map((l) => l.externalId))} />}
+    </div>
+  )
+}
+
+/** A linked email: subject, sender, date and its first lines, with the full message a click away. */
+function EmailCard({ link }: { link: LinkedItem }) {
+  const [open, setOpen] = useState(false)
+  const m = link.meta
+  const t: ThreadSummary = {
+    id: link.externalId,
+    subject: link.title,
+    from: String(m.from ?? ''),
+    fromEmail: String(m.fromEmail ?? ''),
+    participants: [],
+    snippet: String(m.snippet ?? ''),
+    date: String(m.date ?? ''),
+    url: link.url,
+    attachments: (m.attachments as ThreadSummary['attachments']) ?? [],
+    ...(m.account ? { account: String(m.account) } : {}),
+  }
+  const date = t.date ? new Date(t.date) : null
+  return (
+    <div className={`tctx__mail ${open ? 'is-open' : ''}`}>
+      <div className="tctx__mailrow">
+        <span className="tctx__mailicon">✉️</span>
+        <div className="tctx__mailmain">
+          <div className="tctx__mailsubj">{t.subject || '(no subject)'}</div>
+          <div className="small dim">
+            {t.from}
+            {date && !isNaN(date.getTime()) ? ` · ${date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}
+            {t.attachments.length ? ` · 📎 ${t.attachments.length}` : ''}
+          </div>
+          {t.snippet && !open && <div className="tctx__snippet small">{t.snippet}</div>}
+        </div>
+        <div className="tctx__mailbtns">
+          {link.source === 'gmail' && (
+            <button className={`btn btn--sm ${open ? 'btn--primary' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} title="Read the message here">
+              {open ? 'Hide' : '👁 Preview'}
+            </button>
+          )}
+          {link.url && (
+            <a className="icon-btn" href={link.url} target="_blank" rel="noreferrer" title="Open in Gmail">
+              ↗
+            </a>
+          )}
+          <button className="icon-btn" title="Unlink this email" onClick={() => store.remove('links', link.id, 'Unlinked email')}>
+            ✕
+          </button>
+        </div>
+      </div>
+      {open && <MailPreview t={t} />}
+    </div>
+  )
+}
+
+function EmailSuggestions({ task, linkedIds }: { task: Task; linkedIds: Set<string> }) {
+  const p = usePlanner()
   const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
   const emails = contacts.flatMap((c) => c!.emails)
   const project = p.get('projects', task.projectId)
@@ -191,15 +259,8 @@ function EmailsTab({ task }: { task: Task }) {
   const [interactive, setInteractive] = useState(false)
   const inboxes = inboxesFor(task.projectId)
   const res = useAsync(() => searchThreads(q, 8, interactive, inboxes), [q, interactive, inboxes.join(',')])
-  const linkedIds = new Set(links.map((l) => l.externalId))
-
   return (
-    <div>
-      {links.length === 0 && <p className="settings__hint">No emails linked yet. Pick one below.</p>}
-      {links.map((l) => (
-        <LinkRow key={l.id} link={l} onRemove={() => store.remove('links', l.id, 'Unlinked email')} />
-      ))}
-      <div className="panel-sub">Suggested emails</div>
+    <>
       <input
         className="grow"
         defaultValue={q}
@@ -227,7 +288,108 @@ function EmailsTab({ task }: { task: Task }) {
             </button>
           </div>
         ))}
+    </>
+  )
+}
+
+/** A collapsible part of the Context links section; remembers whether it was open. */
+function CtxPart({ id, icon, label, count, preview, warn, defaultOpen, children }: {
+  id: string
+  icon: string
+  label: string
+  count: number
+  preview?: string[]
+  warn?: boolean
+  defaultOpen: boolean
+  children: React.ReactNode
+}) {
+  const key = `nexus.planner.ctx.${id}`
+  const [open, setOpen] = useState(() => {
+    const v = localStorage.getItem(key)
+    return v == null ? defaultOpen : v === '1'
+  })
+  const shown = (preview ?? []).filter(Boolean)
+  return (
+    <div className={`tctx__part ${open ? 'is-open' : ''} ${warn ? 'is-warn' : ''}`}>
+      <button
+        className="tctx__parthead"
+        aria-expanded={open}
+        onClick={() => {
+          localStorage.setItem(key, open ? '0' : '1')
+          setOpen(!open)
+        }}
+      >
+        <span className="tctx__particon">{icon}</span>
+        <span className="tctx__partlabel">{label}</span>
+        {count > 0 && <span className="tsec__badge">{count}</span>}
+        {!open && shown.length > 0 && (
+          <span className="tctx__peek small dim">
+            {shown.slice(0, 2).join(' · ')}
+            {shown.length > 2 ? ` +${shown.length - 2}` : ''}
+          </span>
+        )}
+        <span className="dim tctx__caret">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div className="tctx__body">{children}</div>}
     </div>
+  )
+}
+
+/**
+ * Everything linked to the task, as one section on the task page: files,
+ * pages and notes; emails; people; dependencies; calendar. Each part shows
+ * its count and first items even when folded, and opens to a preview.
+ */
+function TaskContext({ task }: { task: Task }) {
+  const p = usePlanner()
+  const refs = referencesFor({ projectIds: [task.projectId], taskId: task.id })
+  const own = refs.filter((r) => !r.inherited)
+  const mails = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email')
+  const people = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
+  const before = (task.dependsOn ?? []).map((id) => p.get('tasks', id)).filter(Boolean)
+  const after = taskDependents(task.id)
+  const blocked = openPrereqs(task).length
+  const blocks = p.list('blocks').filter((b) => b.taskId === task.id && b.end >= new Date().toISOString()).sort((a, b) => a.start.localeCompare(b.start))
+  const total = own.length + mails.length + people.length + before.length + after.length
+  return (
+    <section className="tctx" aria-label="Context links">
+      <div className="panel-sub tctx__title">
+        🧭 Context links {total > 0 && <span className="tsec__badge">{total}</span>}
+        {blocked > 0 && <span className="warn-text small"> · ⛔ waiting on {blocked}</span>}
+      </div>
+      <CtxPart id="refs" icon="📚" label="Files, pages & notes" count={own.length} preview={own.map((r) => r.title)} defaultOpen>
+        <References scope={{ projectIds: [task.projectId], taskId: task.id }} />
+      </CtxPart>
+      <CtxPart id="emails" icon="✉️" label="Emails" count={mails.length} preview={mails.map((l) => l.title)} defaultOpen={mails.length > 0}>
+        <EmailsTab task={task} />
+      </CtxPart>
+      <CtxPart id="people" icon="👤" label="People" count={people.length} preview={people.map((c) => c!.name)} defaultOpen={people.length > 0}>
+        <ContactsTab task={task} />
+      </CtxPart>
+      <CtxPart
+        id="deps"
+        icon={blocked ? '⛔' : '⛓'}
+        label="Dependencies"
+        count={before.length + after.length}
+        preview={[...before.map((t) => `after ${t!.title}`), ...after.map((t) => `before ${t.title}`)]}
+        warn={blocked > 0}
+        defaultOpen={blocked > 0}
+      >
+        <DepsTab task={task} />
+      </CtxPart>
+      <CtxPart
+        id="calendar"
+        icon="📆"
+        label="Calendar"
+        count={blocks.length}
+        preview={blocks.map((b) => new Date(b.start).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }))}
+        defaultOpen={false}
+      >
+        <CalendarTab task={task} />
+      </CtxPart>
+      <TaskMeetings taskId={task.id} />
+      <MediaSummaries taskId={task.id} />
+    </section>
   )
 }
 
@@ -518,7 +680,7 @@ function TaskHistory({ task }: { task: Task }) {
       {task.estimateHours > 0 && <ProgressBar value={Math.min(1, total / task.estimateHours)} color={total > task.estimateHours ? '#ef4444' : '#22c55e'} />}
       <div className="panel-sub">🕘 Everything that happened</div>
       <ActivityTab task={task} />
-      <p className="settings__hint">Time comes from ▶ Start (the timer), End of day and the work log. A routine’s past occurrences are under Do › Routine.</p>
+      <p className="settings__hint">Time comes from ▶ Start (the timer), End of day and the work log. A routine’s past occurrences are in its Routine section on the task page.</p>
     </div>
   )
 }
@@ -527,23 +689,15 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
   const p = usePlanner()
   const nav = useNav()
   const task = p.get('tasks', taskId)
-  const [tab, setTabState] = useState<Tab>(() => {
-    const t = localStorage.getItem(TAB_KEY) as Tab
-    return TABS.includes(t) ? t : 'emails'
-  })
-  const setTab = (t: Tab) => {
-    localStorage.setItem(TAB_KEY, t)
-    setTabState(t)
-  }
   const [sec, setSecState] = useState<Sec>(() => {
     const k = localStorage.getItem(SEC_KEY) as Sec
-    return SECS.includes(k) ? k : 'do'
+    return SECS.includes(k) ? k : 'do' // an old 'context' choice opens the task page
   })
   const setSec = (k: Sec) => {
     localStorage.setItem(SEC_KEY, k)
     setSecState(k)
   }
-  const show = (k: Part) => (k === 'related' ? sec === 'context' : sec === 'do')
+  const show = (_k: Part) => sec === 'do'
   const [sub, setSub] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<string | null>(null)
@@ -569,7 +723,6 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
     blocked: openPrereqs(task).length,
     contacts: contacts.length,
   }
-  const refCount = referencesFor({ projectIds: [task.projectId], taskId: task.id }).filter((r) => !r.inherited).length
   const loggedHours = p.list('activity').filter((a) => a.taskId === task.id && a.kind === 'work').reduce((h, a) => h + (a.hours ?? 0), 0)
 
   return (
@@ -600,11 +753,10 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
         {(
           [
             ['do', '✅', 'Do', task.subtasks.length ? `${task.subtasks.filter((x) => x.done).length}/${task.subtasks.length}` : ''],
-            ['context', '🧭', 'Context', String(refCount + counts.emails + counts.deps + counts.contacts || '')],
             ['history', '🕘', 'History', loggedHours ? formatHours(loggedHours) : ''],
           ] as [Sec, string, string, string][]
         ).map(([k, icon, label, badge]) => (
-          <button key={k} className={`tsec ${sec === k ? 'is-on' : ''} ${k === 'context' && counts.blocked ? 'tsec--warn' : ''}`} aria-pressed={sec === k} onClick={() => setSec(k)}>
+          <button key={k} className={`tsec ${sec === k ? 'is-on' : ''} ${k === 'do' && counts.blocked ? 'tsec--warn' : ''}`} aria-pressed={sec === k} onClick={() => setSec(k)}>
             <span className="tsec__icon">{icon}</span>
             <span className="tsec__label">{label}</span>
             {badge && <span className="tsec__badge">{badge}</span>}
@@ -682,29 +834,18 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
             Follow up
             <input type="date" value={task.followUpDate ?? ''} onChange={(e) => set({ followUpDate: e.target.value || null })} />
           </label>
-          <label>
-            🔁 Routine
-            <select value={task.recurrence} onChange={(e) => setTaskRepeat(task, e.target.value as Task['recurrence'])}>
-              <option value="none">No: done once</option>
-              <option value="daily">Daily routine</option>
-              <option value="weekly">Weekly routine</option>
-              <option value="monthly">Monthly routine</option>
-              <option value="quarterly">Quarterly routine</option>
-              <option value="yearly">Yearly routine</option>
-            </select>
-          </label>
-          {task.recurrence !== 'none' && (
-            <div className="tp__repeat small">
-              {repeatRoutine ? (
-                <>
-                  🔁 A {repeatRoutine.cadence} routine{ws ? ` on ${ws.name}` : ''}: it comes back each period. Ticking the task or its ring ticks both.
-                </>
-              ) : (
-                <button className="btn btn--sm" onClick={() => linkTaskRoutine(task)}>
-                  🔁 Track as a routine
-                </button>
-              )}
-            </div>
+          {task.recurrence === 'none' && (
+            <label>
+              🔁 Routine
+              <select value={task.recurrence} onChange={(e) => setTaskRepeat(task, e.target.value as Task['recurrence'])}>
+                <option value="none">No: done once</option>
+                <option value="daily">Daily routine</option>
+                <option value="weekly">Weekly routine</option>
+                <option value="monthly">Monthly routine</option>
+                <option value="quarterly">Quarterly routine</option>
+                <option value="yearly">Yearly routine</option>
+              </select>
+            </label>
           )}
         </div>
         <div className="row wrap">
@@ -768,6 +909,8 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
         })()}
         </>)}
 
+        {show('related') && <TaskContext task={task} />}
+
         {show('when') && (
           <>
             <div className="panel-sub">🔔 Notifications</div>
@@ -823,7 +966,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
                   localStorage.setItem('nexus.planner.panelRoutine', isOpen ? '0' : '1')
                   setRoutOpen(isOpen ? '0' : '1')
                 }} aria-expanded={isOpen}>
-                🔁 Routine{task.recurrence !== 'none' ? `: ${CADENCE_LABEL[task.recurrence]}` : ''} <span className="dim">{isOpen ? '▾' : '▸'}</span>
+                🔁 {task.recurrence !== 'none' ? `${CADENCE_LABEL[task.recurrence]} routine` : 'Make it a routine'} <span className="dim">{isOpen ? '▾' : '▸'}</span>
               </button>
               {isOpen && <TaskRoutineCard task={task} />}
             </>
@@ -869,32 +1012,6 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
         {show('notes') && (<>
         <div className="panel-sub">Notes</div>
         <InlineText multiline className="notes" value={task.notes} placeholder="Add notes (Ctrl+Enter to save)" onSave={(v) => set({ notes: v }, 'Edited notes')} />
-        </>)}
-
-        {show('related') && (<>
-        <References scope={{ projectIds: [task.projectId], taskId: task.id }} title={<div className="panel-sub">📚 References</div>} />
-        <TaskMeetings taskId={task.id} />
-        <MediaSummaries taskId={task.id} />
-        <div className="tabs">
-          {(
-            [
-              ['emails', `✉️ Emails${counts.emails ? ` ${counts.emails}` : ''}`],
-              ['deps', `${counts.blocked ? '⛔' : '⛓'} Dependencies${counts.deps ? ` ${counts.deps}` : ''}`],
-              ['contacts', `👤 People${counts.contacts ? ` ${counts.contacts}` : ''}`],
-              ['calendar', '📆 Calendar'],
-            ] as [Tab, string][]
-          ).map(([k, label]) => (
-            <button key={k} className={`tabs__btn ${tab === k ? 'is-on' : ''}`} onClick={() => setTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="tabs__body">
-          {tab === 'emails' && <EmailsTab task={task} />}
-          {tab === 'deps' && <DepsTab task={task} />}
-          {tab === 'contacts' && <ContactsTab task={task} />}
-          {tab === 'calendar' && <CalendarTab task={task} />}
-        </div>
         </>)}
 
         {sec === 'history' && <TaskHistory task={task} />}

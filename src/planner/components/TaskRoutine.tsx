@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom'
 import { store, usePlanner } from '../store'
 import { routineHistory, setTaskRepeat } from '../actions'
 import { bookCadence, DEFAULT_COUNT, describeSchedule, ORDINALS, planOccurrences, sessionsFor, sessionText, upcomingSessions } from '../cadence'
-import { RoutineDialog } from './RoutineDialog'
+import { RoutineDialog, RoutineOccurrences } from './RoutineDialog'
+import { RoutineWhenEditor } from './RoutineWhenEditor'
+import { RoutineRecordsSetup } from './RoutineRecords'
+import { RoutineSites } from './RoutineSites'
 import { SlotDialog, type SlotDraft } from './SlotDialog'
-import { periodKeyLabel } from '../routines'
 import { formatHours, parseYmd } from '../dates'
 import { slotLabel } from '../slots'
 import { useNav } from '../ui'
@@ -32,8 +34,10 @@ export function TaskRoutineCard({ task }: { task: Task }) {
   const p = usePlanner()
   const nav = useNav()
   const routine = task.routineId ? p.get('routineItems', task.routineId) : undefined
-  const [all, setAll] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [bookOpen, setBookOpen] = useState(false)
+  const [dlg, setDlg] = useState(false)
 
   if (task.recurrence === 'none' || !routine) {
     return (
@@ -52,13 +56,15 @@ export function TaskRoutineCard({ task }: { task: Task }) {
   const lastDone = history.find((h) => !h.check.status || h.check.status === 'done')
   const open = routine.taskId ? p.get('tasks', routine.taskId) : undefined
   const sessions = open ? upcomingSessions(open.id) : []
-  const shown = all ? history : history.slice(0, 6)
+  const isTask = (routine.kind ?? 'task') === 'task'
+  const fmt = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
   return (
     <div className="trout">
-      <div className="trout__stats">
-        <div className="trout__stat">
-          <span className="dim small">Routine</span>
+      {/* Same field layout as the task's own fields above. */}
+      <div className="fields">
+        <label>
+          How often
           <select value={task.recurrence} onChange={(e) => setTaskRepeat(task, e.target.value as Task['recurrence'])} aria-label="Routine cadence">
             {CADENCES.map((c) => (
               <option key={c} value={c}>
@@ -67,84 +73,75 @@ export function TaskRoutineCard({ task }: { task: Task }) {
             ))}
             <option value="none">Not a routine (done once)</option>
           </select>
-        </div>
-        <div className="trout__stat">
-          <span className="dim small">Last done</span>
-          <b>{lastDone ? new Date(lastDone.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not yet'}</b>
+        </label>
+        <label>
+          Type
+          <select value={routine.kind ?? 'task'} onChange={(e) => store.patch('routineItems', routine.id, { kind: e.target.value as 'task' | 'session' }, 'Changed routine type')}>
+            <option value="task">☑ Task routine</option>
+            <option value="session">🧱 Work session plan</option>
+          </select>
+        </label>
+        <div className="fields__ro">
+          <span>Last done</span>
+          <b>{lastDone ? fmt(new Date(lastDone.at)) : 'Not yet'}</b>
           {lastDone && <span className="dim small">{ago(lastDone.at)}</span>}
         </div>
-        <div className="trout__stat">
-          <span className="dim small">Next</span>
+        <div className="fields__ro">
+          <span>Next</span>
           {open && open.id !== task.id ? (
             <button className="linkish" onClick={() => nav.openTask(open.id)}>
-              {open.dueDate ? parseYmd(open.dueDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'Open copy'} ↗
+              {open.dueDate ? fmt(parseYmd(open.dueDate)) : 'Open copy'} ↗
             </button>
           ) : (
-            <b>{open?.dueDate ? parseYmd(open.dueDate).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'No date'}</b>
+            <b>{open?.dueDate ? fmt(parseYmd(open.dueDate)) : 'No date'}</b>
           )}
           <span className="dim small">{history.length} done so far</span>
         </div>
       </div>
 
-      <div className="panel-sub">History</div>
-      {history.length === 0 ? (
-        <p className="dim small">No occurrences done yet. Ticking the task (or its ring) adds one here.</p>
-      ) : (
-        <ul className="trout__hist">
-          {shown.map(({ check, at, task: t }) => (
-            <li key={check.id} className={check.status === 'skipped' ? 'is-skipped' : ''}>
-              <span className="trout__period">{periodKeyLabel(check.period)}</span>
-              <span className="dim small">
-                {check.status === 'skipped' ? 'skipped' : `done ${new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`}
-                {check.hours ? ` · ${formatHours(check.hours)}` : ''}
-              </span>
-              {check.outputUrl ? (
-                <a href={check.outputUrl} target="_blank" rel="noreferrer" className="small" title={check.outputUrl}>
-                  📄 {check.outputName || 'Output'}
-                </a>
-              ) : check.outputName ? (
-                <span className="small" title="Output file">
-                  📄 {check.outputName}
-                </span>
-              ) : (
-                <span />
-              )}
-              {t && t.id !== task.id ? (
-                <button className="icon-btn" title="Open that task" onClick={() => nav.openTask(t.id)}>
-                  ↗
-                </button>
-              ) : (
-                <span />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {history.length > 6 && (
-        <button className="btn btn--sm btn--ghost" onClick={() => setAll(!all)}>
-          {all ? 'Show fewer' : `Show all ${history.length}`}
-        </button>
+      {/* The same cards as the routine window: Start / Done / Skip, hours, notes, record. */}
+      <RoutineOccurrences item={routine} label={(t) => <div className="panel-sub">{t}</div>} />
+
+      <button className="panel-sub panel-sub--toggle" onClick={() => setSetupOpen(!setupOpen)} aria-expanded={setupOpen}>
+        🛠 When, records and websites <span className="dim">{setupOpen ? '▾' : '▸'}</span>
+      </button>
+      {setupOpen && (
+        <div className="rdlg__settings trout__settings">
+          <RoutineWhenEditor item={routine} locked />
+          {isTask && <RoutineRecordsSetup item={routine} />}
+          {isTask && <RoutineSites item={routine} />}
+        </div>
       )}
 
-      <div className="panel-sub">🛠 Routine setup</div>
-      {open ? <RoutineSetup key={routine.id + task.recurrence} task={open} onSaved={setMsg} /> : <p className="dim small">Open the next copy to book its sessions.</p>}
-      {msg && <p className="settings__hint">{msg}</p>}
-      {sessions.length > 0 && (
-        <ul className="trout__sessions">
-          {sessions.slice(0, 6).map((b) => (
-            <li key={b.id}>
-              <span>
-                🟨 {slotLabel({ start: new Date(b.start).getTime(), end: new Date(b.end).getTime(), kind: 'free' })}
-                {b.gcalEventId && <span className="dim small"> · on Google</span>}
-              </span>
-              <button className="icon-btn" title="Remove this session" onClick={() => store.remove('blocks', b.id, 'Removed session')}>
-                ✕
-              </button>
-            </li>
-          ))}
-          {sessions.length > 6 && <li className="dim small">+{sessions.length - 6} more on the calendar</li>}
-        </ul>
+      <button className="panel-sub panel-sub--toggle" onClick={() => setBookOpen(!bookOpen)} aria-expanded={bookOpen}>
+        🗓 Book its sessions{sessions.length ? ` (${sessions.length} booked)` : ''} <span className="dim">{bookOpen ? '▾' : '▸'}</span>
+      </button>
+      {bookOpen && (
+        <>
+          {open ? <RoutineSetup key={routine.id + task.recurrence} task={open} onSaved={setMsg} /> : <p className="dim small">Open the next copy to book its sessions.</p>}
+          {sessions.length > 0 && (
+            <ul className="trout__sessions">
+              {sessions.slice(0, 6).map((b) => (
+                <li key={b.id}>
+                  <span>
+                    🟨 {slotLabel({ start: new Date(b.start).getTime(), end: new Date(b.end).getTime(), kind: 'free' })}
+                    {b.gcalEventId && <span className="dim small"> · on Google</span>}
+                  </span>
+                  <button className="icon-btn" title="Remove this session" onClick={() => store.remove('blocks', b.id, 'Removed session')}>
+                    ✕
+                  </button>
+                </li>
+              ))}
+              {sessions.length > 6 && <li className="dim small">+{sessions.length - 6} more on the calendar</li>}
+            </ul>
+          )}
+        </>
       )}
+      {msg && <p className="settings__hint">{msg}</p>}
+      <button className="btn btn--sm btn--ghost" onClick={() => setDlg(true)}>
+        Open the routine window ↗
+      </button>
+      {dlg && createPortal(<RoutineDialog itemId={routine.id} onClose={() => setDlg(false)} />, document.body)}
     </div>
   )
 }

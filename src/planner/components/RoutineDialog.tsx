@@ -1,5 +1,6 @@
+import { createPortal } from 'react-dom'
 import { SaveRoutineTemplate } from './Templates'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Modal } from '../../components/Modal'
 import { store, usePlanner } from '../store'
 import { sortedProjects, workstreamsOf } from '../actions'
@@ -186,7 +187,6 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
   const nav = useNav()
   const item = p.get('routineItems', itemId)
   const [promptFor, setPromptFor] = useState<string | null>(null)
-  const [showAll, setShowAll] = useState(false)
   const [sheetFor, setSheetFor] = useState<string | null>(null)
   const [fillFor, setFillFor] = useState<string | null>(null)
   const [setup, setSetup] = useState(false)
@@ -194,10 +194,6 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
   const project = item.projectId ? p.get('projects', item.projectId) : undefined
   const linkedTask = item.taskId ? p.get('tasks', item.taskId) : undefined
   const open = openOccurrences(item)
-  const from = startPeriod(item)
-  const history = recentOccurrences(item, RING_WINDOW[item.cadence] * (showAll ? 6 : 2)).filter(
-    (o) => !open.some((x) => x.period === o.period) && (o.check || (from !== null && o.period >= from)),
-  )
   const prog = routineProgress(item)
   const patch = (changes: Partial<RoutineItem>, label = 'Updated routine') => store.patch('routineItems', item.id, changes, label)
   const doneHours = recentOccurrences(item, 60)
@@ -346,36 +342,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
           </button>
         </div>
 
-        <div className="plot__label">{open.length ? `To do (${open.length})` : 'This period'}</div>
-        {open.length ? (
-          open.map((o) => <OccurrenceCard key={o.period} item={item} occ={o} onRunPrompt={setPromptFor} onWorksheet={setSheetFor} onFill={setFillFor} />)
-        ) : (
-          <p className="ok-text small">✓ All caught up.</p>
-        )}
-
-        <div className="plot__label">History</div>
-        <div className="rdlg__hist">
-          {history.map((o) => (
-            <details key={o.period} className={`rhist rhist--${o.state}`}>
-              <summary>
-                <span className={`occ__state occ__state--${o.state}`}>{STATE_LABEL[o.state]}</span>
-                <span className="grow">{o.label}</span>
-                {o.check?.hours != null && <span className="small dim">{formatHours(o.check.hours)}</span>}
-                {(o.check?.outputUrl || o.check?.outputName) && <span title={o.check.outputName ?? o.check.outputUrl ?? ''}>📄</span>}
-                {o.check?.outputTaskId && <span title="Has a follow-up task">☑</span>}
-                {o.check?.recordFile && <span title={`Record: ${o.check.recordFile.name}`}>📗</span>}
-                {o.check?.completedAt && <span className="small dim">{new Date(o.check.completedAt).toLocaleDateString()}</span>}
-              </summary>
-              <OccurrenceCard item={item} occ={o} onRunPrompt={setPromptFor} onWorksheet={setSheetFor} onFill={setFillFor} />
-            </details>
-          ))}
-          {history.length === 0 && <p className="small dim">Nothing yet.</p>}
-          {!showAll && history.length > 0 && (
-            <button className="btn btn--sm btn--ghost" onClick={() => setShowAll(true)}>
-              Show more history
-            </button>
-          )}
-        </div>
+        <RoutineOccurrences item={item} onPrompt={setPromptFor} onSheet={setSheetFor} onFill={setFillFor} />
         <div className="row rdlg__foot">
           <SaveRoutineTemplate item={item} />
           <span className="grow" />
@@ -403,5 +370,75 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
         )}
       </div>
     </Modal>
+  )
+}
+
+/**
+ * A routine's open occurrences and history, as cards: used in the routine
+ * window and in a repeating task's panel, so both look and work the same.
+ * Without handlers, its prompt, worksheet and fill dialogs open on their own.
+ */
+export function RoutineOccurrences({
+  item,
+  onPrompt,
+  onSheet,
+  onFill,
+  label = (t: string) => <div className="plot__label">{t}</div>,
+}: {
+  item: RoutineItem
+  onPrompt?: (period: string) => void
+  onSheet?: (period: string) => void
+  onFill?: (period: string) => void
+  label?: (text: string) => ReactNode
+}) {
+  usePlanner()
+  const [showAll, setShowAll] = useState(false)
+  const [promptFor, setPromptFor] = useState<string | null>(null)
+  const [sheetFor, setSheetFor] = useState<string | null>(null)
+  const [fillFor, setFillFor] = useState<string | null>(null)
+  const open = openOccurrences(item)
+  const from = startPeriod(item)
+  const history = recentOccurrences(item, RING_WINDOW[item.cadence] * (showAll ? 6 : 2)).filter(
+    (o) => !open.some((x) => x.period === o.period) && (o.check || (from !== null && o.period >= from)),
+  )
+  const doPrompt = onPrompt ?? setPromptFor
+  const doSheet = onSheet ?? setSheetFor
+  const doFill = onFill ?? setFillFor
+  return (
+    <>
+      {label(open.length ? `To do (${open.length})` : 'This period')}
+        {open.length ? (
+          open.map((o) => <OccurrenceCard key={o.period} item={item} occ={o} onRunPrompt={doPrompt} onWorksheet={doSheet} onFill={doFill} />)
+        ) : (
+          <p className="ok-text small">✓ All caught up.</p>
+        )}
+
+      {label('History')}
+        <div className="rdlg__hist">
+          {history.map((o) => (
+            <details key={o.period} className={`rhist rhist--${o.state}`}>
+              <summary>
+                <span className={`occ__state occ__state--${o.state}`}>{STATE_LABEL[o.state]}</span>
+                <span className="grow">{o.label}</span>
+                {o.check?.hours != null && <span className="small dim">{formatHours(o.check.hours)}</span>}
+                {(o.check?.outputUrl || o.check?.outputName) && <span title={o.check.outputName ?? o.check.outputUrl ?? ''}>📄</span>}
+                {o.check?.outputTaskId && <span title="Has a follow-up task">☑</span>}
+                {o.check?.recordFile && <span title={`Record: ${o.check.recordFile.name}`}>📗</span>}
+                {o.check?.completedAt && <span className="small dim">{new Date(o.check.completedAt).toLocaleDateString()}</span>}
+              </summary>
+              <OccurrenceCard item={item} occ={o} onRunPrompt={doPrompt} onWorksheet={doSheet} onFill={doFill} />
+            </details>
+          ))}
+          {history.length === 0 && <p className="small dim">Nothing yet.</p>}
+          {!showAll && history.length > 0 && (
+            <button className="btn btn--sm btn--ghost" onClick={() => setShowAll(true)}>
+              Show more history
+            </button>
+          )}
+        </div>
+      {promptFor && createPortal(<RoutinePromptDialog itemId={item.id} period={promptFor} onClose={() => setPromptFor(null)} />, document.body)}
+      {fillFor && createPortal(<FillRecordDialog item={item} period={fillFor} onClose={() => setFillFor(null)} />, document.body)}
+      {sheetFor && item.worksheet && createPortal(<WorksheetForm item={item} period={sheetFor} onClose={() => setSheetFor(null)} />, document.body)}
+    </>
   )
 }
