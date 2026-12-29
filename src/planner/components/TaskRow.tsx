@@ -6,6 +6,7 @@ import { InlineText, ProjectDot, useNav } from '../ui'
 import { CADENCE_LABEL, type Task } from '../types'
 import { FILE_MIME } from './ProjectFiles'
 import { newId } from '../store'
+import { isDocRoutine } from '../routineRecords'
 import type { FileEntry } from '../files'
 
 /** A file dragged from the project files list onto a task links it. */
@@ -55,6 +56,7 @@ export function TaskRow({
   const nav = useNav()
   const project = p.get('projects', task.projectId)
   const ws = p.get('workstreams', task.workstreamId)
+  const docRoutine = task.recurrence !== 'none' && isDocRoutine(task, task.routineId ? p.get('routineItems', task.routineId) : undefined)
   const done = task.status === 'done'
   const overdue = isOverdue(task)
   const links = p.list('links').filter((l) => l.taskId === task.id).length
@@ -115,6 +117,11 @@ export function TaskRow({
         <div className="trow__title">
           {task.priority === 'high' && !done && <span className="tprio" title="High priority">!</span>}
           {task.starred && <span title="Flagged">⭐</span>}
+          {docRoutine && (
+            <span className="docrep docrep--sm" title="A routine that produces a document each time" aria-label="Recurring document">
+              📄<span className="docrep__loop">🔁</span>
+            </span>
+          )}
           <InlineText
             value={task.title}
             editOn="dblclick"

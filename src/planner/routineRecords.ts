@@ -117,3 +117,9 @@ export function browserAgentTask(item: RoutineItem, period: string): string {
     'Reply with one line per figure, as "label: value (site, date shown)", and list anything you could not find.',
   ].join('\n')
 }
+
+/** A routine whose each occurrence produces a document: a template, a document output or a worksheet. */
+export function isDocRoutine(task: { output?: { url?: string | null; ref?: string | null; name?: string | null } | null }, r: { templateFile?: unknown; outputKind?: string | null; worksheet?: unknown } | undefined): boolean {
+  if (!r) return false
+  return !!r.templateFile || r.outputKind === 'document' || r.outputKind === 'worksheet' || !!r.worksheet || !!(task.output && (task.output.url || task.output.ref || task.output.name))
+}

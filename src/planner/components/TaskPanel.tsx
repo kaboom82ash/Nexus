@@ -21,7 +21,7 @@ import {
   toggleDone,
   workstreamsOf,
 } from '../actions'
-import { formatHours } from '../dates'
+import { addDays, formatHours, parseYmd, todayStr, ymd } from '../dates'
 import {
   googleMock,
   GoogleAuthNeeded,
@@ -35,6 +35,8 @@ import { bookSlot, slotLabel } from '../slots'
 import { SlotPlanner } from './SlotPlanner'
 import { TaskOutputCard, hasOutputFile } from './TaskOutput'
 import { TaskRoutineCard } from './TaskRoutine'
+import { RoutineRing } from './RoutineRings'
+import { isDocRoutine } from '../routineRecords'
 import { MailPreview } from './MailPreview'
 import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
@@ -685,6 +687,37 @@ function TaskHistory({ task }: { task: Task }) {
   )
 }
 
+/** Quick date picks: Today, Tomorrow, Friday, Next week, or any day; ✕ clears. */
+function DateChips({ value, onChange, label }: { value: string | null; onChange: (v: string | null) => void; label: string }) {
+  const today = new Date(todayStr() + 'T00:00')
+  const fri = addDays(today, ((5 - today.getDay() + 7) % 7) || 7)
+  const picks: [string, string][] = [
+    ['Today', todayStr()],
+    ['Tomorrow', ymd(addDays(today, 1))],
+    ['Friday', ymd(fri)],
+    ['Next week', ymd(addDays(today, ((8 - today.getDay()) % 7) || 7))],
+  ]
+  const custom = value && !picks.some(([, d]) => d === value)
+  return (
+    <div className="tchips">
+      {picks.map(([l, d]) => (
+        <button key={l} className={`tchip ${value === d ? 'is-on' : ''}`} aria-pressed={value === d} onClick={() => onChange(value === d ? null : d)}>
+          {l}
+        </button>
+      ))}
+      <label className={`tchip tchip--date ${custom ? 'is-on' : ''}`} title="Pick a day">
+        📅 {custom ? parseYmd(value!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: parseYmd(value!).getFullYear() === today.getFullYear() ? undefined : 'numeric' }) : 'Pick'}
+        <input type="date" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} aria-label={label} />
+      </label>
+      {value && (
+        <button className="icon-btn tchip__clear" title="Clear" aria-label={`Clear ${label.toLowerCase()}`} onClick={() => onChange(null)}>
+          ✕
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?: () => void }) {
   const p = usePlanner()
   const nav = useNav()
@@ -708,6 +741,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
   const set = (changes: Partial<Task>, label = 'Updated task') => store.patch('tasks', task.id, changes, label)
   const ws = p.get('workstreams', task.workstreamId)
   const repeatRoutine = task.routineId ? p.get('routineItems', task.routineId) : undefined
+  const project = p.get('projects', task.projectId)
   const contacts = task.contactIds.map((id) => p.get('contacts', id)).filter(Boolean)
   // Gmail threads linked to this task, newest first: Draft reply answers these.
   const mailLinks = p
@@ -738,6 +772,16 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
               if (repeatRoutine && repeatRoutine.taskId === task.id) store.patch('routineItems', repeatRoutine.id, { title: v })
             })
           }} />
+        {repeatRoutine && isDocRoutine(task, repeatRoutine) && (
+          <span className="docrep" title="A routine that produces a document each time" aria-label="Recurring document">
+            📄<span className="docrep__loop">🔁</span>
+          </span>
+        )}
+        {repeatRoutine && (
+          <span className="tpanel__ring">
+            <RoutineRing item={repeatRoutine} color={ws ? wsColor(ws) : project?.color ?? '#8b5cf6'} size={40} />
+          </span>
+        )}
         {task.status !== 'done' && <TimerButton task={task} big />}
         {onCollapse && (
           <button className="icon-btn tpanel__fold" title="Fold the task pane" aria-label="Fold the task pane" onClick={onCollapse}>
@@ -768,9 +812,9 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
         {msg && <p className="settings__hint">{msg}</p>}
         {show('details') && (<>
         <TaskWorkTime projectId={task.projectId} workstreamId={task.workstreamId} />
-        <div className="fields">
-          <label>
-            Project
+        <div className="tfields">
+          <div className="tfield">
+            <span className="tfield__label">Project</span>
             <select
               value={task.projectId}
               onChange={(e) => {
@@ -784,28 +828,42 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Workstream
-            <select value={task.workstreamId} onChange={(e) => moveTask(task.id, e.target.value)}>
-              {workstreamsOf(task.projectId).map((w) => (
-                <option key={w.id} value={w.id}>
-                  {wsTitle(w)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Status
-            <select value={task.status} onChange={(e) => set({ status: e.target.value as Task['status'], completedAt: e.target.value === 'done' ? new Date().toISOString() : null })}>
-              <option value="todo">To do</option>
-              <option value="doing">In progress</option>
-              <option value="waiting">Waiting</option>
-              <option value="done">Done</option>
-            </select>
-          </label>
-          <label>
-            Priority
+          </div>
+          <div className="tfield">
+            <span className="tfield__label">Workstream</span>
+            {workstreamsOf(task.projectId).length <= 6 ? (
+              <div className="tchips">
+                {workstreamsOf(task.projectId).map((w) => (
+                  <button key={w.id} className={`tchip ${task.workstreamId === w.id ? 'is-on' : ''}`} aria-pressed={task.workstreamId === w.id} onClick={() => moveTask(task.id, w.id)}>
+                    {wsTitle(w)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <select value={task.workstreamId} onChange={(e) => moveTask(task.id, e.target.value)}>
+                {workstreamsOf(task.projectId).map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {wsTitle(w)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div className="tfield">
+            <span className="tfield__label">Status</span>
+            <Segmented
+              value={task.status}
+              onChange={(v) => set({ status: v, completedAt: v === 'done' ? new Date().toISOString() : null })}
+              options={[
+                { value: 'todo', label: 'To do' },
+                { value: 'doing', label: 'Doing' },
+                { value: 'waiting', label: 'Waiting' },
+                { value: 'done', label: 'Done' },
+              ]}
+            />
+          </div>
+          <div className="tfield">
+            <span className="tfield__label">Priority</span>
             <Segmented
               value={task.priority}
               onChange={(v) => set({ priority: v })}
@@ -815,37 +873,46 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
                 { value: 'low', label: 'Low' },
               ]}
             />
-          </label>
-          <label>
-            Estimate (hours)
-            <input
-              type="number"
-              min={0}
-              step={0.25}
-              value={task.estimateHours}
-              onChange={(e) => set({ estimateHours: Math.max(0, Number(e.target.value) || 0) })}
-            />
-          </label>
-          <label>
-            Due
-            <input type="date" value={task.dueDate ?? ''} onChange={(e) => set({ dueDate: e.target.value || null })} />
-          </label>
-          <label>
-            Follow up
-            <input type="date" value={task.followUpDate ?? ''} onChange={(e) => set({ followUpDate: e.target.value || null })} />
-          </label>
+          </div>
+          <div className="tfield">
+            <span className="tfield__label">Estimate</span>
+            <div className="tslider">
+              <input
+                type="range"
+                min={0}
+                max={8}
+                step={0.25}
+                value={Math.min(8, task.estimateHours)}
+                onChange={(e) => set({ estimateHours: Number(e.target.value) })}
+                aria-label="Estimate in hours"
+              />
+              <b className="tslider__val">{task.estimateHours ? formatHours(task.estimateHours) : 'none'}</b>
+            </div>
+          </div>
+          <div className="tfield">
+            <span className="tfield__label">Due</span>
+            <DateChips value={task.dueDate} onChange={(v) => set({ dueDate: v })} label="Due date" />
+          </div>
+          <div className="tfield">
+            <span className="tfield__label">Follow up</span>
+            <DateChips value={task.followUpDate ?? null} onChange={(v) => set({ followUpDate: v })} label="Follow-up date" />
+          </div>
           {task.recurrence === 'none' && (
-            <label>
-              🔁 Routine
-              <select value={task.recurrence} onChange={(e) => setTaskRepeat(task, e.target.value as Task['recurrence'])}>
-                <option value="none">No: done once</option>
-                <option value="daily">Daily routine</option>
-                <option value="weekly">Weekly routine</option>
-                <option value="monthly">Monthly routine</option>
-                <option value="quarterly">Quarterly routine</option>
-                <option value="yearly">Yearly routine</option>
-              </select>
-            </label>
+            <div className="tfield">
+              <span className="tfield__label">🔁 Repeats</span>
+              <Segmented
+                value={task.recurrence}
+                onChange={(v) => setTaskRepeat(task, v)}
+                options={[
+                  { value: 'none', label: 'Once' },
+                  { value: 'daily', label: 'Daily' },
+                  { value: 'weekly', label: 'Weekly' },
+                  { value: 'monthly', label: 'Monthly' },
+                  { value: 'quarterly', label: 'Qtr' },
+                  { value: 'yearly', label: 'Yearly' },
+                ]}
+              />
+            </div>
           )}
         </div>
         <div className="row wrap">

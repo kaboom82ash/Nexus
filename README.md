@@ -413,6 +413,13 @@ this device straight away; the setup steps below are optional.
   👁 Preview, and a linked email shows its sender, date and first lines, with
   👁 Preview to read the message in place. History shows hours logged
   against the estimate, days worked and everything that happened.
+- **Task page top: one column, click-first.** Each field sits on its own row
+  with its label beside it: workstream as chips (a list past six), status,
+  priority and repeat as buttons, estimate as a slider, and due and follow-up
+  as Today, Tomorrow, Friday, Next week or 📅 Pick (✕ clears). A routine task
+  shows its ring at the top, beside the title; tick it there for this period.
+  A routine that produces a document each time (a template, a document
+  output or a worksheet) shows a 📄🔁 icon in the header and on its task rows.
 - **A repeating task's routine looks like the task page.** Its section uses the
   same fields (How often, Type, Last done, Next) and the same occurrence cards
   as the routine window (Start, Done, Skip, hours, notes, record, Fill with
