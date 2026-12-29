@@ -9562,3 +9562,25 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .cal-block.is-narrow .cal-block__x { opacity: 0; width: 18px; height: 18px; font-size: 10px; }
 .cal-block.is-narrow:hover .cal-block__x { opacity: .9; }
 .cal-block.is-narrow .cal-block__title { white-space: normal; word-break: break-word; font-size: 12px; }
+
+/* Project email rows: text first and easy to read, buttons on their own line below */
+.pmailsearch__row { padding: 12px 6px; gap: 8px; }
+.pmailsearch__line { align-items: flex-start; flex-wrap: nowrap; }
+.pmailsearch__line > .mailrow__main { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; }
+.pmailsearch__row .mailrow__subject { font-size: 15.5px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.pmailsearch__row .mailrow__meta { font-size: 13px; color: var(--text-dim); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.pmailsearch__row .mailrow__snippet { font-size: 13.5px; line-height: 1.45; color: var(--text-dim); white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pmailsearch__acts { display: flex; flex-wrap: wrap; gap: 6px; padding-left: 34px; }
+.pmailsearch__acts .btn { flex: none; }
+@media (max-width: 760px) {
+  .pmailsearch__line { flex-wrap: nowrap !important; }
+  .pmailsearch__line > .mailrow__main { flex: 1 1 auto !important; }
+  .pmailsearch__acts { padding-left: 0; }
+}
+/* Message preview */
+.mprev { margin: 2px 0 4px 34px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev-2); display: flex; flex-direction: column; gap: 12px; max-height: 420px; overflow: auto; }
+.mprev__msg + .mprev__msg { border-top: 1px solid var(--border); padding-top: 10px; }
+.mprev__head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.mprev__body { white-space: pre-wrap; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.mprev > .btn { align-self: flex-start; }
+@media (max-width: 760px) { .mprev { margin-left: 0; } }

@@ -6,6 +6,7 @@ import { accountLabel, inboxesFor } from '../mailAccounts'
 import { GoogleAuthNeeded, googleMock, labelSearchTerm, listLabelsByInbox, markThreadRead, mergeLabels, searchThreadsPage, tagsQuery, type GmailLabel, type ThreadSummary } from '../google'
 import { ArchiveButton, FromButton, MailToolbar, ReplyButton, RowReply, SelectBox, useMailTools } from './MailTools'
 import { TagFilter, type TagPicks } from './TagFilter'
+import { MailPreview } from './MailPreview'
 import { PRIMARY, allowChanges, canChange } from '../mailAccounts'
 import { errorText, useAsync, useNav } from '../ui'
 import { linkThread } from './TaskPanel'
@@ -266,6 +267,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined])
   const [page, setPage] = useState(0)
   const [taskFor, setTaskFor] = useState<string | null>(null)
+  const [previewFor, setPreviewFor] = useState<string | null>(null)
   const inboxes = inboxesFor(project.id)
   const inboxKey = inboxes.join(',')
   const labelsRes = useAsync(() => listLabelsByInbox(interactive, inboxes), [interactive, inboxKey])
@@ -392,7 +394,13 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
                       </span>
                     ))}
                 </div>
+                {t.snippet && <div className="mailrow__snippet">{t.snippet}</div>}
               </a>
+            </div>
+            <div className="pmailsearch__acts">
+              <button className={`btn btn--sm ${previewFor === t.id ? 'btn--primary' : ''}`} onClick={() => setPreviewFor(previewFor === t.id ? null : t.id)} aria-expanded={previewFor === t.id} title="Read the message here">
+                👁 {previewFor === t.id ? 'Hide' : 'Preview'}
+              </button>
               {isUnread(t) && (
                 <ReadButton t={t} onRead={markRead} />
               )}
@@ -411,6 +419,7 @@ export function ProjectMailSearch({ project, projectIds, fallbackQuery, ws, scan
                 📌
               </button>
             </div>
+            {previewFor === t.id && <MailPreview t={t} />}
             <RowReply t={t} tools={tools} context={`Project: ${project.name}${ws ? `, workstream: ${ws.name}` : ''}`} />
             {taskFor === t.id && <TaskFromEmail project={project} projectIds={projectIds} t={t} wsId={ws?.id} onDone={() => setTaskFor(null)} />}
           </div>
