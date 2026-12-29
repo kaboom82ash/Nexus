@@ -112,6 +112,18 @@ let session: Session | null = null
 export function currentAccessToken(): string | null {
   return session?.access_token ?? null
 }
+// Resolves once startup has checked for a saved sign-in (found or not).
+let markRestored: () => void = () => {}
+const restored = new Promise<void>((r) => (markRestored = r))
+/**
+ * The access token, after waiting (briefly) for a saved sign-in to be
+ * restored, so work that starts as the page loads isn't told it is signed out.
+ */
+export async function accessTokenWhenReady(waitMs = 8000): Promise<string | null> {
+  if (session) return session.access_token
+  await Promise.race([restored, new Promise((r) => setTimeout(r, waitMs))])
+  return currentAccessToken()
+}
 const signedInListeners = new Set<() => void>()
 /** Called each time a Supabase session becomes available. */
 export function onSupabaseSignedIn(fn: () => void): () => void {
@@ -259,6 +271,7 @@ export async function startSync() {
   const c = getClient()
   if (!c) {
     setStatus({ state: 'off' })
+    markRestored()
     return
   }
   store.onQueued = scheduleFlush
@@ -283,9 +296,16 @@ export async function startSync() {
       }
     })
   }
-  const { data } = await c.auth.getSession()
-  if (data.session) await onSignedIn(c, data.session)
-  else setStatus({ state: 'signed-out' })
+  try {
+    const { data } = await c.auth.getSession()
+    if (data.session) {
+      session = data.session
+      markRestored()
+      await onSignedIn(c, data.session)
+    } else setStatus({ state: 'signed-out' })
+  } finally {
+    markRestored()
+  }
 }
 
 export function syncNow() {

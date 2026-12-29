@@ -10,7 +10,7 @@ import {
 } from '../lib/gmail'
 import { isNative } from '../lib/native'
 import { SCOPES } from './google'
-import { currentAccessToken, getSupabaseConfig, onSupabaseSignedIn } from './sync'
+import { accessTokenWhenReady, currentAccessToken, getSupabaseConfig, onSupabaseSignedIn } from './sync'
 
 /**
  * "Stay signed in" to Google through the planner's own server.
@@ -74,8 +74,8 @@ class ServerError extends Error {
 
 async function call(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { url, key } = getSupabaseConfig()
-  const jwt = currentAccessToken()
   if (!url || !key) throw new ServerError('no-supabase', 'Set up Supabase sync first.', 0)
+  const jwt = await accessTokenWhenReady()
   if (!jwt) throw new ServerError('signed-out', 'Sign in to the planner’s sync (above) first.', 401)
   let res: Response
   try {

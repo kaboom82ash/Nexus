@@ -12,7 +12,7 @@
  * the summary; the transcript itself is not kept).
  */
 import { newId, store } from './store'
-import { currentAccessToken, getSupabaseConfig } from './sync'
+import { accessTokenWhenReady, getSupabaseConfig } from './sync'
 import { googleMock, youtubePlaylist, youtubeSearch, youtubeVideos, type YtSearchOpts, type YtVideo } from './google'
 import { runWebPrompt } from './claude'
 import { askClaude } from './claudeHelpers'
@@ -71,8 +71,8 @@ export interface MediaMeta {
 
 async function server(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { url, key } = getSupabaseConfig()
-  const jwt = currentAccessToken()
   if (!url || !key) throw new Error('Set up Supabase sync first (Settings → Save to Supabase).')
+  const jwt = await accessTokenWhenReady()
   if (!jwt) throw new Error('Sign in to the planner’s sync (Settings → Save to Supabase) first.')
   let res: Response
   try {

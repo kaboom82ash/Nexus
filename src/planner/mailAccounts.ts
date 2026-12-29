@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { getClientId, isMockMode, loadGis } from '../lib/gmail'
 import { isNative } from '../lib/native'
 import { store } from './store'
-import { currentAccessToken, getSupabaseConfig, onSupabaseSignedIn } from './sync'
+import { accessTokenWhenReady, currentAccessToken, getSupabaseConfig, onSupabaseSignedIn } from './sync'
 
 /**
  * Extra Gmail inboxes beyond the main Google sign-in.
@@ -100,8 +100,8 @@ class AcctError extends Error {
 
 async function call(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { url, key } = getSupabaseConfig()
-  const jwt = currentAccessToken()
   if (!url || !key) throw new AcctError('no-supabase', 'Extra inboxes are kept signed in by the planner’s server: set up Supabase sync first.')
+  const jwt = await accessTokenWhenReady()
   if (!jwt) throw new AcctError('signed-out', 'Sign in to the planner’s sync first: extra inboxes are kept with your account.')
   let res: Response
   try {
