@@ -9539,3 +9539,26 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .hsum__bubble b { font-size: 15px; }
 .hsum__bubble small { font-size: 11px; color: var(--text-dim); }
 @media (max-width: 760px) { .hsum { gap: 12px; } .hsum__stat b { font-size: 20px; } .hsum__steps { gap: 4px; } .hsum__step { width: 32px; height: 32px; font-size: 14px; } }
+
+/* Calendar: neon outline on time kept for a project or workstream */
+.cal-session.is-neon {
+  border: 2px solid var(--neon, #39ff14);
+  border-radius: 8px;
+  box-shadow: 0 0 6px var(--neon, #39ff14), 0 0 16px color-mix(in srgb, var(--neon, #39ff14) 55%, transparent), inset 0 0 10px color-mix(in srgb, var(--neon, #39ff14) 25%, transparent);
+}
+.cal-session.is-neon.is-dim { box-shadow: none; opacity: .35; }
+.cal-block.is-insession { outline: 2px solid var(--pc, #39ff14); outline-offset: 1px; box-shadow: 0 0 10px color-mix(in srgb, var(--pc, #39ff14) 70%, transparent); }
+/* Dragging entries */
+.cal-event, .cal-block { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cal-event.is-moving, .cal-block.is-moving { opacity: .35; }
+.cal-ghost { position: absolute; left: 2px; right: 2px; z-index: 6; border: 2px dashed var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, transparent); font-size: 12.5px; font-weight: 700; padding: 3px 7px; pointer-events: none; }
+/* New entry dialog */
+.nentry { display: flex; flex-direction: column; gap: 12px; min-width: min(440px, 86vw); }
+.nentry h3 { margin: 0; }
+.nentry__time input[type=time] { width: 120px; }
+.nentry__title { font-size: 16px; }
+.nentry__pick select { flex: 1; min-width: 0; }
+.nentry { padding: 18px 20px; }
+.cal-block.is-narrow .cal-block__x { opacity: 0; width: 18px; height: 18px; font-size: 10px; }
+.cal-block.is-narrow:hover .cal-block__x { opacity: .9; }
+.cal-block.is-narrow .cal-block__title { white-space: normal; word-break: break-word; font-size: 12px; }

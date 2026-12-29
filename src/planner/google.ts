@@ -801,6 +801,29 @@ export async function upsertEvent(
   return { id: r.id, url: r.htmlLink }
 }
 
+/** Move one event (only its start and end; title, notes and guests stay). Called only after the user confirms. */
+export async function moveEvent(calendarId: string, eventId: string, start: Date, end: Date): Promise<void> {
+  if (googleMock()) return
+  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`
+  await gfetch(SCOPES.calendarWrite, url, true, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() } }),
+  })
+}
+
+/** Create a plain event on one calendar. Called only from an explicit click. */
+export async function createEventOn(calendarId: string, title: string, start: Date, end: Date, description = ''): Promise<CalEvent> {
+  const base = { title, start: start.toISOString(), end: end.toISOString(), allDay: false, attendees: [], location: '', calendarId }
+  if (googleMock()) return { ...base, id: `mock-new-${Math.random().toString(36).slice(2)}`, url: 'https://calendar.google.com/' }
+  const r = await gfetch<{ id: string; htmlLink: string }>(SCOPES.calendarWrite, `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events`, true, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ summary: title, description, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() } }),
+  })
+  return { ...base, id: r.id, url: r.htmlLink }
+}
+
 /** A weekly repeating event (routine work session) on the primary calendar. */
 export async function createWeeklyEvent(
   title: string,

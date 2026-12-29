@@ -53,6 +53,20 @@ function recolor(cals: { id: string; color: string }[], id?: string): string | u
   return c ? calColor(c) : undefined
 }
 
+/** Change or add an event in the cached weeks, after moving or creating it on Google. */
+export function patchCachedEvent(ev: CalEvent) {
+  const wk = startOfWeek(new Date(ev.start)).toISOString()
+  for (const cache of [eventCache, setCache]) {
+    for (const [k, list] of cache) {
+      const old = list.find((e) => e.id === ev.id)
+      const rest = list.filter((e) => e.id !== ev.id)
+      if (k.startsWith(wk)) rest.push({ ...old, ...ev })
+      rest.sort((a, b) => a.start.localeCompare(b.start))
+      cache.set(k, rest)
+    }
+  }
+}
+
 export function cachedWeekEvents(weekStart: Date): CalEvent[] {
   return eventCache.get(weekStart.toISOString()) ?? []
 }

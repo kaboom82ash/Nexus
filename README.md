@@ -743,6 +743,16 @@ device signed in to your planner account. It needs Supabase sign-in and the
   hours are planned. If meetings leave less than that inside work hours, it
   goes on to 7pm. Book a session, skip it, or book them all at once.
 - The calendar's time line and entries are bigger and easier to read.
+- On the calendar, entries at the same time sit **side by side**, time slots
+  too. Time kept for a project or workstream has a **neon outline**, and work
+  blocks booked inside it glow.
+- **Drag any entry to move it**, to another time or day (on a phone, press and
+  hold first). Moving a Google Calendar event asks before it changes Google;
+  read-only calendars can't be moved.
+- **Click empty time to add an entry** (drag down to set its length): a work
+  block (a new task booked there), an event on one of your Google calendars,
+  or a repeating time slot.
+
 - **Dashboard sections start collapsed**, each showing a picture summary:
   review steps, today's progress ring and booked hours, notifications by
   day, shortcut counts, projects by open tasks and freshness, routines due

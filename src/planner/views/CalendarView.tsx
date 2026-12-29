@@ -13,8 +13,9 @@ import {
   timeToMinutes,
   ymd,
 } from '../dates'
-import { GoogleAuthNeeded, googleMock, type CalEvent } from '../google'
-import { replanWeek, weekEvents } from '../scheduleOps'
+import { GoogleAuthNeeded, googleMock, moveEvent, type CalEvent } from '../google'
+import { patchCachedEvent, replanWeek, weekEvents } from '../scheduleOps'
+import { NewEntryDialog, type EntryDraft } from '../components/NewEntryDialog'
 import {
   DEFAULT_PLANNER_COLORS,
   PLANNER_COLOR_LABELS,
@@ -129,6 +130,10 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
   // Drag on empty time to chart a slot: day index + minutes since midnight.
   const [sel, setSel] = useState<{ day: number; a: number; b: number } | null>(null)
   const [slot, setSlot] = useState<SlotDraft | null>(null)
+  // Click on empty time: a new entry (work block, Google event or repeating slot).
+  const [entry, setEntry] = useState<EntryDraft | null>(null)
+  // An entry being dragged to a new time: where it would land.
+  const [moving, setMoving] = useState<{ key: string; day: number; startMin: number; len: number } | null>(null)
   // Highlight one project or workstream; everything else fades.
   const [focus, setFocus] = useState<string>(() => sessionStorage.getItem('nexus.planner.calFocus') ?? '')
   const setFocusKeep = (f: string) => {
@@ -248,7 +253,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
         hi = Math.min(DAY_END, lo + 60)
       }
       const target = focus && (focus.startsWith('w:') || focus.startsWith('p:')) ? focus : undefined
-      setSlot({ weekday: days[dayIdx].getDay(), startMin: lo, endMin: hi, target })
+      setEntry({ start: atMinutes(days[dayIdx], lo), end: atMinutes(days[dayIdx], hi), target })
     }
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)
@@ -277,6 +282,99 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
       if (!b) return
       const len = +new Date(b.end) - +new Date(b.start)
       store.patch('blocks', blockId, { start: start.toISOString(), end: new Date(+start + len).toISOString(), pinned: true }, 'Moved work block')
+    }
+  }
+
+  /**
+   * Press on an entry and drag it to another time or day; a press without a
+   * drag is a click. Works with a mouse, pen or finger.
+   */
+  const startMove = (e: React.PointerEvent, key: string, startMs: number, endMs: number, onClick: () => void, onDrop: (start: Date, end: Date) => void) => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    const x0 = e.clientX
+    const y0 = e.clientY
+    const len = Math.round((endMs - startMs) / 60_000)
+    const grab = minutesOfDay(new Date(startMs))
+    let grabOffset: number | null = null
+    let dragging = false
+    let land: { day: number; startMin: number } | null = null
+    // With a finger, hold for a moment before dragging, so a swipe still scrolls the calendar.
+    const touch = e.pointerType === 'touch'
+    let armed = !touch
+    const holdTimer = touch
+      ? window.setTimeout(() => {
+          armed = true
+          navigator.vibrate?.(15)
+        }, 350)
+      : 0
+    const blockScroll = (ev: TouchEvent) => {
+      if (armed) ev.preventDefault()
+    }
+    if (touch) window.addEventListener('touchmove', blockScroll, { passive: false })
+    const where = (ev: PointerEvent) => {
+      const col = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>('.cal-day[data-day]')
+      if (!col) return null
+      const m = DAY_START + ((ev.clientY - col.getBoundingClientRect().top) / HOUR_PX) * 60
+      if (grabOffset === null) grabOffset = m - grab
+      const startMin = Math.max(DAY_START, Math.min(DAY_END - Math.min(len, 60), Math.round((m - grabOffset) / 15) * 15))
+      return { day: Number(col.dataset.day), startMin }
+    }
+    const move = (ev: PointerEvent) => {
+      const far = Math.hypot(ev.clientX - x0, ev.clientY - y0) >= 6
+      if (!armed) {
+        if (far) cancel()
+        return
+      }
+      if (!dragging && !far) return
+      dragging = true
+      ev.preventDefault()
+      land = where(ev) ?? land
+      if (land) setMoving({ key, ...land, len })
+    }
+    const up = () => {
+      window.clearTimeout(holdTimer)
+      window.removeEventListener('touchmove', blockScroll)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      setMoving(null)
+      if (!dragging) return onClick()
+      if (!land) return
+      const start = atMinutes(days[land.day], land.startMin)
+      if (+start === startMs) return
+      onDrop(start, new Date(+start + len * MIN))
+    }
+    function cancel() {
+      window.clearTimeout(holdTimer)
+      window.removeEventListener('touchmove', blockScroll)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      setMoving(null)
+    }
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+  }
+
+  const moveBlock = (b: ScheduledBlock, start: Date, end: Date) =>
+    store.patch('blocks', b.id, { start: start.toISOString(), end: end.toISOString(), pinned: true }, 'Moved work block')
+
+  const moveGoogleEvent = async (ev: CalEvent, start: Date, end: Date) => {
+    const cal = calendars?.find((c) => c.id === (ev.calendarId ?? 'primary'))
+    if (cal && !cal.writable) return nav.toast(`“${cal.name}” is read-only, so its events can’t be moved here`)
+    const when = `${start.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}, ${formatTime(start)}–${formatTime(end)}`
+    if (!confirm(`Move “${ev.title}” to ${when} on your Google Calendar? Guests are not notified.`)) return
+    const moved = { ...ev, start: start.toISOString(), end: end.toISOString() }
+    setEvents((list) => list.map((x) => (x.id === ev.id ? moved : x)))
+    try {
+      await moveEvent(ev.calendarId ?? 'primary', ev.id, start, end)
+      patchCachedEvent(moved)
+      nav.toast(`Moved “${ev.title}”`)
+    } catch (err) {
+      setEvents((list) => list.map((x) => (x.id === ev.id ? ev : x)))
+      nav.toast(`Couldn’t move it: ${errorText(err)}`)
     }
   }
 
@@ -439,7 +537,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
       ) : null}
       {mode !== 'month' && !embedded && (
         <p className="settings__hint">
-          Drag down on empty time to chart a slot for a workstream (say AI, 9–11 on weekdays); click a slot’s name to change it.
+          Click empty time to add an entry (drag down to pick its length). Drag any entry to move it. Neon outlines mark time kept for a project or workstream; click a slot’s name to change it.
         </p>
       )}
 
@@ -494,7 +592,8 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                     const dayEnd = +addDays(d, 1)
                     const top = (ms: number) => ((minutesOfDay(new Date(ms)) - DAY_START) / 60) * HOUR_PX
                     const height = (s: number, e: number) => Math.max(14, ((e - s) / 3_600_000) * HOUR_PX)
-                    const daySessions = showSlots ? sessionList.filter((x) => x.start >= dayStart && x.start < dayEnd) : []
+                    // Overlapping time slots sit side by side, like overlapping entries.
+                    const daySessions = lanes(showSlots ? sessionList.filter((x) => x.start >= dayStart && x.start < dayEnd) : [])
                     const items = lanes([
                       ...visibleEvents
                         .filter((e) => !e.allDay && +new Date(e.start) < dayEnd && +new Date(e.end) > dayStart)
@@ -507,6 +606,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                       <div
                         key={dayStart}
                         className="cal-day"
+                        data-day={dayIdx}
                         onDragOver={(e) => {
                           if (e.dataTransfer.types.includes(TASK_MIME) || e.dataTransfer.types.includes(BLOCK_MIME)) e.preventDefault()
                         }}
@@ -522,10 +622,14 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                           return (
                             <div
                               key={`s${i}`}
-                              className={`cal-session ${pr ? '' : 'is-personal'} ${x.session.workstreamId ? 'is-ws' : ''} ${dim ? 'is-dim' : ''}`}
+                              className={`cal-session ${pr ? 'is-neon' : 'is-personal'} ${x.session.workstreamId ? 'is-ws' : ''} ${dim ? 'is-dim' : ''}`}
                               style={{
                                 top: top(x.start),
                                 height: height(x.start, x.end),
+                                left: x.lanes > 1 ? `${(x.lane / x.lanes) * 100}%` : undefined,
+                                width: x.lanes > 1 ? `${100 / x.lanes}%` : undefined,
+                                right: x.lanes > 1 ? 'auto' : undefined,
+                                ['--neon' as string]: pr ? calState.plannerColors[x.session.workstreamId ? 'slots' : 'sessions'] : undefined,
                                 background: pr ? `${calState.plannerColors[x.session.workstreamId ? 'slots' : 'sessions']}${x.session.workstreamId ? '33' : '22'}` : undefined,
                                 borderColor: pr ? calState.plannerColors[x.session.workstreamId ? 'slots' : 'sessions'] : undefined,
                                 ['--pc' as string]: pr?.color,
@@ -559,9 +663,20 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                           }
                           if (it.kind === 'event') {
                             return (
-                              <a key={it.id} className="cal-event" style={it.ev.color ? { ...style, borderLeftColor: it.ev.color, background: `${it.ev.color}2e` } : style} href={it.ev.url} target="_blank" rel="noreferrer" title={it.ev.title}>
+                              <div
+                                key={it.id}
+                                className={`cal-event ${moving?.key === `e:${it.id}` ? 'is-moving' : ''}`}
+                                style={it.ev.color ? { ...style, borderLeftColor: it.ev.color, background: `${it.ev.color}2e` } : style}
+                                role="link"
+                                tabIndex={0}
+                                title={`${it.ev.title} · click to open, drag to move`}
+                                onKeyDown={(e) => e.key === 'Enter' && it.ev.url && window.open(it.ev.url, '_blank', 'noopener')}
+                                onPointerDown={(e) =>
+                                  startMove(e, `e:${it.id}`, +new Date(it.ev.start), +new Date(it.ev.end), () => it.ev.url && window.open(it.ev.url, '_blank', 'noopener'), (s2, e2) => void moveGoogleEvent(it.ev, s2, e2))
+                                }
+                              >
                                 <b>{formatTime(new Date(it.ev.start))}</b> {it.ev.title}
-                              </a>
+                              </div>
                             )
                           }
                           const t = p.get('tasks', it.b.taskId)
@@ -574,14 +689,12 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                           return (
                             <div
                               key={it.id}
-                              className={`cal-block ${byStatus ? 'is-status' : ''} ${confirmed ? 'is-confirmed' : ''} ${it.end.valueOf() - it.start.valueOf() <= 45 * 60_000 ? 'is-short' : ''} ${isGeneral(it.b) ? 'is-general' : ''} ${t?.status === 'done' ? 'is-done' : ''} ${overdue ? 'is-late' : ''} ${dimBlock ? 'is-dim' : ''}`}
+                              className={`cal-block ${it.lanes > 1 ? 'is-narrow' : ''} ${moving?.key === `b:${it.id}` ? 'is-moving' : ''} ${!isGeneral(it.b) ? 'is-insession' : ''} ${byStatus ? 'is-status' : ''} ${confirmed ? 'is-confirmed' : ''} ${it.end.valueOf() - it.start.valueOf() <= 45 * 60_000 ? 'is-short' : ''} ${isGeneral(it.b) ? 'is-general' : ''} ${t?.status === 'done' ? 'is-done' : ''} ${overdue ? 'is-late' : ''} ${dimBlock ? 'is-dim' : ''}`}
                               style={{ ...style, background: bg, ['--pc' as string]: pr?.color ?? 'var(--accent)' }}
-                              draggable
-                              onDragStart={(e) => {
-                                e.dataTransfer.setData(BLOCK_MIME, it.b.id)
-                                e.dataTransfer.effectAllowed = 'move'
+                              onPointerDown={(e) => {
+                                if ((e.target as HTMLElement).closest('.cal-block__x, .cal-block__resize')) return
+                                startMove(e, `b:${it.id}`, +new Date(it.b.start), +new Date(it.b.end), () => t && nav.openTask(t.id), (s2, e2) => moveBlock(it.b, s2, e2))
                               }}
-                              onClick={() => t && nav.openTask(t.id)}
                               title={`${t?.title ?? ''}${t ? ` · ${p.get('workstreams', t.workstreamId)?.name ?? ''}` : ''}${confirmed ? ' · on Google Calendar' : it.b.gcalEventId ? ' · moved since it was copied to Google' : ' · planned, not on Google Calendar yet'}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
                             >
                               <div className="cal-block__title">
@@ -593,6 +706,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                               </div>
                               <button
                                 className="cal-block__x"
+                                onPointerDown={(e) => e.stopPropagation()}
                                 title="Remove block"
                                 onClick={(e) => {
                                   e.stopPropagation()
@@ -605,6 +719,11 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                             </div>
                           )
                         })}
+                        {moving && moving.day === dayIdx && (
+                          <div className="cal-ghost" style={{ top: ((moving.startMin - DAY_START) / 60) * HOUR_PX, height: Math.max(14, (moving.len / 60) * HOUR_PX) }}>
+                            {formatTime(atMinutes(d, moving.startMin))}–{formatTime(atMinutes(d, moving.startMin + moving.len))}
+                          </div>
+                        )}
                         {ymd(d) === ymd(now) && minutesOfDay(now) >= DAY_START && (
                           <div className="cal-now" style={{ top: top(+now) }} />
                         )}
@@ -689,6 +808,21 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
         )}
       </div>
       {slot && <SlotDialog draft={slot} onClose={() => setSlot(null)} />}
+      {entry && (
+        <NewEntryDialog
+          draft={entry}
+          calendars={calendars ?? null}
+          onClose={() => setEntry(null)}
+          onSlot={(s2, e2, target) => {
+            setEntry(null)
+            setSlot({ weekday: s2.getDay(), startMin: minutesOfDay(s2), endMin: minutesOfDay(e2), target })
+          }}
+          onEventAdded={(ev) => {
+            patchCachedEvent(ev)
+            setEvents((list) => [...list.filter((x) => x.id !== ev.id), ev])
+          }}
+        />
+      )}
       {copyOpen && <CopyToGoogle from={rangeStart} to={rangeEnd} onClose={() => setCopyOpen(false)} />}
     </div>
   )
