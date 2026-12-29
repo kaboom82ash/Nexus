@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>Save login</title>
+<style>
+  body { font: 14px system-ui, sans-serif; background: #0b0d12; color: #e8eaf0; margin: 0; padding: 22px; }
+  h1 { font-size: 16px; margin: 0 0 6px; }
+  p { color: #9aa0ad; margin: 0 0 14px; font-size: 12.5px; line-height: 1.45; }
+  label { display: block; margin: 10px 0 4px; font-size: 12px; color: #b9bfcc; }
+  input { width: 100%; box-sizing: border-box; padding: 9px 10px; border-radius: 8px; border: 1px solid #2a2f3b; background: #12151c; color: #fff; font-size: 14px; }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  button { padding: 8px 14px; border-radius: 999px; border: 1px solid #2a2f3b; background: #1a1e27; color: #e8eaf0; cursor: pointer; }
+  button.primary { background: #7c5cff; border-color: #7c5cff; color: #fff; }
+</style>
+</head>
+<body>
+  <h1>Save login for <span id="site"></span></h1>
+  <p>Kept on this computer only, encrypted with your system keychain. The planner and its sync never see it. The helper uses it only to sign in to this site and read pages.</p>
+  <form id="f">
+    <label for="u">Username or email</label>
+    <input id="u" autocomplete="off" autofocus />
+    <label for="p">Password</label>
+    <input id="p" type="password" autocomplete="off" />
+    <div class="row">
+      <button type="button" id="c">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+  <script>
+    document.getElementById('site').textContent = new URLSearchParams(location.search).get('site') || 'this site'
+    document.getElementById('f').addEventListener('submit', (e) => {
+      e.preventDefault()
+      const p = document.getElementById('p').value
+      if (!p) return
+      window.nexusLogin.submit(document.getElementById('u').value, p)
+    })
+    document.getElementById('c').addEventListener('click', () => window.nexusLogin.cancel())
+  </script>
+</body>
+</html>

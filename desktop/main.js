@@ -146,6 +146,9 @@ ipcMain.handle('nexus:show-in-folder', async (_e, p) => {
   if (isAllowed(p)) shell.showItemInFolder(path.resolve(p))
 })
 
+// ---- Login helper (websites saved on routines) --------------------------------
+require('./sites').register(() => win)
+
 function toggleWindow() {
   if (!win) return createWindow()
   if (win.isVisible()) win.hide()

@@ -42,6 +42,24 @@ interface DesktopBridge {
   /** Newer desktop builds only. */
   readText?: (p: string, maxBytes: number) => Promise<string>
   writeText?: (dir: string, name: string, text: string) => Promise<string>
+  /** Login helper (newer desktop builds): never returns a password. */
+  siteLoginStatus?: (siteUrl: string) => Promise<{ saved: boolean; canSave: boolean; site?: string }>
+  siteLoginSave?: (siteUrl: string) => Promise<boolean>
+  siteLoginForget?: (siteUrl: string) => Promise<boolean>
+  siteRead?: (url: string, siteUrl: string) => Promise<SitePage>
+}
+
+export interface SitePage {
+  title: string
+  url: string
+  text: string
+  links: { text: string; href: string }[]
+}
+
+/** The desktop app's login helper, when the planner runs inside a desktop build that has it. */
+export function loginHelper(): Required<Pick<DesktopBridge, 'siteLoginStatus' | 'siteLoginSave' | 'siteLoginForget' | 'siteRead'>> | null {
+  const d = typeof window !== 'undefined' ? window.nexusDesktop : undefined
+  return d?.siteRead && d.siteLoginStatus && d.siteLoginSave && d.siteLoginForget ? (d as Required<DesktopBridge>) : null
 }
 declare global {
   interface Window {

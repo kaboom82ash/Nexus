@@ -772,6 +772,11 @@ device signed in to your planner account. It needs Supabase sign-in and the
   download the statement, or copy the ready-made task to a browser agent
   (such as Claude in Chrome) that works in your own signed-in browser, and
   paste its reply back.
+- In the **Nexus desktop app**, a login helper can sign in to a routine's
+  websites for Fill with Claude. Logins are typed into the app's own window
+  and kept encrypted in the computer's keychain, never in the planner or
+  Supabase. The helper only opens and reads pages on that site; if the site
+  asks for a code, its window appears for you to finish. See desktop/README.md.
 - Calendars show routines in a **Routines row** of their own under the day
   headers (and as chips in Month view). Done ones are ticked; click one to
   open it.

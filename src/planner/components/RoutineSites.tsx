@@ -1,6 +1,44 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { loginHelper } from '../files'
+import { errorText, useNav } from '../ui'
 import { store, newId, usePlanner } from '../store'
-import type { RoutineItem } from '../types'
+import type { Bookmark, RoutineItem } from '../types'
+
+/** Save or forget a site's login in the desktop login helper. The password never reaches this page. */
+function LoginButton({ b }: { b: Bookmark }) {
+  const nav = useNav()
+  const helper = loginHelper()
+  const [st, setSt] = useState<{ saved: boolean; canSave: boolean } | null>(null)
+  const refresh = () => helper?.siteLoginStatus(b.url).then(setSt, () => setSt(null))
+  useEffect(() => {
+    refresh()
+  }, [b.url]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!helper) return <span className="small dim" title="The login helper is part of the Nexus desktop app">sign-in: desktop app</span>
+  if (!st) return null
+  return st.saved ? (
+    <span className="row small rsites__login">
+      🔑 login saved
+      <button
+        className="btn btn--sm btn--ghost"
+        onClick={() => {
+          if (!confirm(`Forget the saved login for ${b.title} and sign the helper out of it?`)) return
+          helper.siteLoginForget(b.url).then(refresh, (e) => nav.toast(errorText(e)))
+        }}
+      >
+        Forget
+      </button>
+    </span>
+  ) : (
+    <button
+      className="btn btn--sm"
+      disabled={!st.canSave}
+      title={st.canSave ? 'Type the login in the desktop app’s own window; it is kept encrypted on this computer' : 'This computer’s keychain isn’t available'}
+      onClick={() => helper.siteLoginSave(b.url).then((ok) => (ok && nav.toast('Login saved on this computer'), refresh()), (e) => nav.toast(errorText(e)))}
+    >
+      🔑 Save login
+    </button>
+  )
+}
 
 /** Websites saved on a routine: used to fill its record. */
 export function RoutineSites({ item }: { item: RoutineItem }) {
@@ -35,6 +73,7 @@ export function RoutineSites({ item }: { item: RoutineItem }) {
           <label className="small row" title="Claude can't read pages behind a login; you or a browser agent open it instead">
             <input type="checkbox" checked={!!b.needsLogin} onChange={(e) => store.patch('bookmarks', b.id, { needsLogin: e.target.checked }, 'Changed login setting')} /> 🔒 login
           </label>
+          {b.needsLogin && <LoginButton b={b} />}
           <button className="icon-btn" title="Remove" onClick={() => store.remove('bookmarks', b.id, 'Removed the website')}>
             ✕
           </button>

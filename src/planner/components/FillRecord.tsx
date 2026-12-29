@@ -7,6 +7,7 @@ import { browserAgentTask, recordWorkbook, writeRecordCells } from '../routineRe
 import { describeWorkbook, readXlsx, type ReadSheet } from '../xlsx'
 import { hasClaudeKey, runFillRecord, type FillCell, type FillMaterial, type FillOutput } from '../claude'
 import type { RoutineItem } from '../types'
+import { loginHelper } from '../files'
 
 const MAX_PDF = 15 * 1024 * 1024
 
@@ -59,6 +60,8 @@ export function FillRecordDialog({ item, period, onClose }: { item: RoutineItem;
   const [vals, setVals] = useState<Record<number, string>>({})
   const [ctl, setCtl] = useState<AbortController | null>(null)
   const [showTask, setShowTask] = useState(false)
+  const helper = loginHelper()
+  const [useHelper, setUseHelper] = useState(!!helper)
 
   useEffect(() => {
     recordWorkbook(item, period).then(
@@ -90,6 +93,7 @@ export function FillRecordDialog({ item, period, onClose }: { item: RoutineItem;
         workbook: describeWorkbook(sheets),
         pages: open.map((b) => ({ url: b.url, title: b.title, notes: b.notes })),
         materials,
+        ...(helper && useHelper && locked.length ? { loginSites: locked.map((b) => ({ url: b.url, title: b.title, notes: b.notes })), readSignedIn: (u: string, site: string) => helper.siteRead(u, site) } : {}),
         onStep: setStep,
         signal: c.signal,
       })
@@ -148,10 +152,16 @@ export function FillRecordDialog({ item, period, onClose }: { item: RoutineItem;
               </a>
             </div>
           ))}
-          {locked.length > 0 && (
+          {locked.length > 0 && helper && (
+            <label className="row small fillrec__helper">
+              <input type="checkbox" checked={useHelper} onChange={(e) => setUseHelper(e.target.checked)} />
+              🔑 Let the login helper sign in to {locked.length === 1 ? 'this site' : 'these sites'} and read pages for Claude (read-only; it shows its window if the site asks for a code)
+            </label>
+          )}
+          {locked.length > 0 && !(helper && useHelper) && (
             <div className="fillrec__agent">
               <p className="small">
-                For sites behind a login, the planner doesn’t sign in or keep passwords. Either download the statement or export and add it below, or let a browser agent such as Claude in Chrome do it in your own browser, where you’re signed in: copy this task to it, then paste its reply below.
+                {helper ? 'Without the login helper: download' : 'For sites behind a login, the planner in a web browser doesn’t sign in (the Nexus desktop app has a login helper that can). Either download'} the statement or export and add it below, or let a browser agent such as Claude in Chrome do it in your own browser, where you’re signed in: copy this task to it, then paste its reply below.
               </p>
               <div className="row">
                 <button
@@ -200,7 +210,7 @@ export function FillRecordDialog({ item, period, onClose }: { item: RoutineItem;
               Stop
             </button>
           ) : (
-            <button className="btn btn--primary" disabled={!sheets || !!step || !hasClaudeKey() || (!open.length && !files.length && !pasted.trim())} onClick={run}>
+            <button className="btn btn--primary" disabled={!sheets || !!step || !hasClaudeKey() || (!open.length && !files.length && !pasted.trim() && !(helper && useHelper && locked.length))} onClick={run}>
               ✨ Get the values
             </button>
           )}
