@@ -1,4 +1,5 @@
 import { ByInbox, InboxBadge } from '../components/Inboxes'
+import { MailPreview } from '../components/MailPreview'
 import { ArchiveButton, FromButton, MailToolbar, ReplyButton, RowReply, SelectBox, useMailTools } from '../components/MailTools'
 import { TagFilter, type TagPicks } from '../components/TagFilter'
 import { PRIMARY, accountLabel, allInboxes, useMailAccounts } from '../mailAccounts'
@@ -320,6 +321,7 @@ function FilterResults({ query }: { query: string }) {
   const [tokens, setTokens] = useState<(string | undefined)[]>([undefined])
   const [page, setPage] = useState(0)
   const [taskFor, setTaskFor] = useState<{ t: ThreadSummary; pid: string } | null>(null)
+  const [previewFor, setPreviewFor] = useState<string | null>(null)
   const accounts = useMailAccounts()
   const [inbox, setInbox] = useState('all')
   const inboxes = inbox === 'all' ? allInboxes() : [inbox]
@@ -410,8 +412,13 @@ function FilterResults({ query }: { query: string }) {
                     </span>
                   ))}
                 </div>
+                {t.snippet && <div className="mailrow__snippet">{t.snippet}</div>}
               </a>
-              <span className="row noprint">
+            </div>
+            <div className="pmailsearch__acts noprint">
+              <button className={`btn btn--sm ${previewFor === t.id ? 'btn--primary' : ''}`} onClick={() => setPreviewFor(previewFor === t.id ? null : t.id)} aria-expanded={previewFor === t.id} title="Read the message here">
+                👁 {previewFor === t.id ? 'Hide' : 'Preview'}
+              </button>
                 {isUnread(t) && <ReadButton t={t} onRead={markRead} />}
                 <ReplyButton t={t} tools={tools} />
                 <FromButton t={t} tools={tools} />
@@ -444,8 +451,8 @@ function FilterResults({ query }: { query: string }) {
                   ))}
                 </select>
                 {t.fromEmail && <ContactButton name={t.from} email={t.fromEmail} />}
-              </span>
             </div>
+            {previewFor === t.id && <MailPreview t={t} />}
             <RowReply t={t} tools={tools} />
             {taskFor?.t.id === t.id && p.get('projects', taskFor.pid) && (
               <TaskFromEmail project={p.get('projects', taskFor.pid) as Project} projectIds={[taskFor.pid]} t={t} onDone={() => setTaskFor(null)} />

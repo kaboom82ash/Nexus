@@ -75,3 +75,37 @@ if (typeof caches !== 'undefined') {
     .then((keys) => keys.filter((k) => !k.startsWith('nexus-offline-')).forEach((k) => caches.delete(k)))
     .catch(() => {})
 }
+
+/**
+ * A tab left open keeps running the version it loaded. Check now and then
+ * whether a newer version is published, and offer a reload.
+ */
+if (import.meta.env.PROD && !isNative) {
+  const current = document.querySelector<HTMLScriptElement>('script[type="module"][src*="/assets/"]')?.getAttribute('src') ?? ''
+  let shown = false
+  const check = async () => {
+    if (shown || !current || document.visibilityState !== 'visible') return
+    try {
+      const html = await (await fetch(`${import.meta.env.BASE_URL}?v=${Date.now()}`, { cache: 'no-store' })).text()
+      const latest = html.match(/<script[^>]+type="module"[^>]+src="([^"]*\/assets\/[^"]+)"/)?.[1]
+      if (!latest || latest === current) return
+      shown = true
+      const bar = document.createElement('div')
+      bar.className = 'update-bar'
+      bar.setAttribute('role', 'status')
+      bar.innerHTML = '<span>A new version of Nexus is ready.</span><button type="button" class="btn btn--sm btn--primary">Reload</button><button type="button" class="btn btn--sm" aria-label="Later">Later</button>'
+      const [reload, later] = bar.querySelectorAll('button')
+      reload.addEventListener('click', async () => {
+        await navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {})
+        location.reload()
+      })
+      later.addEventListener('click', () => bar.remove())
+      document.body.appendChild(bar)
+    } catch {
+      /* offline: try later */
+    }
+  }
+  window.setTimeout(check, 15_000)
+  window.setInterval(check, 10 * 60_000)
+  document.addEventListener('visibilitychange', () => void check())
+}

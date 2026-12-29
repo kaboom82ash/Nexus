@@ -9584,3 +9584,6 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .mprev__body { white-space: pre-wrap; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 .mprev > .btn { align-self: flex-start; }
 @media (max-width: 760px) { .mprev { margin-left: 0; } }
+.update-bar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 9999; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: #1b1d2b; color: #fff; border: 1px solid #8b5cf6; box-shadow: 0 0 18px #8b5cf688; font-size: 14px; }
+.pmailsearch__acts { padding-left: 0; }
+.mprev { margin-left: 0; }

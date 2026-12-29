@@ -765,6 +765,9 @@ device signed in to your planner account. It needs Supabase sign-in and the
   two-line snippet first, with the buttons on their own line below.
   **👁 Preview** reads the message right there (each message in the thread,
   without quoted text); it isn't stored and doesn't mark the email read.
+  The Email page's Saved filters list uses the same layout.
+- A tab left open checks every 10 minutes (and when you come back to it)
+  for a newer version of Nexus, and offers a **Reload** button.
 - **Email inboxes** a project uses are set in its header's **Style & setup**,
   or from a workstream's header with **✉ Inboxes** (shared with its whole
   project). The project's email tiles show which inboxes they search.
