@@ -765,6 +765,11 @@ device signed in to your planner account. It needs Supabase sign-in and the
   two-line snippet first, with the buttons on their own line below.
   **👁 Preview** reads the message right there (each message in the thread,
   without quoted text); it isn't stored and doesn't mark the email read.
+  HTML emails render as designed, safely: the HTML is cleaned (no scripts,
+  forms, frames or event handlers), shown in a sandboxed frame that can't run
+  scripts or navigate the planner, with a strict Content-Security-Policy.
+  Remote images (and remote CSS) are held back to stop open-tracking until you
+  click **Show images**; **Plain text** switches to the text version.
   The Email page's Saved filters list uses the same layout.
 - A tab left open checks every 10 minutes (and when you come back to it)
   for a newer version of Nexus, and offers a **Reload** button.

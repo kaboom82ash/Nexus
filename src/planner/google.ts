@@ -357,8 +357,8 @@ export interface ReplyContext {
   to: string
   inReplyTo: string
   references: string
-  /** Oldest first, each trimmed. */
-  messages: { from: string; date: string; text: string }[]
+  /** Oldest first, each trimmed. `html` is the message's HTML part, if any (for display only). */
+  messages: { from: string; date: string; text: string; html?: string }[]
 }
 
 interface FullPart {
@@ -407,7 +407,14 @@ export async function getReplyContext(threadId: string, account?: string): Promi
       to: `${t.from} <${t.fromEmail}>`,
       inReplyTo: `<${id}@example.com>`,
       references: `<${id}@example.com>`,
-      messages: [{ from: `${t.from} <${t.fromEmail}>`, date: t.date, text: `${t.snippet}\n\nCould you let me know by Friday?` }],
+      messages: [
+        {
+          from: `${t.from} <${t.fromEmail}>`,
+          date: t.date,
+          text: `${t.snippet}\n\nCould you let me know by Friday?`,
+          html: `<div style="font-family:Arial,sans-serif"><h2 style="color:#1a73e8">${t.subject}</h2><p>${t.snippet}</p><p>Could you let me know by <b>Friday</b>?</p><table border="1" cellpadding="6" style="border-collapse:collapse"><tr><th>Item</th><th>Qty</th></tr><tr><td>Grill cover</td><td>12</td></tr></table><p><a href="https://example.com/order">View order</a></p><img src="https://example.com/track.gif" width="1" height="1"><script>window.top.pwned=1</script><img src="x" onerror="window.top.pwned=2"><a href="javascript:window.top.pwned=3">bad link</a><div class="gmail_quote">On Mon someone wrote: old quoted text</div></div>`,
+        },
+      ],
     }
   }
   const t = await gfetch<{ messages: { payload: FullPart & { headers: { name: string; value: string }[] }; internalDate: string; labelIds?: string[] }[] }>(
@@ -432,7 +439,7 @@ export async function getReplyContext(threadId: string, account?: string): Promi
     references: [h(lastIn, 'References'), msgId].filter(Boolean).join(' '),
     messages: msgs.slice(-6).map((m) => {
       const { plain, html } = partText(m.payload)
-      return { from: h(m, 'From'), date: new Date(Number(m.internalDate)).toISOString(), text: ownWords(plain || htmlToText(html)).slice(0, 6000) }
+      return { from: h(m, 'From'), date: new Date(Number(m.internalDate)).toISOString(), text: ownWords(plain || htmlToText(html)).slice(0, 6000), html: html || undefined }
     }),
   }
 }
