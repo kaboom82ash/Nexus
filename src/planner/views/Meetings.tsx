@@ -644,14 +644,14 @@ export function WsMeetings({ projectId, workstreamId }: { projectId: string; wor
 }
 
 /** Meetings in a task's Context tab. */
-export function TaskMeetings({ taskId }: { taskId: string }) {
+export function TaskMeetings({ taskId, embedded }: { taskId: string; embedded?: boolean }) {
   const nav = useNav()
   const p = usePlanner()
   const t = p.get('tasks', taskId)
   if (!t || p.settings.meetingsOn === false) return null
   return (
     <div className="mtg__task">
-      <div className="panel-sub">🎙 Meetings</div>
+      {!embedded && <div className="panel-sub">🎙 Meetings</div>}
       <MeetingList taskId={taskId} />
       <button className="btn btn--sm btn--ghost" onClick={() => startMeetingFor(nav.go, { projectId: t.projectId, workstreamId: t.workstreamId, taskId })}>
         ＋ Record or add a meeting for this task

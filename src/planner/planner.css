@@ -9873,3 +9873,83 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
     gap: 4px;
   }
 }
+
+/* Small tabs inside task sections */
+.mtabs__bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+.mtabs__btn {
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mtabs__btn:hover {
+  color: var(--text);
+  border-color: var(--border);
+}
+.mtabs__btn.is-on {
+  background: var(--accent-soft, rgba(139, 92, 246, 0.18));
+  color: var(--text);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.mtabs__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mtabs__body > div > .panel-sub:first-child {
+  margin-top: 0;
+}
+/* All attachments list */
+.tatt {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tatt__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.tatt__icon {
+  flex-shrink: 0;
+}
+.tatt__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  color: inherit;
+}
+.tatt__src {
+  margin-left: auto;
+  white-space: nowrap;
+  padding-left: 6px;
+}
+/* Plan & reminders */
+.tplan__next {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  margin-left: auto;
+}
+.tplan__body {
+  padding-top: 10px;
+}

@@ -405,6 +405,16 @@ this device straight away; the setup steps below are optional.
   workstream, as a link on a task) or a note; 📂 Project folders connects and
   browses folders. A task also shows its workstream's and project's bookmarks
   and pinned references ("From its project"). Emails stay in their own list.
+- **Context links: tabs and one attachments list.** The first part of Context
+  links has tabs for Files, pages & notes; Meetings; and Videos & podcasts.
+  Under the tabs, **📎 All attachments** lists every file the task has: its
+  output, linked files, its routine's records and attachments on linked
+  emails, each with 👁 Preview (email attachments open the email).
+- **🗓 Plan & reminders in one place.** One section with three tabs: When
+  (Schedule next free slot and the four-week planner), Routine (cadence,
+  occurrences, records, websites, booking sessions, or making it a routine)
+  and Reminders. A routine task opens on its Routine tab; the next booked
+  session shows in the section's title.
 - **Task panel: Do and History.** Do has everything to get it done (status,
   priority, estimate, context links, notifications, output, routine,
   checklist, notes). **🧭 Context links** is a section on the task page, not a

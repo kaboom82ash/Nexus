@@ -33,7 +33,10 @@ import {
 import { scheduleSoon } from '../scheduleOps'
 import { bookSlot, slotLabel } from '../slots'
 import { SlotPlanner } from './SlotPlanner'
-import { TaskOutputCard, hasOutputFile } from './TaskOutput'
+import { TaskOutputCard, hasOutputFile, outputLabel } from './TaskOutput'
+import { PreviewRow } from './WsFiles'
+import { isMediaLink } from '../media'
+import { periodKeyLabel } from '../routines'
 import { TaskRoutineCard } from './TaskRoutine'
 import { RoutineRing } from './RoutineRings'
 import { isDocRoutine } from '../routineRecords'
@@ -352,6 +355,8 @@ function TaskContext({ task }: { task: Task }) {
   const after = taskDependents(task.id)
   const blocked = openPrereqs(task).length
   const blocks = p.list('blocks').filter((b) => b.taskId === task.id && b.end >= new Date().toISOString()).sort((a, b) => a.start.localeCompare(b.start))
+  const mediaCount = p.list('links').filter((l) => l.taskId === task.id && isMediaLink(l)).length
+  const meetingCount = p.list('meetings').filter((m) => m.taskId === task.id).length
   const total = own.length + mails.length + people.length + before.length + after.length
   return (
     <section className="tctx" aria-label="Context links">
@@ -359,8 +364,16 @@ function TaskContext({ task }: { task: Task }) {
         🧭 Context links {total > 0 && <span className="tsec__badge">{total}</span>}
         {blocked > 0 && <span className="warn-text small"> · ⛔ waiting on {blocked}</span>}
       </div>
-      <CtxPart id="refs" icon="📚" label="Files, pages & notes" count={own.length} preview={own.map((r) => r.title)} defaultOpen>
-        <References scope={{ projectIds: [task.projectId], taskId: task.id }} />
+      <CtxPart id="refs" icon="📚" label="Files, pages, notes & media" count={own.length + mediaCount + meetingCount} preview={own.map((r) => r.title)} defaultOpen>
+        <MiniTabs
+          id="refs"
+          tabs={[
+            { key: 'refs', label: `📚 Files, pages & notes${own.length ? ` ${own.length}` : ''}`, body: () => <References scope={{ projectIds: [task.projectId], taskId: task.id }} /> },
+            ...(p.settings.meetingsOn === false ? [] : [{ key: 'meetings', label: `🎙 Meetings${meetingCount ? ` ${meetingCount}` : ''}`, body: () => <TaskMeetings taskId={task.id} embedded /> }]),
+            { key: 'media', label: `🎬 Videos & podcasts${mediaCount ? ` ${mediaCount}` : ''}`, body: () => <MediaSummaries taskId={task.id} embedded /> },
+          ]}
+        />
+        <TaskAttachments task={task} />
       </CtxPart>
       <CtxPart id="emails" icon="✉️" label="Emails" count={mails.length} preview={mails.map((l) => l.title)} defaultOpen={mails.length > 0}>
         <EmailsTab task={task} />
@@ -389,8 +402,6 @@ function TaskContext({ task }: { task: Task }) {
       >
         <CalendarTab task={task} />
       </CtxPart>
-      <TaskMeetings taskId={task.id} />
-      <MediaSummaries taskId={task.id} />
     </section>
   )
 }
@@ -687,6 +698,178 @@ function TaskHistory({ task }: { task: Task }) {
   )
 }
 
+/** Small tabs that remember the last one picked. */
+function MiniTabs({ id, tabs, initial }: { id: string; tabs: { key: string; label: string; body: () => React.ReactNode }[]; initial?: string }) {
+  const k = `nexus.planner.tabs.${id}`
+  const [cur, setCur] = useState(() => localStorage.getItem(k) || initial || tabs[0]?.key)
+  const on = tabs.find((t) => t.key === cur) ?? tabs[0]
+  return (
+    <div className="mtabs">
+      <div className="mtabs__bar" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={on?.key === t.key}
+            className={`mtabs__btn ${on?.key === t.key ? 'is-on' : ''}`}
+            onClick={() => {
+              localStorage.setItem(k, t.key)
+              setCur(t.key)
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div className="mtabs__body">{on?.body()}</div>
+    </div>
+  )
+}
+
+/**
+ * Every file that belongs to the task in one list, each with a quick
+ * preview: linked files, its output document, its routine's records, and
+ * attachments on its linked emails.
+ */
+function TaskAttachments({ task }: { task: Task }) {
+  const p = usePlanner()
+  const files = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'file')
+  const routine = task.routineId ? p.get('routineItems', task.routineId) : undefined
+  const records = routine
+    ? p
+        .list('routineChecks')
+        .filter((c) => c.itemId === routine.id && c.recordFile)
+        .sort((a, b) => b.period.localeCompare(a.period))
+    : []
+  const mails = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email')
+  const mailAtt = mails.flatMap((l) => ((l.meta.attachments as { name: string; mimeType: string }[] | undefined) ?? []).map((a, i) => ({ key: `${l.id}:${i}`, a, l })))
+  const out = hasOutputFile(task.output) ? task.output! : null
+  const n = files.length + records.length + mailAtt.length + (out ? 1 : 0)
+  if (!n) return null
+  return (
+    <div className="tatt">
+      <div className="panel-sub">📎 All attachments ({n})</div>
+      {out && (
+        <PreviewRow output={out}>
+          <div className="tatt__row">
+            <span className="tatt__icon">📤</span>
+            <span className="tatt__name">{outputLabel(out)}</span>
+            <span className="tatt__src small dim">output</span>
+          </div>
+        </PreviewRow>
+      )}
+      {files.map((l) => (
+        <PreviewRow key={l.id} link={l}>
+          <div className="tatt__row">
+            <span className="tatt__icon">{fileIcon(l.title, false)}</span>
+            <a className="tatt__name" href={l.url || undefined} target="_blank" rel="noreferrer" onClick={(e) => { if (!l.url) { e.preventDefault(); void openLinkedLocal(l) } }}>
+              {l.title}
+            </a>
+            <span className="tatt__src small dim">{l.source === 'gdrive' ? 'Google Drive' : l.source === 'onedrive' ? 'OneDrive' : l.source === 'local' ? 'folder' : 'file'}</span>
+          </div>
+        </PreviewRow>
+      ))}
+      {records.map((c) => (
+        <PreviewRow key={c.id} output={c.recordFile!}>
+          <div className="tatt__row">
+            <span className="tatt__icon">📗</span>
+            <span className="tatt__name">{c.recordFile!.name || 'Record'}</span>
+            <span className="tatt__src small dim">record · {periodKeyLabel(c.period)}</span>
+          </div>
+        </PreviewRow>
+      ))}
+      {mailAtt.map(({ key, a, l }) => (
+        <div key={key} className="wsprev">
+          <div className="wsprev__row">
+            <div className="wsprev__main">
+              <div className="tatt__row">
+                <span className="tatt__icon">{fileIcon(a.name, false)}</span>
+                <span className="tatt__name">{a.name}</span>
+                <span className="tatt__src small dim">in email “{l.title}”</span>
+              </div>
+            </div>
+            {l.url && (
+              <a className="btn btn--sm" href={l.url} target="_blank" rel="noreferrer" title="Open the email to view this attachment">
+                ✉️ Open
+              </a>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Planning in one place: when it gets done (next free slot or the four-week
+ * planner), its routine (cadence, occurrences, records, sessions) and its
+ * reminders.
+ */
+function TaskPlan({ task, onMsg }: { task: Task; onMsg: (m: string) => void }) {
+  const p = usePlanner()
+  const ws = p.get('workstreams', task.workstreamId)
+  const isRoutine = task.recurrence !== 'none'
+  const reminders = p.list('reminders').filter((r) => r.taskId === task.id).length
+  const upcoming = p.list('blocks').filter((b) => b.taskId === task.id && b.end >= new Date().toISOString()).sort((a, b) => a.start.localeCompare(b.start))
+  return (
+    <section className="tplan" aria-label="Plan and reminders">
+      <div className="panel-sub tctx__title">
+        🗓 Plan & reminders
+        {upcoming[0] && <span className="small dim tplan__next">next: {slotLabel({ start: new Date(upcoming[0].start).getTime(), end: new Date(upcoming[0].end).getTime(), kind: 'free' })}</span>}
+      </div>
+      <div className="tctx__part is-open">
+        <div className="tctx__body tplan__body">
+          <MiniTabs
+            id={isRoutine ? 'plan-r' : 'plan'}
+            initial={isRoutine ? 'routine' : 'when'}
+            tabs={[
+              {
+                key: 'when',
+                label: '🗓 When',
+                body: () =>
+                  task.status === 'done' ? (
+                    <p className="settings__hint">Done: nothing left to schedule.</p>
+                  ) : (
+                    <>
+                      <div className="row wrap">
+                        <button
+                          className="btn btn--sm btn--primary"
+                          onClick={() => {
+                            const when = scheduleSoon(task.id)
+                            onMsg(when ? `Scheduled for ${when}` : 'No free time found in the next 3 weeks')
+                          }}
+                        >
+                          🗓 Schedule next free slot
+                        </button>
+                        {upcoming.length > 0 && <span className="small dim">{upcoming.length} session{upcoming.length === 1 ? '' : 's'} booked</span>}
+                      </div>
+                      <SlotPlanner
+                        projectId={task.projectId}
+                        workstreamId={task.workstreamId}
+                        hours={task.estimateHours}
+                        dueDate={task.dueDate}
+                        taskId={task.id}
+                        color={ws ? wsColor(ws) : undefined}
+                        onPick={(s) => {
+                          if (!s) return
+                          bookSlot(task.id, s, true)
+                          onMsg(`Booked ${slotLabel(s)}. Its other future time was freed.`)
+                        }}
+                      />
+                      <p className="settings__hint">Picking a slot books it on the calendar and moves any time this task already had there.</p>
+                    </>
+                  ),
+              },
+              { key: 'routine', label: task.recurrence !== 'none' ? `🔁 ${CADENCE_LABEL[task.recurrence]} routine` : '🔁 Routine', body: () => <TaskRoutineCard task={task} /> },
+              { key: 'reminders', label: `🔔 Reminders${reminders ? ` ${reminders}` : ''}`, body: () => <TaskReminders taskId={task.id} projectId={task.projectId} title={task.title} /> },
+            ]}
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
 /** Quick date picks: Today, Tomorrow, Friday, Next week, or any day; ✕ clears. */
 function DateChips({ value, onChange, label }: { value: string | null; onChange: (v: string | null) => void; label: string }) {
   const today = new Date(todayStr() + 'T00:00')
@@ -734,9 +917,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
   const [sub, setSub] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<string | null>(null)
-  const [when, setWhen] = useState(() => localStorage.getItem('nexus.planner.panelWhen') === '1')
   const [outOpen, setOutOpen] = useState(() => localStorage.getItem('nexus.planner.panelOutput') !== '0')
-  const [routOpen, setRoutOpen] = useState(() => localStorage.getItem('nexus.planner.panelRoutine'))
   if (!task) return null
   const set = (changes: Partial<Task>, label = 'Updated task') => store.patch('tasks', task.id, changes, label)
   const ws = p.get('workstreams', task.workstreamId)
@@ -922,15 +1103,6 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
           <button className={`btn btn--sm ${task.starred ? 'btn--primary' : ''}`} onClick={() => set({ starred: !task.starred })}>
             ⭐ {task.starred ? 'Flagged' : 'Flag'}
           </button>
-          <button
-            className="btn btn--sm"
-            onClick={() => {
-              const when = scheduleSoon(task.id)
-              setMsg(when ? `Scheduled for ${when}` : 'No free time found in the next 3 weeks')
-            }}
-          >
-            🗓 Schedule next free slot
-          </button>
           {mailLinks.length > 0 ? (
             <button className={`btn btn--sm ${replyTo ? 'btn--primary' : ''}`} aria-expanded={!!replyTo} onClick={() => setReplyTo(replyTo ? null : mailLinks[0].id)} title="Claude reads the linked email thread and drafts a reply">
               ✍ Draft reply
@@ -978,40 +1150,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
 
         {show('related') && <TaskContext task={task} />}
 
-        {show('when') && (
-          <>
-            <div className="panel-sub">🔔 Notifications</div>
-            <TaskReminders taskId={task.id} projectId={task.projectId} title={task.title} />
-          </>
-        )}
-                {show('when') && task.status !== 'done' && (
-          <>
-            {<button className="panel-sub panel-sub--toggle" onClick={() => {
-                localStorage.setItem('nexus.planner.panelWhen', when ? '0' : '1')
-                setWhen(!when)
-              }} aria-expanded={when}>
-              🗓 When it fits: next 4 weeks <span className="dim">{when ? '▾' : '▸'}</span>
-            </button>}
-                        {when && (
-              <>
-                <SlotPlanner
-                  projectId={task.projectId}
-                  workstreamId={task.workstreamId}
-                  hours={task.estimateHours}
-                  dueDate={task.dueDate}
-                  taskId={task.id}
-                  color={ws ? wsColor(ws) : undefined}
-                  onPick={(s) => {
-                    if (!s) return
-                    bookSlot(task.id, s, true)
-                    setMsg(`Booked ${slotLabel(s)}. Its other future time was freed.`)
-                  }}
-                />
-                <p className="settings__hint">Picking a slot books it on the calendar and moves any time this task already had there.</p>
-              </>
-            )}
-          </>
-        )}
+        {show('when') && <TaskPlan task={task} onMsg={setMsg} />}
 
         {show('output') && (
           <>
@@ -1024,21 +1163,6 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
         {outOpen && <TaskOutputCard task={task} />}
           </>
         )}
-
-        {show('routine') && (() => {
-          const isOpen = (routOpen == null ? task.recurrence !== 'none' : routOpen === '1')
-          return (
-            <>
-              <button className="panel-sub panel-sub--toggle" onClick={() => {
-                  localStorage.setItem('nexus.planner.panelRoutine', isOpen ? '0' : '1')
-                  setRoutOpen(isOpen ? '0' : '1')
-                }} aria-expanded={isOpen}>
-                🔁 {task.recurrence !== 'none' ? `${CADENCE_LABEL[task.recurrence]} routine` : 'Make it a routine'} <span className="dim">{isOpen ? '▾' : '▸'}</span>
-              </button>
-              {isOpen && <TaskRoutineCard task={task} />}
-            </>
-          )
-        })()}
 
         {show('checklist') && (<>
         <div className="panel-sub">Checklist</div>

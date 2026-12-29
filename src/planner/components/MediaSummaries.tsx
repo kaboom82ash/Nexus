@@ -86,7 +86,7 @@ function Saved({ l, onAgain, busy }: { l: LinkedItem; onAgain: () => void; busy:
 }
 
 /** "Videos & podcasts" in a task's Context tab. */
-export function MediaSummaries({ taskId }: { taskId: string }) {
+export function MediaSummaries({ taskId, embedded }: { taskId: string; /** Inside a tab: always open, no header. */ embedded?: boolean }) {
   const p = usePlanner()
   const nav = useNav()
   const saved = p
@@ -107,7 +107,8 @@ export function MediaSummaries({ taskId }: { taskId: string }) {
   const [useAudio, setUseAudio] = useState(() => localStorage.getItem('nexus.planner.mediaAudio') !== '0')
   const [combine, setCombine] = useState(false)
   const stop = useRef<AbortController | null>(null)
-  const [open, setOpen] = useState(saved.length > 0)
+  const [openState, setOpen] = useState(saved.length > 0)
+  const open = embedded || openState
 
   const guard = async (fn: (interactive: boolean) => Promise<void>, interactive = false) => {
     setBusy(true)
@@ -200,9 +201,9 @@ export function MediaSummaries({ taskId }: { taskId: string }) {
 
   return (
     <div className="media">
-      <button className="panel-sub media__toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
+      {!embedded && <button className="panel-sub media__toggle" onClick={() => setOpen(!open)} aria-expanded={open}>
         {open ? '▾' : '▸'} 🎬 Videos & podcasts{saved.length ? ` (${saved.length})` : ''}
-      </button>
+      </button>}
       {open && (
         <>
           {saved.map((l) => (
