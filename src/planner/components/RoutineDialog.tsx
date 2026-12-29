@@ -8,6 +8,8 @@ import { InlineText, Segmented, useNav } from '../ui'
 import { RoutinePromptDialog } from './RoutinePrompt'
 import { RoutineWhenEditor } from './RoutineWhenEditor'
 import { RecordButton, RoutineRecordsSetup } from './RoutineRecords'
+import { RoutineSites } from './RoutineSites'
+import { FillRecordDialog } from './FillRecord'
 import { createRecord, recordFolderOf } from '../routineRecords'
 import { errorText } from '../ui'
 import { WorksheetForm, WorksheetSetup, WorksheetSummary } from './Worksheet'
@@ -33,7 +35,7 @@ function hoursValue(v: string): number | null {
 }
 
 /** One occurrence of a routine, tracked like a task: status, hours, notes and its output. */
-function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet }: { item: RoutineItem; occ: Occurrence; onRunPrompt: (period: string) => void; onWorksheet: (period: string) => void }) {
+function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item: RoutineItem; occ: Occurrence; onRunPrompt: (period: string) => void; onWorksheet: (period: string) => void; onFill: (period: string) => void }) {
   const p = usePlanner()
   const nav = useNav()
   const ch = occ.check
@@ -115,7 +117,14 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet }: { item: Routine
           </label>
         )}
       </div>
-      {(item.kind ?? 'task') === 'task' && (ch?.recordFile || recordFolderOf(item)) && <RecordButton item={item} period={occ.period} check={ch} />}
+      {(item.kind ?? 'task') === 'task' && (ch?.recordFile || recordFolderOf(item)) && (
+        <div className="row wrap">
+          <RecordButton item={item} period={occ.period} check={ch} />
+          <button className="btn btn--sm" onClick={() => onFill(occ.period)} title="Claude fills the record from the routine's websites and files you add">
+            ✨ Fill with Claude
+          </button>
+        </div>
+      )}
       {kind === 'worksheet' && <WorksheetSummary item={item} period={occ.period} onOpen={() => onWorksheet(occ.period)} />}
       {kind === 'document' && ch?.outputUrl && (
         <a className="occ__out" href={ch.outputUrl} target="_blank" rel="noreferrer">
@@ -179,6 +188,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
   const [promptFor, setPromptFor] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
   const [sheetFor, setSheetFor] = useState<string | null>(null)
+  const [fillFor, setFillFor] = useState<string | null>(null)
   const [setup, setSetup] = useState(false)
   if (!item) return null
   const project = item.projectId ? p.get('projects', item.projectId) : undefined
@@ -196,6 +206,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
 
   if (promptFor) return <RoutinePromptDialog itemId={item.id} period={promptFor} onClose={() => setPromptFor(null)} />
   if (setup) return <WorksheetSetup item={item} onClose={() => setSetup(false)} />
+  if (fillFor) return <FillRecordDialog item={item} period={fillFor} onClose={() => setFillFor(null)} />
   if (sheetFor && item.worksheet) return <WorksheetForm item={item} period={sheetFor} onClose={() => setSheetFor(null)} />
 
   return (
@@ -279,6 +290,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
           </div>
           <RoutineWhenEditor item={item} locked={!!linkedTask} />
           {(item.kind ?? 'task') === 'task' && <RoutineRecordsSetup item={item} />}
+          <RoutineSites item={item} />
           <div className="occ__field">
             <span>Each time it produces</span>
             <Segmented
@@ -336,7 +348,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
 
         <div className="plot__label">{open.length ? `To do (${open.length})` : 'This period'}</div>
         {open.length ? (
-          open.map((o) => <OccurrenceCard key={o.period} item={item} occ={o} onRunPrompt={setPromptFor} onWorksheet={setSheetFor} />)
+          open.map((o) => <OccurrenceCard key={o.period} item={item} occ={o} onRunPrompt={setPromptFor} onWorksheet={setSheetFor} onFill={setFillFor} />)
         ) : (
           <p className="ok-text small">✓ All caught up.</p>
         )}
@@ -354,7 +366,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
                 {o.check?.recordFile && <span title={`Record: ${o.check.recordFile.name}`}>📗</span>}
                 {o.check?.completedAt && <span className="small dim">{new Date(o.check.completedAt).toLocaleDateString()}</span>}
               </summary>
-              <OccurrenceCard item={item} occ={o} onRunPrompt={setPromptFor} onWorksheet={setSheetFor} />
+              <OccurrenceCard item={item} occ={o} onRunPrompt={setPromptFor} onWorksheet={setSheetFor} onFill={setFillFor} />
             </details>
           ))}
           {history.length === 0 && <p className="small dim">Nothing yet.</p>}

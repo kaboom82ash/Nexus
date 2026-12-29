@@ -275,6 +275,8 @@ export interface RoutineItem extends Base {
   templateFile?: TaskOutput | null
   /** Where instance records are kept: a project folder and a path inside it. */
   recordFolder?: { sourceId: string; path: string } | null
+  /** What Claude should put in the record, and where to find it. */
+  fillPrompt?: string | null
   title: string
   sortOrder: number
 }
@@ -398,6 +400,10 @@ export interface Bookmark extends Base {
   digestAt?: string | null
   /** Pinned to the top of References. */
   pinned?: boolean | null
+  /** Saved on a routine (shown in its window, used to fill its records). */
+  routineId?: string | null
+  /** The site needs a login, so Claude can't read it: you open it, or a browser agent does in your own browser. */
+  needsLogin?: boolean | null
   sortOrder: number
 }
 

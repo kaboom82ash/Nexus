@@ -602,3 +602,15 @@ export async function writeLocalBytes(src: FileSource, folder: string, fileName:
   await w.close()
   return sub ? `${sub}/${name}` : name
 }
+
+/** Replace a file's contents in a local project folder (`path` is relative to the folder). */
+export async function overwriteLocalBytes(src: FileSource, path: string, bytes: Uint8Array): Promise<void> {
+  if (src.ref.startsWith('path:')) throw new Error('Open Nexus in Chrome or Edge to update files in this folder.')
+  const parts = path.split('/').filter(Boolean)
+  const name = parts.pop()!
+  const dir = await dirAt(src, parts.join('/'), false, true)
+  const fh = await dir.getFileHandle(name)
+  const w = await (fh as FileSystemFileHandle & { createWritable: () => Promise<FileSystemWritableFileStream> }).createWritable()
+  await w.write(bytes as unknown as BufferSource)
+  await w.close()
+}

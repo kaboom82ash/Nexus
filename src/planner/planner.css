@@ -9610,3 +9610,17 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .rrec .row { gap: 8px; align-items: center; flex-wrap: wrap; }
 .rrec__path { width: 240px; max-width: 100%; }
 .occ__rec { gap: 8px; align-items: center; margin-top: 6px; }
+.rdlg__settings .rsites { flex: 1 1 100%; display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.rsites__row { gap: 8px; align-items: center; flex-wrap: wrap; }
+.rsites__link { min-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsites__notes { flex: 1 1 200px; }
+.fillrec { display: flex; flex-direction: column; gap: 12px; width: min(760px, 88vw); }
+.fillrec h3 { margin: 0; }
+.fillrec__sec { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.fillrec__agent { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.fillrec__task { white-space: pre-wrap; font-size: 12px; padding: 8px; border-radius: 8px; background: rgba(255,255,255,.04); max-height: 220px; overflow: auto; }
+.fillrec__files { align-self: flex-start; cursor: pointer; }
+.fillrec__table { width: 100%; border-collapse: collapse; }
+.fillrec__table th, .fillrec__table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.fillrec__table input:not([type=checkbox]) { width: 100%; min-width: 90px; }
+@media (max-width: 640px) { .fillrec__table th:nth-child(5), .fillrec__table td:nth-child(5) { display: none; } }

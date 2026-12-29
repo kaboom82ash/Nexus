@@ -1,6 +1,6 @@
 import { store } from './store'
-import { localFileFromRef, readLocalBytes, writeLocalBytes } from './files'
-import { writeXlsx, type CellValue } from './xlsx'
+import { localFileFromRef, overwriteLocalBytes, readLocalBytes, writeLocalBytes } from './files'
+import { patchXlsx, readXlsx, writeXlsx, type CellEdit, type CellValue, type ReadSheet } from './xlsx'
 import { checkFor, periodKeyLabel, setOccurrence } from './routines'
 import type { FileSource, RoutineItem, TaskOutput } from './types'
 
@@ -73,4 +73,47 @@ export async function createRecord(item: RoutineItem, period: string): Promise<T
   const rec: TaskOutput = { name: path.split('/').pop()!, source: 'local', sourceId: where.src.id, ref: path, attachedAt: new Date().toISOString() }
   setOccurrence(item, period, { recordFile: rec, ...(checkFor(item.id, period) ? {} : { status: 'doing' }) }, `Made the record for ${item.title}`)
   return rec
+}
+
+/** The workbook a fill works on: this instance's record, else the template, else the starter sheet. */
+export async function recordWorkbook(item: RoutineItem, period: string): Promise<{ sheets: ReadSheet[]; from: 'record' | 'template' | 'starter' }> {
+  const rec = checkFor(item.id, period)?.recordFile
+  const src = rec?.sourceId ? store.get('fileSources', rec.sourceId) : undefined
+  if (rec?.ref && src) return { sheets: readXlsx(await readLocalBytes(src, rec.ref)), from: 'record' }
+  if (item.templateFile) return { sheets: readXlsx(await templateBytes(item.templateFile)), from: 'template' }
+  return { sheets: readXlsx(starterWorkbook(item, period)), from: 'starter' }
+}
+
+/** Write values into this instance's record (made first if needed), keeping the template's layout. */
+export async function writeRecordCells(item: RoutineItem, period: string, edits: CellEdit[]) {
+  let rec = checkFor(item.id, period)?.recordFile
+  if (!rec) rec = await createRecord(item, period)
+  const src = rec.sourceId ? store.get('fileSources', rec.sourceId) : undefined
+  if (!src || !rec.ref) throw new Error('This record is not in a project folder.')
+  const out = patchXlsx(await readLocalBytes(src, rec.ref), edits)
+  if (out.written.length) await overwriteLocalBytes(src, rec.ref, out.bytes)
+  return { ...out, rec }
+}
+
+/** The routine's saved websites. */
+export const routineSites = (routineId: string) => store.list('bookmarks').filter((b) => b.routineId === routineId)
+
+/**
+ * A task for a browser agent (such as Claude in Chrome) that works in your own
+ * browser, where you're already signed in. The planner never sees or stores a password.
+ */
+export function browserAgentTask(item: RoutineItem, period: string): string {
+  const sites = routineSites(item.id)
+  const lines = sites.map((b, i) => `${i + 1}. ${b.title || b.url}: ${b.url}${b.notes ? ` (${b.notes.replace(/\n+/g, ' ')})` : ''}`)
+  return [
+    `Collect the figures for my routine "${item.title}" for ${periodKeyLabel(period)}.`,
+    '',
+    'Sites (I am signed in already, or will sign in myself when you ask; do not type, save or share any password):',
+    ...lines,
+    '',
+    `What I need: ${item.fillPrompt || 'every figure my record asks for (balances, totals, amounts due, dates).'}`,
+    '',
+    'Only read: do not pay, transfer, submit forms, change settings or download anything I did not ask for.',
+    'Reply with one line per figure, as "label: value (site, date shown)", and list anything you could not find.',
+  ].join('\n')
 }

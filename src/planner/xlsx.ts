@@ -247,3 +247,131 @@ export function downloadBytes(bytes: Uint8Array, filename: string, mime: string)
 }
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+
+// ---------------------------------------------------------------------------
+// Filling in an existing workbook
+
+export interface CellEdit {
+  sheet: string
+  /** A1-style reference, e.g. "B4". */
+  cell: string
+  value: string | number
+}
+
+export const colLetters = (i: number): string => (i >= 26 ? colLetters(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26))
+
+/** The workbook as a grid Claude can read: row numbers, column letters, cell values. */
+export function describeWorkbook(sheets: ReadSheet[], maxRows = 80, maxCols = 16): string {
+  return sheets
+    .map((sh) => {
+      const rows = sh.rows.slice(0, maxRows)
+      const cols = Math.min(maxCols, Math.max(1, ...rows.map((r) => r.length)))
+      const head = ['', ...Array.from({ length: cols }, (_, i) => colLetters(i))].join('\t')
+      const body = rows.map((r, i) => [String(i + 1), ...Array.from({ length: cols }, (_, c) => (r[c] == null ? '' : String(r[c]).replace(/\s+/g, ' ').slice(0, 60)))].join('\t'))
+      return `Sheet "${sh.name}":\n${head}\n${body.join('\n')}${sh.rows.length > maxRows ? `\n(… ${sh.rows.length - maxRows} more rows)` : ''}`
+    })
+    .join('\n\n')
+}
+
+const SKIP_BEFORE_CALC = ['oleSize', 'customWorkbookViews', 'pivotCaches', 'smartTagPr', 'smartTagTypes', 'webPublishing', 'fileRecoveryPr', 'webPublishObjects', 'extLst']
+
+/**
+ * Write values into cells of an existing .xlsx, keeping everything else
+ * (styles, formulas, other sheets) as it is. Cells holding a formula are left
+ * alone and reported. Excel recalculates formulas when the file is opened.
+ */
+export function patchXlsx(data: Uint8Array, edits: CellEdit[]): { bytes: Uint8Array; written: CellEdit[]; skipped: { edit: CellEdit; why: string }[] } {
+  const files = unzipSync(data)
+  const wbPath = 'xl/workbook.xml'
+  if (!files[wbPath]) throw new Error('This file is not an .xlsx workbook.')
+  const ser = new XMLSerializer()
+  const rels = new Map<string, string>()
+  if (files['xl/_rels/workbook.xml.rels']) {
+    for (const r of byTag(xml(strFromU8(files['xl/_rels/workbook.xml.rels'])), 'Relationship')) {
+      const target = (r.getAttribute('Target') ?? '').replace(/^\/?xl\//, '').replace(/^\//, '')
+      rels.set(r.getAttribute('Id') ?? '', `xl/${target}`)
+    }
+  }
+  const wb = xml(strFromU8(files[wbPath]))
+  const sheetPath = new Map<string, string>()
+  byTag(wb, 'sheet').forEach((s, i) => {
+    const rid = s.getAttribute('r:id') ?? s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ?? ''
+    sheetPath.set((s.getAttribute('name') ?? '').toLowerCase(), rels.get(rid) ?? `xl/worksheets/sheet${i + 1}.xml`)
+  })
+  const firstSheet = [...sheetPath.values()][0]
+  const docs = new Map<string, Document>()
+  const written: CellEdit[] = []
+  const skipped: { edit: CellEdit; why: string }[] = []
+  for (const e of edits) {
+    const ref = e.cell.toUpperCase().replace(/\$/g, '')
+    const m = /^([A-Z]{1,3})(\d{1,7})$/.exec(ref)
+    if (!m) {
+      skipped.push({ edit: e, why: 'not a cell reference' })
+      continue
+    }
+    const path = sheetPath.get(e.sheet.toLowerCase()) ?? (sheetPath.size === 1 ? firstSheet : undefined)
+    if (!path || !files[path]) {
+      skipped.push({ edit: e, why: `no sheet "${e.sheet}"` })
+      continue
+    }
+    let doc = docs.get(path)
+    if (!doc) docs.set(path, (doc = xml(strFromU8(files[path]))))
+    const data0 = byTag(doc, 'sheetData')[0]
+    if (!data0) {
+      skipped.push({ edit: e, why: 'sheet has no cells' })
+      continue
+    }
+    const ns = data0.namespaceURI
+    const rn = Number(m[2])
+    const ci = colIndex(m[1])
+    let row = byTag(data0, 'row').find((r) => Number(r.getAttribute('r')) === rn)
+    if (!row) {
+      row = doc.createElementNS(ns, 'row')
+      row.setAttribute('r', String(rn))
+      const after = byTag(data0, 'row').find((r) => Number(r.getAttribute('r')) > rn)
+      data0.insertBefore(row, after ?? null)
+    }
+    let cell = byTag(row, 'c').find((c) => (c.getAttribute('r') ?? '').toUpperCase() === ref)
+    if (cell && byTag(cell, 'f').length) {
+      skipped.push({ edit: e, why: 'holds a formula' })
+      continue
+    }
+    if (!cell) {
+      cell = doc.createElementNS(ns, 'c')
+      cell.setAttribute('r', ref)
+      const after = byTag(row, 'c').find((c) => colIndex(/^([A-Z]+)/.exec((c.getAttribute('r') ?? '').toUpperCase())?.[1] ?? 'A') > ci)
+      row.insertBefore(cell, after ?? null)
+    }
+    while (cell.firstChild) cell.removeChild(cell.firstChild)
+    const num = typeof e.value === 'number' ? e.value : /^-?\d+(\.\d+)?$/.test(String(e.value).trim()) ? Number(String(e.value).trim()) : null
+    if (num !== null && Number.isFinite(num)) {
+      cell.removeAttribute('t')
+      const v = doc.createElementNS(ns, 'v')
+      v.textContent = String(num)
+      cell.appendChild(v)
+    } else {
+      cell.setAttribute('t', 'inlineStr')
+      const is = doc.createElementNS(ns, 'is')
+      const t = doc.createElementNS(ns, 't')
+      t.setAttribute('xml:space', 'preserve')
+      t.textContent = String(e.value)
+      is.appendChild(t)
+      cell.appendChild(is)
+    }
+    written.push(e)
+  }
+  for (const [path, doc] of docs) files[path] = strToU8(ser.serializeToString(doc))
+  if (written.length) {
+    // Ask Excel to recalculate formulas that depend on the new values.
+    const root = wb.documentElement
+    let calc = byTag(wb, 'calcPr')[0]
+    if (!calc) {
+      calc = wb.createElementNS(root.namespaceURI, 'calcPr')
+      const before = Array.from(root.children).find((c) => SKIP_BEFORE_CALC.includes(c.localName))
+      root.insertBefore(calc, before ?? null)
+    }
+    calc.setAttribute('fullCalcOnLoad', '1')
+    files[wbPath] = strToU8(ser.serializeToString(wb))
+  }
+  return { bytes: zipSync(files, { level: 6 }), written, skipped }
+}

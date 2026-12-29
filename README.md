@@ -762,6 +762,16 @@ device signed in to your planner account. It needs Supabase sign-in and the
   as "<routine> <period>.xlsx", and links it to that instance. With no
   template, the worksheet (or a simple log sheet) is used. Only the file's
   location is stored in the planner.
+- A routine can keep its **websites** (mark the ones that need a login) and
+  instructions for what goes in its record. **Fill with Claude** on an
+  instance has Claude read the open websites plus statements, exports or
+  pasted text you add, and propose values for the record's cells. You check
+  and edit them, then they are written into that instance's Excel record,
+  keeping the template's layout (formula cells are left alone). The planner
+  never signs in to sites or stores passwords: for sites behind a login,
+  download the statement, or copy the ready-made task to a browser agent
+  (such as Claude in Chrome) that works in your own signed-in browser, and
+  paste its reply back.
 - Calendars show routines in a **Routines row** of their own under the day
   headers (and as chips in Month view). Done ones are ticked; click one to
   open it.
