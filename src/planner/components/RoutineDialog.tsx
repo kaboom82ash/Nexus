@@ -33,13 +33,14 @@ import {
 } from '../routines'
 import type { RoutineCheck, RoutineItem, RoutineOutputKind } from '../types'
 import { RoutineSteps } from './RoutineSteps'
+import { setNowPick } from '../nowPick'
 
 const STATE_LABEL = { todo: 'To do', doing: 'In progress', done: 'Done', skipped: 'Skipped' } as const
 
 const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
 
 /** When it started and ended, and the time worked (live while running). */
-function WorkTimes({ ch, running }: { ch: RoutineCheck; running: boolean }) {
+export function WorkTimes({ ch, running }: { ch: RoutineCheck; running: boolean }) {
   const [, tick] = useState(0)
   useEffect(() => {
     if (!running) return
@@ -104,6 +105,7 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
                 className="btn btn--sm"
                 onClick={() => {
                   startOccurrence(item, occ.period)
+                  setNowPick(`r:${item.id}:${occ.period}`)
                   // Starting makes its record, when there is a folder for it.
                   if (!ch?.recordFile && recordFolderOf(item))
                     createRecord(item, occ.period).then(
@@ -118,6 +120,18 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
             <button className="btn btn--sm btn--primary" onClick={() => completeOccurrence(item, occ.period)}>
               ✓ Done
             </button>
+            {occ.state !== 'todo' && (
+              <button
+                className="btn btn--sm btn--ghost"
+                title="Work on it in the Now page"
+                onClick={() => {
+                  setNowPick(`r:${item.id}:${occ.period}`)
+                  nav.go({ name: 'now' })
+                }}
+              >
+                Now ↗
+              </button>
+            )}
             {occ.state !== 'skipped' && (
               <button className="btn btn--sm btn--ghost" onClick={() => set({ status: 'skipped' })} title="Close this one without doing it">
                 Skip

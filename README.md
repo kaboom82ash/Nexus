@@ -804,6 +804,16 @@ device signed in to your planner account. It needs Supabase sign-in and the
   named with the period, and listed under the task's All attachments. The
   planner keeps only each file's location and a short run log (when, which
   sources by name, which file); the result text stays in this browser.
+- **Now page** (first in the menu): one place to work on what is current.
+  It leads with what you started most recently, then what is scheduled now,
+  in progress, or due today, with a picker to switch. The top bar has the
+  routine ring, the clock (Start, Pause, Done) and steps done. The main column
+  has the steps (with Run and Run all) or the task's checklist, and the notes.
+  Folding side panels show the workstream (open and done counts, next due,
+  other routines), contacts with email and call buttons, related tasks
+  (workstream, or the whole project), files and references, and linked
+  emails. Start on any task or routine makes it lead; the routine card has a
+  "Now ↗" button, and the dashboard's Now tile links here. Phone: one column.
 - A routine task shows this period's steps at the top of its page, and the
   routine ring's tooltip shows steps done.
 - **Start** stamps when work began and starts the clock; **Pause** and

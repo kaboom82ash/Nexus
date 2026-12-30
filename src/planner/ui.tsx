@@ -6,6 +6,7 @@ import type { Project } from './types'
 export type View =
   | { name: 'home' }
   | { name: 'today' }
+  | { name: 'now' }
   | { name: 'week' }
   | { name: 'master' }
   | { name: 'calendar' }

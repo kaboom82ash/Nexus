@@ -40,6 +40,7 @@ import { useTriage } from './triage'
 import { MeetingsView, RecorderPill } from './views/Meetings'
 import { resumePending } from './meetings'
 import { UtilitiesView } from './views/Utilities'
+import { NowView } from './views/NowView'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
 const VIEW_KEY = 'nexus.planner.view'
@@ -57,6 +58,7 @@ function loadView(): View {
 /** Menu items that sit (and fold away) under Home. */
 // The Assistant lives on the Dashboard, with the notifications.
 const NAV_ITEMS: { view: View; icon: LineIconName; label: string }[] = [
+  { view: { name: 'now' }, icon: 'now', label: 'Now' },
   { view: { name: 'today' }, icon: 'today', label: 'Today' },
   { view: { name: 'calendar' }, icon: 'calendar', label: 'Calendar' },
   { view: { name: 'timeline' }, icon: 'timeline', label: 'Timeline' },
@@ -86,6 +88,7 @@ function orderedNav(order: string[]) {
   const rank = (n: string) => {
     const i = order.indexOf(n)
     // Today was added later: it goes first unless you've already placed it.
+    if (i < 0 && n === 'now') return -2
     if (i < 0 && n === 'today') return -1
     return i < 0 ? 1000 + NAV_ITEMS.findIndex((x) => x.view.name === n) : i
   }
@@ -257,6 +260,9 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
 
   let body
   switch (viewOk ? view.name : 'home') {
+    case 'now':
+      body = <NowView />
+      break
     case 'today':
       body = <Today />
       break

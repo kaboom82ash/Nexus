@@ -200,7 +200,7 @@ function EmailsTab({ task }: { task: Task }) {
 }
 
 /** A linked email: subject, sender, date and its first lines, with the full message a click away. */
-function EmailCard({ link }: { link: LinkedItem }) {
+export function EmailCard({ link }: { link: LinkedItem }) {
   const [open, setOpen] = useState(false)
   const m = link.meta
   const t: ThreadSummary = {
@@ -733,7 +733,7 @@ function MiniTabs({ id, tabs, initial }: { id: string; tabs: { key: string; labe
  * preview: linked files, its output document, its routine's records, and
  * attachments on its linked emails.
  */
-function TaskAttachments({ task }: { task: Task }) {
+export function TaskAttachments({ task }: { task: Task }) {
   const p = usePlanner()
   const files = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'file')
   const routine = task.routineId ? p.get('routineItems', task.routineId) : undefined

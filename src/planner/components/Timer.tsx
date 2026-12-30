@@ -4,6 +4,7 @@ import { pauseTask, runningTimers, startTask, stopTimer, timerHours, toggleDone 
 import { formatHours } from '../dates'
 import { useNav } from '../ui'
 import type { Task } from '../types'
+import { setNowPick } from '../nowPick'
 
 /**
  * The timer behind ▶ Start. Start begins it; pause, done or ■ stops it and
@@ -70,7 +71,10 @@ export function TimerButton({ task, big = false }: { task: Task; big?: boolean }
       onClick={(e) => {
         e.stopPropagation()
         if (running) stopTimerUI(task, 'pause')
-        else startTask(task)
+        else {
+          startTask(task)
+          setNowPick(`t:${task.id}`)
+        }
       }}
     >
       {running ? '⏸' : '▶'}

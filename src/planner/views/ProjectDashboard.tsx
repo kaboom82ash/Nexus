@@ -173,6 +173,7 @@ function EditSessions({ projectId }: { projectId: string }) {
 /** What is being worked on now (with its timer) and what to pick up next. */
 function NowTile({ ids }: { ids: string[] }) {
   const p = usePlanner()
+  const nav = useNav()
   const set = new Set(ids)
   const doing = p.list('tasks').filter((t) => set.has(t.projectId) && t.status === 'doing')
   const focus = new Set(todaysFocus())
@@ -182,6 +183,9 @@ function NowTile({ ids }: { ids: string[] }) {
     .slice(0, 5)
   return (
     <div className="nowtile">
+      <button className="btn btn--sm nowtile__open" onClick={() => nav.go({ name: 'now' })} title="Open the Now page: the current work with its steps, people, tasks and files">
+        Open the Now page ↗
+      </button>
       <div className="panel-sub">▶ In progress {doing.length > 0 && <span className="dim">{doing.length}</span>}</div>
       {doing.length ? doing.map((t) => <TaskRow key={t.id} task={t} startable showProject={ids.length > 1} />) : <p className="settings__hint">Nothing in progress. Press ▶ on a task to start it and its timer.</p>}
       <div className="panel-sub">⏭ Up next</div>
