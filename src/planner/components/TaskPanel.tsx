@@ -37,6 +37,8 @@ import { TaskOutputCard, hasOutputFile, outputLabel } from './TaskOutput'
 import { PreviewRow } from './WsFiles'
 import { isMediaLink } from '../media'
 import { periodKeyLabel } from '../routines'
+import { RoutineSteps } from './RoutineSteps'
+import { taskRoutinePeriod } from '../actions'
 import { TaskRoutineCard } from './TaskRoutine'
 import { RoutineRing } from './RoutineRings'
 import { isDocRoutine } from '../routineRecords'
@@ -741,10 +743,21 @@ function TaskAttachments({ task }: { task: Task }) {
         .filter((c) => c.itemId === routine.id && c.recordFile)
         .sort((a, b) => b.period.localeCompare(a.period))
     : []
+  const stepFiles = routine
+    ? p
+        .list('routineChecks')
+        .filter((c) => c.itemId === routine.id && c.stepState)
+        .sort((a, b) => b.period.localeCompare(a.period))
+        .flatMap((c) =>
+          Object.entries(c.stepState!)
+            .filter(([, st]) => st.output && st.output.ref !== c.recordFile?.ref)
+            .map(([sid, st]) => ({ key: `${c.id}:${sid}`, out: st.output!, period: c.period, step: routine.steps?.find((x) => x.id === sid)?.title ?? 'step' })),
+        )
+    : []
   const mails = p.list('links').filter((l) => l.taskId === task.id && l.kind === 'email')
   const mailAtt = mails.flatMap((l) => ((l.meta.attachments as { name: string; mimeType: string }[] | undefined) ?? []).map((a, i) => ({ key: `${l.id}:${i}`, a, l })))
   const out = hasOutputFile(task.output) ? task.output! : null
-  const n = files.length + records.length + mailAtt.length + (out ? 1 : 0)
+  const n = files.length + records.length + stepFiles.length + mailAtt.length + (out ? 1 : 0)
   if (!n) return null
   return (
     <div className="tatt">
@@ -775,6 +788,17 @@ function TaskAttachments({ task }: { task: Task }) {
             <span className="tatt__icon">📗</span>
             <span className="tatt__name">{c.recordFile!.name || 'Record'}</span>
             <span className="tatt__src small dim">record · {periodKeyLabel(c.period)}</span>
+          </div>
+        </PreviewRow>
+      ))}
+      {stepFiles.map((f) => (
+        <PreviewRow key={f.key} output={f.out}>
+          <div className="tatt__row">
+            <span className="tatt__icon">{fileIcon(f.out.name ?? '', false)}</span>
+            <span className="tatt__name">{f.out.name}</span>
+            <span className="tatt__src small dim">
+              step “{f.step}” · {periodKeyLabel(f.period)}
+            </span>
           </div>
         </PreviewRow>
       ))}
@@ -991,6 +1015,12 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
 
       <div className="tpanel__body">
         {msg && <p className="settings__hint">{msg}</p>}
+        {show('details') && repeatRoutine && (repeatRoutine.steps?.length ?? 0) > 0 && (
+          <div className="tpanel__steps">
+            <div className="panel-sub">🔁 {periodKeyLabel(taskRoutinePeriod(task, repeatRoutine.cadence))}</div>
+            <RoutineSteps item={repeatRoutine} period={taskRoutinePeriod(task, repeatRoutine.cadence)} />
+          </div>
+        )}
         {show('details') && (<>
         <TaskWorkTime projectId={task.projectId} workstreamId={task.workstreamId} />
         <div className="tfields">

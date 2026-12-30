@@ -9988,3 +9988,21 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .rsteps__add input { min-height: 32px; }
 .occ__times { display: flex; gap: 12px; flex-wrap: wrap; opacity: .85; margin: 2px 0; }
 .occ__live { color: var(--ok); font-weight: 600; }
+
+/* Automated steps */
+.sauto { display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px dashed var(--border-strong); border-radius: 10px; }
+.sauto__sec { display: flex; flex-direction: column; gap: 6px; }
+.sauto__label { font-weight: 600; font-size: 13px; color: var(--text); }
+.sauto__input { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--bg-elev-2); }
+.sauto__input > input, .sauto__input > select, .sauto__input > textarea { flex: 1 1 180px; }
+.sauto__kind { font-size: 13px; min-width: 170px; color: var(--text); }
+.sauto__check { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; color: var(--text-dim); }
+.sauto__picker { flex-basis: 100%; }
+.sauto__info { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; color: var(--text-dim); }
+.srun { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 760px; min-width: 0; }
+.srun p, .srun h3 { overflow-wrap: anywhere; }
+.srun .fillrec__table textarea, .srun .fillrec__table input { width: 100%; }
+.srun__files { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.srun__review { display: flex; flex-direction: column; gap: 8px; }
+.srun__text { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.srun__sheet { overflow-x: auto; }

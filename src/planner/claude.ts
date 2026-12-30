@@ -475,7 +475,7 @@ Reply with JSON only, no prose and no code fences, in exactly this shape:
 {"cells":[{"sheet":"Sheet name","cell":"B4","value":123.45,"source":"where it came from, a few words"}],"missing":["what you could not find"],"note":"one short sentence"}
 Numbers as plain numbers (no currency signs or thousands separators); dates as YYYY-MM-DD text.`
 
-function parseFill(text: string): Omit<FillOutput, 'sources'> {
+export function parseFill(text: string): Omit<FillOutput, 'sources'> {
   const start = text.indexOf('{')
   const end = text.lastIndexOf('}')
   if (start < 0 || end <= start) throw new Error('Claude did not return values for the record.')
@@ -616,6 +616,144 @@ export async function runFillRecord(input: FillInput): Promise<FillOutput> {
       messages.push({ role: 'assistant', content: msg.content })
     }
     return { ...parseFill(text), sources: [...sources.values()] }
+  } catch (e) {
+    if (e instanceof Anthropic.APIUserAbortError) throw new Error('Stopped.')
+    if (e instanceof Anthropic.AuthenticationError) throw new Error('Claude rejected the API key. Check it in Planner → Settings.')
+    if (e instanceof Anthropic.RateLimitError) throw new Error('Rate limited by Claude. Wait a minute and try again.')
+    if (e instanceof Anthropic.BadRequestError) throw new Error(`Claude couldn't take this request: ${e.message}`)
+    if (e instanceof Anthropic.APIConnectionError) throw new Error('Could not reach Claude. Check your connection.')
+    if (e instanceof Anthropic.APIError) throw new Error(`Claude error ${e.status ?? ''}: ${e.message}`)
+    throw e
+  }
+}
+
+// ---- Automated routine steps ---------------------------------------------------------
+
+export interface StepAgentInput {
+  system: string
+  /** The request text, then materials (text or PDFs). */
+  text: string
+  materials: FillMaterial[]
+  /** Public pages Claude may fetch. */
+  pages: string[]
+  /** Let Claude search the web. */
+  search: boolean
+  loginSites?: { url: string; title: string }[]
+  readSignedIn?: FillInput['readSignedIn']
+  onStep?: (s: string) => void
+  signal?: AbortSignal
+}
+
+/** One automated step with Claude: reads what it is given (and pages, searches, signed-in sites), returns its text. */
+export async function runStepAgent(input: StepAgentInput): Promise<{ text: string; sources: WebSource[] }> {
+  const apiKey = getClaudeKey()
+  if (!apiKey) throw new ClaudeKeyMissing()
+  const { default: Anthropic } = await import('@anthropic-ai/sdk')
+  type Beta = import('@anthropic-ai/sdk').default.Beta.Messages.BetaMessageParam
+  type Block = import('@anthropic-ai/sdk').default.Beta.Messages.BetaContentBlockParam
+  type Tool = import('@anthropic-ai/sdk').default.Beta.Messages.BetaToolUnion
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
+  const content: Block[] = [{ type: 'text', text: input.text }]
+  for (const m of input.materials) {
+    if (m.pdf) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: m.pdf }, title: m.name })
+    else if (m.text) content.push({ type: 'text', text: `Material "${m.name}":\n${m.text.slice(0, 120000)}` })
+  }
+  const tools: Tool[] = []
+  if (input.pages.length || input.search) tools.push({ type: 'web_fetch_20260318', name: 'web_fetch', max_uses: input.pages.length * 2 + (input.search ? 6 : 2) })
+  if (input.search) tools.push({ type: 'web_search_20260318', name: 'web_search', max_uses: 5 })
+  const signedIn = input.loginSites?.length && input.readSignedIn ? input.loginSites : []
+  if (signedIn.length)
+    tools.push({
+      name: 'read_signed_in_page',
+      description: 'Open a page on one of the signed-in sites in the person’s own login helper and return its text and the links on it. Only addresses on those sites work. Read-only: it cannot click, submit, pay or change anything.',
+      input_schema: { type: 'object', properties: { url: { type: 'string', description: 'Full https address on one of the signed-in sites' } }, required: ['url'], additionalProperties: false },
+      strict: true,
+      eager_input_streaming: true,
+    })
+  const base = (x: string) => x.split('.').slice(-2).join('.')
+  const siteFor = (url: string) => {
+    try {
+      const h = new URL(url).hostname
+      return signedIn.find((s) => {
+        const sh = new URL(s.url).hostname
+        return h === sh || base(h) === base(sh)
+      })
+    } catch {
+      return undefined
+    }
+  }
+  const messages: Beta[] = [{ role: 'user', content }]
+  const sources = new Map<string, WebSource>()
+  let text = ''
+  let container: string | undefined
+  let pagesRead = 0
+  try {
+    for (let round = 0; round <= MAX_RESUMES + 12; round++) {
+      input.onStep?.(round ? 'Still working…' : 'Asking Claude…')
+      const stream = client.beta.messages.stream(
+        {
+          model: CLAUDE_MODEL,
+          max_tokens: 32000,
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+          output_config: { effort: 'medium' },
+          system: input.system,
+          ...(tools.length ? { tools } : {}),
+          messages,
+          ...(container ? { container } : {}),
+        },
+        { signal: input.signal },
+      )
+      stream.on('streamEvent', (ev) => {
+        if (ev.type === 'content_block_start' && ev.content_block.type === 'server_tool_use') input.onStep?.(ev.content_block.name === 'web_search' ? 'Searching the web…' : 'Reading a page…')
+      })
+      const msg = await stream.finalMessage()
+      if (msg.container?.id) container = msg.container.id
+      for (const b of msg.content) {
+        if (b.type === 'text') text += b.text
+        else if (b.type === 'web_fetch_tool_result') {
+          if (b.content.type === 'web_fetch_result') sources.set(b.content.url, { url: b.content.url, title: b.content.content.title ?? null, ok: true })
+          else sources.set(`error:${b.tool_use_id}`, { url: '', title: null, ok: false, error: b.content.error_code.replace(/_/g, ' ') })
+        } else if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) {
+          for (const r of b.content) if (r.type === 'web_search_result') sources.set(r.url, { url: r.url, title: r.title ?? null, ok: true })
+        }
+      }
+      if (msg.stop_reason === 'refusal') throw new Error('Claude declined this request.')
+      if (msg.stop_reason === 'max_tokens') throw new Error('Claude’s answer was cut off. Try narrower notes for this step.')
+      if (msg.stop_reason === 'tool_use') {
+        const results: Block[] = []
+        for (const b of msg.content) {
+          if (b.type !== 'tool_use' || b.name !== 'read_signed_in_page') continue
+          const url = typeof (b.input as { url?: unknown })?.url === 'string' ? String((b.input as { url: string }).url) : ''
+          const site = url ? siteFor(url) : undefined
+          if (!site || !input.readSignedIn) {
+            results.push({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'Not one of the signed-in sites. Give a full https address on one of them.' })
+            continue
+          }
+          if (++pagesRead > 15) {
+            results.push({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: 'Page limit reached for this run. Answer with what you have.' })
+            continue
+          }
+          input.onStep?.(`Signed-in helper: reading ${site.title || new URL(url).hostname}…`)
+          try {
+            const pg = await input.readSignedIn(url, site.url)
+            sources.set(pg.url, { url: pg.url, title: pg.title || null, ok: true })
+            const links = pg.links.slice(0, 80).map((l) => `- ${l.text}: ${l.href}`).join('\n')
+            results.push({ type: 'tool_result', tool_use_id: b.id, content: `Title: ${pg.title}\nAddress: ${pg.url}\n\n${pg.text.slice(0, 40000)}\n\nLinks on this page:\n${links}` })
+          } catch (e) {
+            const why = e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)
+            sources.set(`error:${b.id}`, { url, title: null, ok: false, error: why })
+            results.push({ type: 'tool_result', tool_use_id: b.id, is_error: true, content: `Couldn't read it: ${why}` })
+          }
+        }
+        messages.push({ role: 'assistant', content: msg.content }, { role: 'user', content: results })
+        text = ''
+        continue
+      }
+      if (msg.stop_reason !== 'pause_turn') break
+      messages.push({ role: 'assistant', content: msg.content })
+    }
+    return { text: text.trim(), sources: [...sources.values()] }
   } catch (e) {
     if (e instanceof Anthropic.APIUserAbortError) throw new Error('Stopped.')
     if (e instanceof Anthropic.AuthenticationError) throw new Error('Claude rejected the API key. Check it in Planner → Settings.')

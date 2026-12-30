@@ -371,6 +371,54 @@ export interface RoutineStep {
   contactIds?: string[] | null
   /** Show a notes box for this step. */
   notes?: boolean | null
+  /** Run by Claude: inputs in, an action, an output out. */
+  auto?: StepAuto | null
+}
+
+/** Where an automated step's material comes from. */
+export interface StepInput {
+  id: string
+  /**
+   * 'step': an earlier step's result; 'site': a web page (login: read through the
+   * desktop login helper); 'search': a web search; 'file': a file from a project
+   * folder; 'askFile': files added each run; 'text': fixed notes; 'contacts':
+   * the step's people; 'taskNotes': the routine task's notes.
+   */
+  kind: 'step' | 'site' | 'search' | 'file' | 'askFile' | 'text' | 'contacts' | 'taskNotes'
+  stepId?: string | null
+  url?: string | null
+  login?: boolean | null
+  query?: string | null
+  file?: TaskOutput | null
+  text?: string | null
+}
+
+export type StepAction = 'find' | 'extract' | 'summarise' | 'fill' | 'check'
+/** 'text' is passed on only; the others are saved as files in the routine's record folder. */
+export type StepOutputKind = 'text' | 'md' | 'html' | 'xlsx' | 'docx'
+
+export interface StepAuto {
+  inputs: StepInput[]
+  action: StepAction
+  /** Plain-words notes for Claude: what to look for, how to lay it out. */
+  prompt?: string | null
+  output: StepOutputKind
+  /** Excel or Word template to fill (a copy is saved each run). */
+  template?: TaskOutput | null
+  /** Excel output written into this occurrence's record instead of a new file. */
+  intoRecord?: boolean | null
+  /** File name before the period, e.g. "Bank summary". Defaults to the step's title. */
+  fileName?: string | null
+}
+
+/** One run of an automated step: when, what it read (names only), what it saved. */
+export interface StepRun {
+  startedAt: string
+  endedAt?: string | null
+  ok: boolean
+  error?: string | null
+  read?: string[] | null
+  outputName?: string | null
 }
 
 export interface StepState {
@@ -379,6 +427,10 @@ export interface StepState {
   /** The deliverable for this occurrence: a link, or a file name. */
   deliverableUrl?: string | null
   deliverableName?: string | null
+  /** The file an automated step saved for this occurrence. */
+  output?: TaskOutput | null
+  /** Recent runs (newest last). */
+  runs?: StepRun[] | null
 }
 
 export interface WorkStretch {

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { newId, store, usePlanner } from '../store'
-import { todayStr } from '../dates'
+import { periodKey, todayStr } from '../dates'
 import { RoutineDialog } from './RoutineDialog'
-import { RING_WINDOW_LABEL, projectRoutines, routineProgress, toggleRoutineNow, workstreamRoutineProgress, workstreamRoutines } from '../routines'
+import { RING_WINDOW_LABEL, checkFor, stepProgress, projectRoutines, routineProgress, toggleRoutineNow, workstreamRoutineProgress, workstreamRoutines } from '../routines'
 import type { RoutineItem } from '../types'
 
 const CAD_SHORT = { daily: 'D', weekly: 'W', monthly: 'M', quarterly: 'Q', yearly: 'Y' } as const
@@ -15,12 +15,13 @@ export function RoutineRing({ item, color, size = 46, onClick, readOnly }: { ite
   const r = size / 2 - 4
   const c = 2 * Math.PI * r
   const v = of ? done / of : 0
+  const sp = item.steps?.length ? stepProgress(item, checkFor(item.id, periodKey(item.cadence))) : null
   return (
     <span
       role={readOnly ? undefined : 'button'}
       tabIndex={readOnly ? undefined : 0}
       className={`rring rring--${item.cadence} ${current ? 'is-now' : 'is-todo'} ${state === 'doing' ? 'is-doing' : ''}`}
-      title={`${item.title} · ${CAD_NAME[item.cadence]} · ${current ? 'done this period' : 'needs doing'}\n${done} of ${of} done (${RING_WINDOW_LABEL[item.cadence]})${missed ? `\n${missed} earlier one${missed > 1 ? 's' : ''} still open` : ''}${item.estimateHours ? `\n${item.estimateHours}h each time` : ''}\n${onClick ? 'Click to open' : current ? 'Done this period, click to undo' : 'Click to tick for this period'}`}
+      title={`${item.title} · ${CAD_NAME[item.cadence]} · ${current ? 'done this period' : 'needs doing'}\n${done} of ${of} done (${RING_WINDOW_LABEL[item.cadence]})${missed ? `\n${missed} earlier one${missed > 1 ? 's' : ''} still open` : ''}${sp ? `\nSteps this period: ${sp.done} of ${sp.of}` : ''}${item.estimateHours ? `\n${item.estimateHours}h each time` : ''}\n${onClick ? 'Click to open' : current ? 'Done this period, click to undo' : 'Click to tick for this period'}`}
       aria-label={`${CAD_NAME[item.cadence]} routine ${item.title}: ${current ? 'done' : 'needs doing'} this period, ${done} of ${of} done`}
       onClick={(e) => {
         if (readOnly) return

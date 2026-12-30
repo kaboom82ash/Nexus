@@ -22,8 +22,8 @@ export function recordFolderOf(item: RoutineItem): { src: FileSource; path: stri
 
 const extOf = (name: string) => (name.match(/\.[a-z0-9]+$/i)?.[0] ?? '.xlsx').toLowerCase()
 
-/** The template's bytes: a file on this computer or in a project folder. */
-async function templateBytes(t: TaskOutput): Promise<Uint8Array> {
+/** A file's bytes: a file on this computer or in a project folder. */
+export async function templateBytes(t: TaskOutput): Promise<Uint8Array> {
   if (t.ref?.startsWith('f:')) return new Uint8Array(await (await localFileFromRef(t.ref, true)).arrayBuffer())
   const src = t.sourceId ? store.get('fileSources', t.sourceId) : undefined
   if (src?.kind === 'local' && t.ref) return readLocalBytes(src, t.ref)

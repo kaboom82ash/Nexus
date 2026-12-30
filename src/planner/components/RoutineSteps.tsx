@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import { checkFor, setStepState, stepProgress, toggleStep } from '../routines'
 import type { Contact, RoutineItem, RoutineStep } from '../types'
+import { StepAutoSetup, StepRunDialog, StepRunInfo } from './StepAuto'
 
 const saveSteps = (item: RoutineItem, steps: RoutineStep[], label: string) => store.patch('routineItems', item.id, { steps }, label)
 
@@ -19,6 +20,8 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState('')
   const [drag, setDrag] = useState<string | null>(null)
+  const [runFrom, setRunFrom] = useState<{ id: string; only: boolean } | null>(null)
+  const firstAuto = steps.find((x) => x.auto && !ch?.stepState?.[x.id]?.doneAt) ?? steps.find((x) => x.auto)
   const prog = stepProgress(item, ch)
 
   const add = () => {
@@ -51,6 +54,11 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
             </span>
           </>
         )}
+        {!readOnly && !editing && firstAuto && (
+          <button className="btn btn--sm" onClick={() => setRunFrom({ id: firstAuto.id, only: false })} title="Run the automated steps in order, checking each result">
+            ▶ Run all
+          </button>
+        )}
         {!readOnly && (
           <button className={`btn btn--sm ${editing ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setEditing(!editing)} aria-pressed={editing}>
             {editing ? 'Done editing' : '✏ Edit steps'}
@@ -63,7 +71,7 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
           const s = ch?.stepState?.[st.id]
           const isOpen = open === st.id || editing
           const people = (st.contactIds ?? []).map((id) => p.get('contacts', id)).filter(Boolean) as Contact[]
-          const hasMore = !!(st.instructions || st.deliverable || people.length || st.notes)
+          const hasMore = !!(st.instructions || st.deliverable || people.length || st.notes || st.auto)
           return (
             <li
               key={st.id}
@@ -95,6 +103,7 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
                 )}
                 {!editing && (
                   <span className="rstep__marks">
+                    {st.auto && <span title="Runs with Claude">⚙</span>}
                     {st.instructions && <span title="Has instructions">📘</span>}
                     {st.deliverable && <span title={`Deliverable: ${st.deliverable}`}>{s?.deliverableUrl || s?.deliverableName ? '📦✓' : '📦'}</span>}
                     {people.length > 0 && <span title={people.map((c) => c.name).join(', ')}>👤{people.length > 1 ? people.length : ''}</span>}
@@ -102,6 +111,11 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
                     {s?.doneAt && <span className="small dim">{new Date(s.doneAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>}
                     {hasMore && <span className="dim">{isOpen ? '▾' : '▸'}</span>}
                   </span>
+                )}
+                {!editing && !readOnly && st.auto && (
+                  <button className="btn btn--sm" onClick={() => setRunFrom({ id: st.id, only: true })} title="Run this step with Claude">
+                    ▶ Run
+                  </button>
                 )}
                 {editing && (
                   <span className="rstep__tools">
@@ -124,9 +138,10 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
               {isOpen && (
                 <div className="rstep__more">
                   {editing ? (
-                    <StepSetup step={st} onChange={(c, l) => patchStep(st.id, c, l)} />
+                    <StepSetup item={item} step={st} onChange={(c, l) => patchStep(st.id, c, l)} />
                   ) : (
                     <>
+                      {st.auto && <StepRunInfo item={item} period={period} step={st} />}
                       {st.instructions && <div className="rstep__instr">{st.instructions}</div>}
                       {st.deliverable && (
                         <label className="rstep__field">
@@ -192,6 +207,7 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
           )
         })}
       </ol>
+      {runFrom && <StepRunDialog item={item} period={period} startId={runFrom.id} only={runFrom.only} onClose={() => setRunFrom(null)} />}
       {!readOnly && (
         <div className="row rsteps__add">
           <input className="grow" placeholder="+ Add a step" value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} aria-label="New step" />
@@ -207,7 +223,7 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
 }
 
 /** What a step holds: instructions, a deliverable, people, a notes box. */
-function StepSetup({ step, onChange }: { step: RoutineStep; onChange: (c: Partial<RoutineStep>, label: string) => void }) {
+function StepSetup({ item, step, onChange }: { item: RoutineItem; step: RoutineStep; onChange: (c: Partial<RoutineStep>, label: string) => void }) {
   const p = usePlanner()
   const contacts = p.list('contacts').sort((a, b) => a.name.localeCompare(b.name))
   const ids = step.contactIds ?? []
@@ -251,6 +267,7 @@ function StepSetup({ step, onChange }: { step: RoutineStep; onChange: (c: Partia
       <label className="rstep__check">
         <input type="checkbox" checked={!!step.notes} onChange={(e) => onChange({ notes: e.target.checked }, e.target.checked ? 'Step notes on' : 'Step notes off')} /> 📝 Notes box each time
       </label>
+      <StepAutoSetup item={item} step={step} onChange={(auto, l) => onChange({ auto }, l)} />
     </div>
   )
 }

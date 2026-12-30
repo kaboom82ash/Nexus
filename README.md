@@ -788,6 +788,24 @@ device signed in to your planner account. It needs Supabase sign-in and the
   attach a link or file name each time), **people** from Contacts with email
   and call links, and a **notes** box filled in each time. Each new period
   starts unticked; past ticks, notes and deliverables stay in the history.
+- A step can **run with Claude** (Edit steps → "⚙ Run this step with Claude"):
+  1. **Inputs**: an earlier step's result, a website (one that needs a login
+     is read through the desktop login helper, read-only), a web search, a
+     project file, files you add each run, notes, the step's people, or the
+     task's notes.
+  2. **What to do**: find information, get data, summarise or compare, fill a
+     template, or check against last time, plus notes in your own words.
+  3. **Output**: text for the next step, Markdown, an HTML page, an Excel
+     workbook (new, this period's record, or a filled template), or a Word
+     document (new, or a template with {placeholders} filled in).
+  "▶ Run" runs one step; "▶ Run all" runs the automated steps in order and stops
+  at the next manual one. Every result is shown for checking and editing
+  before anything is written. Files are saved in the routine's record folder,
+  named with the period, and listed under the task's All attachments. The
+  planner keeps only each file's location and a short run log (when, which
+  sources by name, which file); the result text stays in this browser.
+- A routine task shows this period's steps at the top of its page, and the
+  routine ring's tooltip shows steps done.
 - **Start** stamps when work began and starts the clock; **Pause** and
   **Resume** add stretches of work; **Done** stamps the end and fills in the
   hours from the log (you can still change them). The history shows steps done
