@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { SaveRoutineTemplate } from './Templates'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Modal } from '../../components/Modal'
 import { store, usePlanner } from '../store'
 import { sortedProjects, workstreamsOf } from '../actions'
@@ -24,11 +24,51 @@ import {
   routineProgress,
   setOccurrence,
   completeOccurrence,
+  isRunning,
+  loggedHours,
+  pauseOccurrence,
+  startOccurrence,
+  stepProgress,
   type Occurrence,
 } from '../routines'
-import type { RoutineItem, RoutineOutputKind } from '../types'
+import type { RoutineCheck, RoutineItem, RoutineOutputKind } from '../types'
+import { RoutineSteps } from './RoutineSteps'
 
 const STATE_LABEL = { todo: 'To do', doing: 'In progress', done: 'Done', skipped: 'Skipped' } as const
+
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+
+/** When it started and ended, and the time worked (live while running). */
+function WorkTimes({ ch, running }: { ch: RoutineCheck; running: boolean }) {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!running) return
+    const t = setInterval(() => tick((n) => n + 1), 30_000)
+    return () => clearInterval(t)
+  }, [running])
+  const h = loggedHours(ch)
+  const stretches = ch.workLog?.length ?? 0
+  return (
+    <div className="occ__times small">
+      {ch.startedAt && (
+        <span>
+          ▶ Started <b>{fmtWhen(ch.startedAt)}</b>
+        </span>
+      )}
+      {ch.completedAt && (
+        <span>
+          ⏹ Ended <b>{fmtWhen(ch.completedAt)}</b>
+        </span>
+      )}
+      {h > 0 && (
+        <span className={running ? 'occ__live' : ''}>
+          ⏱ {formatHours(h)} worked{stretches > 1 ? ` in ${stretches} stretches` : ''}
+          {running ? ' · running' : ''}
+        </span>
+      )}
+    </div>
+  )
+}
 
 function hoursValue(v: string): number | null {
   const n = Number(v)
@@ -44,6 +84,7 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
   const linked = ch?.outputTaskId ? p.get('tasks', ch.outputTaskId) : undefined
   const kind = item.outputKind ?? 'none'
   const set = (changes: Parameters<typeof setOccurrence>[2]) => setOccurrence(item, occ.period, changes)
+  const running = isRunning(ch)
   return (
     <div className={`occ occ--${occ.state} ${occ.current ? 'is-current' : 'is-missed'}`}>
       <div className="occ__head">
@@ -54,20 +95,24 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
         </b>
         {occ.state !== 'done' ? (
           <>
-            {occ.state === 'todo' && (
+            {running ? (
+              <button className="btn btn--sm" onClick={() => pauseOccurrence(item, occ.period)} title="Pause the clock on this one">
+                ⏸ Pause
+              </button>
+            ) : (
               <button
                 className="btn btn--sm"
                 onClick={() => {
-                  set({ status: 'doing' })
-                  // Starting a task routine makes its record, when there is a folder for it.
-                  if ((item.kind ?? 'task') === 'task' && !ch?.recordFile && recordFolderOf(item))
+                  startOccurrence(item, occ.period)
+                  // Starting makes its record, when there is a folder for it.
+                  if (!ch?.recordFile && recordFolderOf(item))
                     createRecord(item, occ.period).then(
                       (r) => nav.toast(`Record saved: ${r.ref}`),
                       (e) => nav.toast(errorText(e)),
                     )
                 }}
               >
-                ▶ Start
+                ▶ {ch?.startedAt ? 'Resume' : 'Start'}
               </button>
             )}
             <button className="btn btn--sm btn--primary" onClick={() => completeOccurrence(item, occ.period)}>
@@ -85,6 +130,8 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
           </button>
         )}
       </div>
+      {(ch?.startedAt || ch?.completedAt) && <WorkTimes ch={ch} running={running} />}
+      <RoutineSteps item={item} period={occ.period} />
       <div className="occ__grid">
         <label className="occ__field">
           <span>Hours spent</span>
@@ -92,7 +139,8 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
             type="number"
             min={0}
             step={0.25}
-            placeholder={item.estimateHours ? String(item.estimateHours) : '0'}
+            placeholder={loggedHours(ch) > 0 ? String(loggedHours(ch)) : item.estimateHours ? String(item.estimateHours) : '0'}
+            title={loggedHours(ch) > 0 ? 'From the start and stop log; type to change it' : undefined}
             defaultValue={ch?.hours ?? ''}
             key={`h${ch?.updatedAt ?? ''}`}
             onBlur={(e) => {
@@ -118,7 +166,7 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
           </label>
         )}
       </div>
-      {(item.kind ?? 'task') === 'task' && (ch?.recordFile || recordFolderOf(item)) && (
+      {(ch?.recordFile || recordFolderOf(item)) && (
         <div className="row wrap">
           <RecordButton item={item} period={occ.period} check={ch} />
           <button className="btn btn--sm" onClick={() => onFill(occ.period)} title="Claude fills the record from the routine's websites and files you add">
@@ -268,24 +316,8 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
               }}
             />
           </label>
-          <div className="occ__field occ__field--wide">
-            <span>Type</span>
-            <Segmented
-              value={item.kind ?? 'task'}
-              onChange={(k) => patch({ kind: k as 'task' | 'session' }, k === 'session' ? 'Made it a work-session plan' : 'Made it a task routine')}
-              options={[
-                { value: 'task', label: '☑ Task routine' },
-                { value: 'session', label: '🧱 Work session plan' },
-              ]}
-            />
-            <span className="small dim">
-              {(item.kind ?? 'task') === 'task'
-                ? 'Done each period: shown in the calendar’s Routines row, with a history and a record file for each one.'
-                : 'Time set aside for this work: shown as a block of time on the calendar on its days.'}
-            </span>
-          </div>
           <RoutineWhenEditor item={item} locked={!!linkedTask} />
-          {(item.kind ?? 'task') === 'task' && <RoutineRecordsSetup item={item} />}
+          <RoutineRecordsSetup item={item} />
           <RoutineSites item={item} />
           <div className="occ__field">
             <span>Each time it produces</span>
@@ -420,6 +452,8 @@ export function RoutineOccurrences({
               <summary>
                 <span className={`occ__state occ__state--${o.state}`}>{STATE_LABEL[o.state]}</span>
                 <span className="grow">{o.label}</span>
+                {(item.steps?.length ?? 0) > 0 && o.check && <span className="small dim" title="Steps done">☑ {stepProgress(item, o.check).done}/{item.steps!.length}</span>}
+                {o.check?.startedAt && <span className="small dim" title="Started">▶ {fmtWhen(o.check.startedAt)}</span>}
                 {o.check?.hours != null && <span className="small dim">{formatHours(o.check.hours)}</span>}
                 {(o.check?.outputUrl || o.check?.outputName) && <span title={o.check.outputName ?? o.check.outputUrl ?? ''}>📄</span>}
                 {o.check?.outputTaskId && <span title="Has a follow-up task">☑</span>}

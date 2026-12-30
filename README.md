@@ -778,11 +778,21 @@ device signed in to your planner account. It needs Supabase sign-in and the
   and which days. Weekly: pick weekdays. Monthly: days of the month (1st,
   15th, last…) or the nth weekday. Quarterly: start, end, or a date in one of
   the quarter's months. Yearly: a date.
-- Routines come in two types. A **task routine** is done each period: it
-  shows in the calendar's Routines row, keeps a history, and each instance
-  gets its own record file. A **work session plan** is time set aside for the
-  work: it shows as a block of time on the calendar (its time, for its hours).
-- A task routine can have an Excel **template**. Starting an instance copies
+- A routine is done each period: it shows in the calendar's Routines row,
+  keeps a history, and each instance gets its own record file. (The old
+  "work session plan" type is gone; such routines are now ordinary routines.
+  Project work sessions are unchanged.)
+- A routine has **steps**: a checklist you work through each time. Add, rename,
+  reorder (drag or arrows) and delete them with "Edit steps". A step can hold
+  fixed **instructions** shown every time, a **deliverable** (what it produces;
+  attach a link or file name each time), **people** from Contacts with email
+  and call links, and a **notes** box filled in each time. Each new period
+  starts unticked; past ticks, notes and deliverables stay in the history.
+- **Start** stamps when work began and starts the clock; **Pause** and
+  **Resume** add stretches of work; **Done** stamps the end and fills in the
+  hours from the log (you can still change them). The history shows steps done
+  and when each one started.
+- A routine can have an Excel **template**. Starting an instance copies
   it into the project's folder, under "Routines/<routine name>" by default,
   as "<routine> <period>.xlsx", and links it to that instance. With no
   template, the worksheet (or a simple log sheet) is used. Only the file's

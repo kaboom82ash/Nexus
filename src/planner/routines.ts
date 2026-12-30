@@ -1,7 +1,7 @@
 import { store, newId } from './store'
 import { addDays, parseYmd, periodKey, ymd } from './dates'
 import { createTask, ensureWorkstream, logActivity, taskRoutinePeriod, toggleDone } from './actions'
-import type { Cadence, RoutineCheck, RoutineItem, RoutineStatus, Task } from './types'
+import type { Cadence, RoutineCheck, RoutineItem, RoutineStatus, StepState, Task } from './types'
 
 /** How many recent periods a routine's ring covers. */
 export const RING_WINDOW: Record<Cadence, number> = { daily: 7, weekly: 4, monthly: 3, quarterly: 4, yearly: 1 }
@@ -116,6 +116,9 @@ export function setOccurrence(item: RoutineItem, period: string, changes: Partia
   }
   if (changes.status === 'done' && !next.completedAt) next.completedAt = at
   if (changes.status && changes.status !== 'done') next.completedAt = null
+  // Done or skipped ends any stretch of work still running.
+  if ((changes.status === 'done' || changes.status === 'skipped') && next.workLog?.some((w) => !w.end))
+    next.workLog = next.workLog.map((w) => (w.end ? w : { ...w, end: at }))
   const doneNow = changes.status === 'done' && !(existing && isDone(existing))
   return store.transact(label ?? (doneNow ? `Done: ${item.title}` : `Updated ${item.title}`), () => {
     const saved = store.put('routineChecks', next)
@@ -127,7 +130,8 @@ export function setOccurrence(item: RoutineItem, period: string, changes: Partia
 export function completeOccurrence(item: RoutineItem, period = periodKey(item.cadence), extra: Partial<RoutineCheck> = {}) {
   const existing = checkFor(item.id, period)
   return store.transact(`Done: ${item.title}`, () => {
-    const saved = setOccurrence(item, period, { hours: existing?.hours ?? item.estimateHours ?? null, ...extra, status: 'done' })
+    const logged = loggedHours(existing)
+    const saved = setOccurrence(item, period, { hours: existing?.hours ?? (logged > 0 ? logged : item.estimateHours ?? null), ...extra, status: 'done' })
     // A routine that tracks a repeating task completes that task's open copy too.
     const task = item.taskId ? store.get('tasks', item.taskId) : undefined
     if (task && task.status !== 'done' && taskRoutinePeriod(task, item.cadence) === period) toggleDone(task, { routinePeriod: null })
@@ -256,4 +260,58 @@ export function periodKeyLabel(key: string): string {
   m = key.match(/^(\d{4})-(\d{2})$/)
   if (m) return new Date(+m[1], +m[2] - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
   return key
+}
+
+/** Hours in an occurrence's work log (a running stretch counts up to now). */
+export function loggedHours(ch: RoutineCheck | undefined | null, now = Date.now()): number {
+  const ms = (ch?.workLog ?? []).reduce((t, w) => t + Math.max(0, (w.end ? new Date(w.end).getTime() : now) - new Date(w.start).getTime()), 0)
+  return Math.round((ms / 3_600_000) * 100) / 100
+}
+
+export const isRunning = (ch: RoutineCheck | undefined | null) => !!ch?.workLog?.some((w) => !w.end)
+
+/** Start (or resume) work on an occurrence: stamps the start time and opens a stretch of work. */
+export function startOccurrence(item: RoutineItem, period: string): RoutineCheck {
+  const ch = checkFor(item.id, period)
+  if (isRunning(ch)) return ch!
+  const at = new Date().toISOString()
+  return setOccurrence(item, period, { status: 'doing', startedAt: ch?.startedAt ?? at, workLog: [...(ch?.workLog ?? []), { start: at, end: null }] }, ch?.startedAt ? `Resumed ${item.title}` : `Started ${item.title}`)
+}
+
+/** Pause: closes the running stretch of work. */
+export function pauseOccurrence(item: RoutineItem, period: string) {
+  const ch = checkFor(item.id, period)
+  if (!ch || !isRunning(ch)) return
+  const at = new Date().toISOString()
+  setOccurrence(item, period, { workLog: ch.workLog!.map((w) => (w.end ? w : { ...w, end: at })) }, `Paused ${item.title}`)
+}
+
+/** Steps done for an occurrence, of the routine's steps. */
+export function stepProgress(item: RoutineItem, ch: RoutineCheck | undefined | null): { done: number; of: number } {
+  const steps = item.steps ?? []
+  return { done: steps.filter((st) => ch?.stepState?.[st.id]?.doneAt).length, of: steps.length }
+}
+
+/** Change one step's state for an occurrence (ticking it starts the occurrence's clock record). */
+export function setStepState(item: RoutineItem, period: string, stepId: string, changes: Partial<StepState>, label?: string) {
+  const ch = checkFor(item.id, period)
+  const cur = ch?.stepState?.[stepId] ?? {}
+  const at = new Date().toISOString()
+  return setOccurrence(
+    item,
+    period,
+    {
+      stepState: { ...(ch?.stepState ?? {}), [stepId]: { ...cur, ...changes } },
+      ...(changes.doneAt && !ch?.startedAt ? { startedAt: at } : {}),
+      ...(!ch ? { status: 'doing' as RoutineStatus } : {}),
+    },
+    label,
+  )
+}
+
+export function toggleStep(item: RoutineItem, period: string, stepId: string) {
+  const ch = checkFor(item.id, period)
+  const done = !!ch?.stepState?.[stepId]?.doneAt
+  const step = item.steps?.find((x) => x.id === stepId)
+  setStepState(item, period, stepId, { doneAt: done ? null : new Date().toISOString() }, `${done ? 'Unticked' : 'Ticked'} “${step?.title ?? 'step'}”`)
 }

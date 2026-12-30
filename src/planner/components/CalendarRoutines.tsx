@@ -10,7 +10,8 @@ export interface RoutineOnDay {
   skipped: boolean
 }
 
-export const isSession = (r: RoutineItem) => r.kind === 'session'
+/** Work-session plans are no longer a routine type; kept so older code paths compile. */
+export const isSession = (_r: RoutineItem) => false
 /** Work-session routines with a time are drawn as blocks of time instead of chips. */
 const asBlock = (r: RoutineItem) => isSession(r) && !!r.days?.time
 

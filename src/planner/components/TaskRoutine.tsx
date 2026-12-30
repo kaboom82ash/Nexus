@@ -56,7 +56,6 @@ export function TaskRoutineCard({ task }: { task: Task }) {
   const lastDone = history.find((h) => !h.check.status || h.check.status === 'done')
   const open = routine.taskId ? p.get('tasks', routine.taskId) : undefined
   const sessions = open ? upcomingSessions(open.id) : []
-  const isTask = (routine.kind ?? 'task') === 'task'
   const fmt = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
   return (
@@ -72,13 +71,6 @@ export function TaskRoutineCard({ task }: { task: Task }) {
               </option>
             ))}
             <option value="none">Not a routine (done once)</option>
-          </select>
-        </label>
-        <label>
-          Type
-          <select value={routine.kind ?? 'task'} onChange={(e) => store.patch('routineItems', routine.id, { kind: e.target.value as 'task' | 'session' }, 'Changed routine type')}>
-            <option value="task">☑ Task routine</option>
-            <option value="session">🧱 Work session plan</option>
           </select>
         </label>
         <div className="fields__ro">
@@ -108,8 +100,8 @@ export function TaskRoutineCard({ task }: { task: Task }) {
       {setupOpen && (
         <div className="rdlg__settings trout__settings">
           <RoutineWhenEditor item={routine} locked />
-          {isTask && <RoutineRecordsSetup item={routine} />}
-          {isTask && <RoutineSites item={routine} />}
+          <RoutineRecordsSetup item={routine} />
+          <RoutineSites item={routine} />
         </div>
       )}
 

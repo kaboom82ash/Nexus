@@ -265,12 +265,10 @@ export interface RoutineItem extends Base {
   schedule?: CadenceSchedule | null
   /** Which days it falls on within each period (shown on calendars). */
   days?: RoutineWhen | null
-  /**
-   * 'task' (default): something done each period; shown in the calendar's
-   * Routines row, with a history and a record file per instance.
-   * 'session': a work-session plan; shown as time on the calendar.
-   */
+  /** No longer used: every routine is a task routine (older rows may hold 'session'). */
   kind?: 'task' | 'session' | null
+  /** The routine's steps, in order: the checklist each occurrence works through. */
+  steps?: RoutineStep[] | null
   /** An Excel file copied to make each instance's record. */
   templateFile?: TaskOutput | null
   /** Where instance records are kept: a project folder and a path inside it. */
@@ -353,6 +351,39 @@ export interface RoutineCheck extends Base {
   entries?: WorksheetEntries | null
   /** This instance's own record file (copied from the template). */
   recordFile?: TaskOutput | null
+  /** When work on this occurrence first started. Finished = `completedAt`. */
+  startedAt?: string | null
+  /** Each stretch of work: Start opens one, Pause or Done closes it. */
+  workLog?: WorkStretch[] | null
+  /** Per step (by step id): ticked when, notes and deliverable for this occurrence. */
+  stepState?: Record<string, StepState> | null
+}
+
+/** One step of a routine. Instructions and the deliverable's description are fixed; notes and the file come per occurrence. */
+export interface RoutineStep {
+  id: string
+  title: string
+  /** How-to text shown every time. */
+  instructions?: string | null
+  /** What this step produces, e.g. "Bank statement PDF". */
+  deliverable?: string | null
+  /** People for this step. */
+  contactIds?: string[] | null
+  /** Show a notes box for this step. */
+  notes?: boolean | null
+}
+
+export interface StepState {
+  doneAt?: string | null
+  notes?: string | null
+  /** The deliverable for this occurrence: a link, or a file name. */
+  deliverableUrl?: string | null
+  deliverableName?: string | null
+}
+
+export interface WorkStretch {
+  start: string
+  end?: string | null
 }
 
 export interface ScheduledBlock extends Base {
