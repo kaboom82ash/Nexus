@@ -1,6 +1,10 @@
-Requirements: routine checklists, the Now page, scratchpad mind maps and flow charts
+Requirements: routine checklists and step builder, and the Now page
+(Phase 2, later: scratchpad mind maps and flow charts)
 
-Draft for review, 30 Dec 2026 (revised: steps can be built as input, action and output). Items marked "Open question" need a decision before building.
+Draft for review, 30 Dec 2026 (revised: steps can be built as input, action and output; scratchpad moved to Phase 2).
+
+Phase 1 is Parts 1 to 4. Phase 2 (the scratchpad) is described at the end and
+is not part of the first build. Items marked "Open question" need a decision before building.
 
 
 PART 1. A routine on the task page is a checklist
@@ -147,7 +151,8 @@ c. Side column, in folding panels:
    4. Files: every related file (the task's attachments, the workstream's and
       project's references, routine records), each with a quick preview.
    5. Emails: linked emails with the snippet and in-place preview.
-d. A Scratchpad panel (Part 3), which can be widened to take the main column.
+d. Phase 2: a Scratchpad panel (see Phase 2), which can be widened to take
+   the main column. Not in Phase 1.
 
 2.4 Open questions
 a. Should the Now page replace the "Now" tile on the project dashboard, or
@@ -155,9 +160,55 @@ a. Should the Now page replace the "Now" tile on the project dashboard, or
 b. Should the related tasks cover only the workstream, or the whole project?
 
 
-PART 3. Scratchpad: mind maps and flow charts
+PART 3. Frameworks and building blocks to reuse
 
-3.1 Scratchpad
+3.1 Reused
+a. React Flow (xyflow, MIT licence): the editor for connected boxes. In
+   Phase 1 it draws the step builder's Diagram view; in Phase 2 the same
+   library serves the flow charts and mind maps.
+b. docxtemplater: fills placeholders in Word templates. (The docx library is
+   the alternative for building Word files from scratch.)
+c. pdf-lib: creates and fills PDFs. The planner's existing print-to-PDF is the
+   fallback for HTML output.
+d. Already in the planner: Claude with web fetch, the desktop login helper,
+   reading PDF/CSV/Excel inputs, filling Excel templates in place, and saving
+   to the project folder.
+
+3.2 Built here
+A small step runner in the planner: it runs steps in order, passes each
+step's output on, calls Claude and the login helper, writes the output files,
+and keeps the run log. It runs in the browser or desktop app, so logins and
+data do not pass through another server.
+
+3.3 Considered and not used
+a. n8n, Node-RED, Flowise, Langflow: full workflow tools with the same
+   input-to-output model, but each needs its own server, so data and website
+   logins would pass through it, and they sit outside the planner. n8n's
+   licence also limits some uses.
+b. Zapier (connected): an outside service, with the same problem for logins.
+c. Anthropic Managed Agents: can run steps on Anthropic's servers, but adds
+   running cost and cannot use the desktop login helper.
+d. Open question: check the current licences and versions of the libraries
+   in 3.1 before building.
+
+
+PART 4. Phase 1 build order
+1. Routine step list, step contents and the start and end log (Part 1.1 to
+   1.3 and 1.5), including removing the routine Type option.
+2. Step builder: inputs, actions and outputs as a list, with the run log
+   (Part 1.4 a to d), starting with Markdown, Excel and Word outputs.
+3. The Now page (Part 2) using the step list.
+4. PDF and HTML outputs.
+5. React Flow added: the step builder's Diagram view (1.4 e).
+
+
+PHASE 2 (later). Scratchpad: mind maps and flow charts
+
+Not part of the first build. Kept here so Phase 1 leaves room for it: the
+Now page keeps space for a Scratchpad panel, and React Flow (3.1 a) is the
+library to use.
+
+P2.1 Scratchpad
 a. A drawing area on the Now page (and reachable from a project page) for
    thinking while you work.
 b. It holds a mind map or a flow chart, chosen when you create one.
@@ -167,7 +218,7 @@ d. Saving: "Save to project" files it in the project, with a name, so it
    It can be reopened and edited later.
 e. Export: as an image (PNG or SVG) to the project folder, for sharing.
 
-3.2 Mind map
+P2.2 Mind map
 a. Starts with one central idea; add child ideas with a button or keys
    (Tab for a child, Enter for a sibling), edit text by double-clicking.
 b. Branches can be folded, recoloured, moved by drag, and deleted.
@@ -175,7 +226,7 @@ c. Any idea can be turned into a task (or a step of the current routine)
    with one click, in the current project and workstream.
 d. Lays itself out automatically; you can pan and zoom.
 
-3.3 Flow chart
+P2.3 Flow chart
 a. Shapes: start/end, step (box), decision (diamond), note; add from a
    toolbar, place by drag.
 b. Connect shapes with arrows by dragging from one shape to another; arrows
@@ -186,52 +237,12 @@ e. Pan, zoom, undo and redo.
 f. Open question: should a flow chart be able to become a routine's step
    list (each step box in order becomes a step)?
 
-3.4 Storage and privacy
+P2.4 Storage and privacy
 a. Mind maps and flow charts are saved in the planner's database with the
    project, like other planner records. They are not sent anywhere else.
 b. Exported images go only where you choose (the project folder or a
    download).
 
-
-PART 4. Frameworks and building blocks to reuse
-
-4.1 Reused
-a. React Flow (xyflow, MIT licence): the editor for connected boxes. Used for
-   the step builder's Diagram view, flow charts and mind maps, so one library
-   serves three features.
-b. docxtemplater: fills placeholders in Word templates. (The docx library is
-   the alternative for building Word files from scratch.)
-c. pdf-lib: creates and fills PDFs. The planner's existing print-to-PDF is the
-   fallback for HTML output.
-d. Already in the planner: Claude with web fetch, the desktop login helper,
-   reading PDF/CSV/Excel inputs, filling Excel templates in place, and saving
-   to the project folder.
-
-4.2 Built here
-A small step runner in the planner: it runs steps in order, passes each
-step's output on, calls Claude and the login helper, writes the output files,
-and keeps the run log. It runs in the browser or desktop app, so logins and
-data do not pass through another server.
-
-4.3 Considered and not used
-a. n8n, Node-RED, Flowise, Langflow: full workflow tools with the same
-   input-to-output model, but each needs its own server, so data and website
-   logins would pass through it, and they sit outside the planner. n8n's
-   licence also limits some uses.
-b. Zapier (connected): an outside service, with the same problem for logins.
-c. Anthropic Managed Agents: can run steps on Anthropic's servers, but adds
-   running cost and cannot use the desktop login helper.
-d. Open question: check the current licences and versions of the libraries
-   in 4.1 before building.
-
-
-PART 5. Suggested build order
-1. Routine step list, step contents and the start and end log (Part 1.1 to
-   1.3 and 1.5), including removing the routine Type option.
-2. Step builder: inputs, actions and outputs as a list, with the run log
-   (Part 1.4 a to d), starting with Markdown, Excel and Word outputs.
-3. The Now page (Part 2) using the step list.
-4. React Flow added: the step builder's Diagram view (1.4 e) and flow charts
-   (Part 3.3).
-5. Scratchpad with mind maps, saved to the project (Part 3.1 and 3.2).
-6. PDF and HTML outputs.
+P2.5 Phase 2 build order
+1. Scratchpad with mind maps, saved to the project (P2.1 and P2.2).
+2. Flow charts (P2.3).
