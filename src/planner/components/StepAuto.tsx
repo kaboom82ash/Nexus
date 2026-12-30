@@ -173,7 +173,7 @@ export function StepAutoSetup({ item, step, onChange }: { item: RoutineItem; ste
             </option>
           ))}
         </select>
-        {(auto.output === 'xlsx' || auto.output === 'docx') && (
+        {(auto.output === 'xlsx' || auto.output === 'docx' || auto.output === 'pdf') && (
           <div className="row wrap">
             <label className="sauto__check">
               <input type="radio" checked={!auto.template && !auto.intoRecord} onChange={() => set({ template: null, intoRecord: null })} /> New {auto.output === 'xlsx' ? 'workbook' : 'document'}
@@ -202,7 +202,7 @@ export function StepAutoSetup({ item, step, onChange }: { item: RoutineItem; ste
                 setPicking(null)
               }}
             />
-            <p className="small dim">{auto.output === 'docx' ? 'A Word file with placeholders in curly brackets, such as {total} or {month}.' : 'An Excel file with labels next to the cells to fill.'} Each run saves a filled copy; the template is not changed.</p>
+            <p className="small dim">{auto.output === 'docx' ? 'A Word file with placeholders in curly brackets, such as {total} or {month}.' : auto.output === 'pdf' ? 'A PDF form: one with boxes you can type into. Claude fills each box by its name.' : 'An Excel file with labels next to the cells to fill.'} Each run saves a filled copy; the template is not changed.</p>
           </div>
         )}
         {auto.output !== 'text' && (
@@ -435,7 +435,7 @@ function StepReview({ step, run, onRetry, onAccept, onStop }: { step: RoutineSte
           <tbody>
             {r.tags.map((t) => (
               <tr key={t}>
-                <td>{`{${t}}`}</td>
+                <td>{step.auto?.output === 'pdf' ? t : `{${t}}`}</td>
                 <td>
                   <textarea rows={1} value={vals[t] ?? ''} onChange={(e) => setVals({ ...vals, [t]: e.target.value })} aria-label={`Value for ${t}`} />
                 </td>

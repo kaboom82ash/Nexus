@@ -797,7 +797,9 @@ device signed in to your planner account. It needs Supabase sign-in and the
      template, or check against last time, plus notes in your own words.
   3. **Output**: text for the next step, Markdown, an HTML page, an Excel
      workbook (new, this period's record, or a filled template), or a Word
-     document (new, or a template with {placeholders} filled in).
+     document (new, or a template with {placeholders} filled in), or a PDF
+     (new, laid out from Claude's Markdown, or a PDF form with its boxes
+     filled in; the fields stay editable).
   "▶ Run" runs one step; "▶ Run all" runs the automated steps in order and stops
   at the next manual one. Every result is shown for checking and editing
   before anything is written. Files are saved in the routine's record folder,

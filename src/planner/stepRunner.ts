@@ -14,6 +14,7 @@ import { checkFor, periodKeyLabel, setStepState } from './routines'
 import { describeWorkbook, patchXlsx, readXlsx, writeXlsx, type CellValue, type ReadSheet } from './xlsx'
 import { parseFill, runStepAgent, type FillCell, type FillMaterial, type WebSource } from './claude'
 import { docxTags, docxText, fillDocx, markdownToDocx } from './docx'
+import { fillPdf, markdownToPdf, pdfFields } from './pdf'
 import type { RoutineItem, RoutineStep, StepAction, StepOutputKind, StepRun, TaskOutput } from './types'
 
 export const ACTION_LABEL: Record<StepAction, string> = {
@@ -36,6 +37,7 @@ export const OUTPUT_LABEL: Record<StepOutputKind, string> = {
   html: '🌐 HTML page',
   xlsx: '📗 Excel (.xlsx)',
   docx: '📘 Word (.docx)',
+  pdf: '📕 PDF',
 }
 
 const SYSTEM = `You carry out one step of a person's recurring routine in their personal planner.
@@ -132,7 +134,12 @@ export async function runStep(item: RoutineItem, period: string, step: RoutineSt
     if (inp.kind === 'step') {
       const from = steps.find((s) => s.id === inp.stepId)
       const t = inp.stepId ? await previousResultText(item, period, inp.stepId).catch(() => null) : null
-      if (t) {
+      const prevOut = inp.stepId ? checkFor(item.id, period)?.stepState?.[inp.stepId]?.output : undefined
+      const prevSrc = prevOut?.sourceId ? store.get('fileSources', prevOut.sourceId) : undefined
+      if (!t && prevOut?.ref && prevSrc && ext(prevOut.name ?? prevOut.ref) === 'pdf') {
+        materials.push({ ...materialFromBytes(prevOut.name ?? 'result.pdf', await readLocalBytes(prevSrc, prevOut.ref)), name: `Result of step “${from?.title ?? 'earlier step'}”` })
+        read.push(`step: ${from?.title ?? 'earlier step'}`)
+      } else if (t) {
         materials.push({ name: `Result of step “${from?.title ?? 'earlier step'}”`, text: t })
         read.push(`step: ${from?.title ?? 'earlier step'}`)
       } else problems.push(`The step “${from?.title ?? 'earlier step'}” has no result for this period yet: run it first.`)
@@ -212,6 +219,17 @@ export async function runStep(item: RoutineItem, period: string, step: RoutineSt
       const fields = Object.fromEntries(tags.map((k) => [k, raw.fields?.[k] == null ? '' : String(raw.fields[k]).slice(0, 5000)]))
       return { kind: 'fields', tags, fields, missing: (Array.isArray(raw.missing) ? raw.missing : []).map((m) => String(m).slice(0, 300)), note: typeof raw.note === 'string' ? raw.note : '' }
     }
+  } else if (out === 'pdf' && auto.template) {
+    const fields = await pdfFields(await templateBytes(auto.template))
+    if (!fields.length) throw new Error('The PDF template has no form fields to fill. Use a PDF form (one with boxes you can type into), or choose “New document”.')
+    const tags = fields.map((f) => f.name)
+    const desc = fields.map((f) => `- ${f.name}${f.type === 'check' ? ' (tick box: "yes" or "no")' : f.options?.length ? ` (one of: ${f.options.join(', ')})` : ''}`).join('\n')
+    shape = `Give a value for each field of this PDF form:\n${desc}\nReply with JSON only, no code fences: {"fields":{"field name":"value"},"missing":["what you could not find"],"note":"one short sentence"}. Use "" for a value you could not find.`
+    parse = (t) => {
+      const raw = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) as { fields?: Record<string, unknown>; missing?: unknown; note?: unknown }
+      const vals = Object.fromEntries(tags.map((k) => [k, raw.fields?.[k] == null ? '' : String(raw.fields[k]).slice(0, 5000)]))
+      return { kind: 'fields', tags, fields: vals, missing: (Array.isArray(raw.missing) ? raw.missing : []).map((m) => String(m).slice(0, 300)), note: typeof raw.note === 'string' ? raw.note : '' }
+    }
   } else if (out === 'html') {
     shape = 'Reply with one complete, self-contained HTML document only (inline CSS, no scripts, no external files), nothing before or after it.'
     parse = (t) => ({ kind: 'text', text: t.slice(Math.max(0, t.search(/<!doctype|<html/i))).replace(/```\s*$/, '').trim() })
@@ -276,6 +294,8 @@ export async function saveStepResult(item: RoutineItem, period: string, step: Ro
   if (auto.output === 'md' && r.kind === 'text') output = await write(`${base}.md`, strToU8(r.text))
   else if (auto.output === 'html' && r.kind === 'text') output = await write(`${base}.html`, strToU8(r.text))
   else if (auto.output === 'docx' && r.kind === 'text') output = await write(`${base}.docx`, markdownToDocx(r.text, `${step.title} · ${label}`))
+  else if (auto.output === 'pdf' && r.kind === 'text') output = await write(`${base}.pdf`, await markdownToPdf(r.text, `${step.title} · ${label}`))
+  else if (r.kind === 'fields' && auto.output === 'pdf') output = await write(`${base}.pdf`, await fillPdf(await templateBytes(auto.template!), r.fields))
   else if (r.kind === 'fields') output = await write(`${base}.docx`, await fillDocx(await templateBytes(auto.template!), r.fields))
   else if (r.kind === 'table') output = await write(`${base}.xlsx`, writeXlsx(r.sheets.map((s) => ({ name: s.name, columns: s.columns.map((h) => ({ header: h, width: Math.min(50, Math.max(12, h.length + 4)) })), rows: s.rows }))))
   else if (r.kind === 'cells') {

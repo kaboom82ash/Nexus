@@ -23,6 +23,7 @@
     "@supabase/supabase-js": "^2.120.1",
     "docxtemplater": "^3.72.0",
     "fflate": "^0.8.4",
+    "pdf-lib": "^1.17.1",
     "pizzip": "^3.3.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

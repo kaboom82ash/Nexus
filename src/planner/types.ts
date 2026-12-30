@@ -395,7 +395,7 @@ export interface StepInput {
 
 export type StepAction = 'find' | 'extract' | 'summarise' | 'fill' | 'check'
 /** 'text' is passed on only; the others are saved as files in the routine's record folder. */
-export type StepOutputKind = 'text' | 'md' | 'html' | 'xlsx' | 'docx'
+export type StepOutputKind = 'text' | 'md' | 'html' | 'xlsx' | 'docx' | 'pdf'
 
 export interface StepAuto {
   inputs: StepInput[]
@@ -403,7 +403,7 @@ export interface StepAuto {
   /** Plain-words notes for Claude: what to look for, how to lay it out. */
   prompt?: string | null
   output: StepOutputKind
-  /** Excel or Word template to fill (a copy is saved each run). */
+  /** Excel, Word or PDF form template to fill (a copy is saved each run). */
   template?: TaskOutput | null
   /** Excel output written into this occurrence's record instead of a new file. */
   intoRecord?: boolean | null
