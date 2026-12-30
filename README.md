@@ -800,6 +800,11 @@ device signed in to your planner account. It needs Supabase sign-in and the
      document (new, or a template with {placeholders} filled in), or a PDF
      (new, laid out from Claude's Markdown, or a PDF form with its boxes
      filled in; the fields stay editable).
+  The steps header switches between **List** and **Diagram**. The diagram
+  shows the steps as boxes, left to right, with arrows where one step's
+  result feeds another: drag a box to reorder (links that would run
+  backwards are removed), drag from a box's right dot to a later box to pass
+  its result on, click a link to remove it, and Run from a box.
   "▶ Run" runs one step; "▶ Run all" runs the automated steps in order and stops
   at the next manual one. Every result is shown for checking and editing
   before anything is written. Files are saved in the routine's record folder,

@@ -21,6 +21,7 @@
     "@capacitor/preferences": "^8.0.2",
     "@capacitor/share": "^8.0.4",
     "@supabase/supabase-js": "^2.120.1",
+    "@xyflow/react": "^13.1.0",
     "docxtemplater": "^3.72.0",
     "fflate": "^0.8.4",
     "pdf-lib": "^1.17.1",

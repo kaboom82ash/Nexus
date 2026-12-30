@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import { checkFor, setStepState, stepProgress, toggleStep } from '../routines'
 import type { Contact, RoutineItem, RoutineStep } from '../types'
 import { StepAutoSetup, StepRunDialog, StepRunInfo } from './StepAuto'
+
+const StepDiagram = lazy(() => import('./StepDiagram').then((m) => ({ default: m.StepDiagram })))
+const VIEW_KEY = 'nexus.planner.stepsView'
 
 const saveSteps = (item: RoutineItem, steps: RoutineStep[], label: string) => store.patch('routineItems', item.id, { steps }, label)
 
@@ -21,6 +24,12 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
   const [adding, setAdding] = useState('')
   const [drag, setDrag] = useState<string | null>(null)
   const [runFrom, setRunFrom] = useState<{ id: string; only: boolean } | null>(null)
+  const [view, setViewState] = useState<'list' | 'diagram'>(() => (localStorage.getItem(VIEW_KEY) === 'diagram' ? 'diagram' : 'list'))
+  const setView = (v: 'list' | 'diagram') => {
+    setViewState(v)
+    localStorage.setItem(VIEW_KEY, v)
+  }
+  const diagram = view === 'diagram' && !editing && steps.length > 0
   const firstAuto = steps.find((x) => x.auto && !ch?.stepState?.[x.id]?.doneAt) ?? steps.find((x) => x.auto)
   const prog = stepProgress(item, ch)
 
@@ -54,6 +63,16 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
             </span>
           </>
         )}
+        {steps.length > 0 && !editing && (
+          <span className="pl-seg rsteps__view" role="tablist" aria-label="Show steps as">
+            <button role="tab" aria-selected={view === 'list'} className={`pl-seg__btn ${view === 'list' ? 'is-on' : ''}`} onClick={() => setView('list')}>
+              ☰ List
+            </button>
+            <button role="tab" aria-selected={view === 'diagram'} className={`pl-seg__btn ${view === 'diagram' ? 'is-on' : ''}`} onClick={() => setView('diagram')}>
+              ⇢ Diagram
+            </button>
+          </span>
+        )}
         {!readOnly && !editing && firstAuto && (
           <button className="btn btn--sm" onClick={() => setRunFrom({ id: firstAuto.id, only: false })} title="Run the automated steps in order, checking each result">
             ▶ Run all
@@ -66,7 +85,21 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
         )}
       </div>
       {steps.length === 0 && !editing && <p className="small dim">No steps yet. Add the steps you go through each time.</p>}
-      <ol className="rsteps__list">
+      {diagram && (
+        <Suspense fallback={<p className="small dim">Loading the diagram…</p>}>
+          <StepDiagram
+            item={item}
+            period={period}
+            readOnly={readOnly}
+            onRun={(id) => setRunFrom({ id, only: true })}
+            onOpen={(id) => {
+              setView('list')
+              setOpen(id)
+            }}
+          />
+        </Suspense>
+      )}
+      {!diagram && <ol className="rsteps__list">
         {steps.map((st, i) => {
           const s = ch?.stepState?.[st.id]
           const isOpen = open === st.id || editing
@@ -206,7 +239,7 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
             </li>
           )
         })}
-      </ol>
+      </ol>}
       {runFrom && <StepRunDialog item={item} period={period} startId={runFrom.id} only={runFrom.only} onClose={() => setRunFrom(null)} />}
       {!readOnly && (
         <div className="row rsteps__add">
