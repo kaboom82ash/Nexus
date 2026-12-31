@@ -33,10 +33,17 @@ interface AskInput {
   schema?: Record<string, unknown>
 }
 
+/** The API's own error text, without the SDK's status prefix. */
+function apiDetail(e: { message: string; error?: unknown }): string {
+  const err = (e.error as { error?: { message?: string } } | undefined)?.error?.message
+  return (err || e.message.replace(/^\d{3}\s*/, '')).slice(0, 240)
+}
+
 function friendly(e: unknown, A: typeof import('@anthropic-ai/sdk').default): never {
   if (e instanceof A.APIUserAbortError) throw new Error('Stopped.')
-  if (e instanceof A.AuthenticationError) throw new Error('Claude rejected the API key. Check it in Planner → Settings.')
-  if (e instanceof A.PermissionDeniedError) throw new Error('This API key is not allowed to use that model.')
+  if (e instanceof A.AuthenticationError) throw new Error(`Claude rejected the API key (401: ${apiDetail(e)}). Check it in Planner → Settings → Claude → Test key.`)
+  if (e instanceof A.PermissionDeniedError) throw new Error(`This API key is not allowed to use ${CLAUDE_MODEL} (403: ${apiDetail(e)}).`)
+  if (e instanceof A.NotFoundError) throw new Error(`Claude could not find ${CLAUDE_MODEL} for this key (404: ${apiDetail(e)}).`)
   if (e instanceof A.RateLimitError) throw new Error('Rate limited by Claude. Wait a minute and try again.')
   if (e instanceof A.BadRequestError) throw new Error(`Claude couldn't take this request: ${e.message}`)
   if (e instanceof A.APIConnectionError) throw new Error('Could not reach Claude. Check your connection.')
@@ -386,4 +393,26 @@ export function summarizeMeeting(transcript: string, context: string, signal?: A
     effort: 'medium',
     signal,
   })
+}
+
+/**
+ * Test the saved key in two steps: does Anthropic accept it at all (listing
+ * models costs nothing), and can it make the same kind of request the planner
+ * sends (a tiny one, billed at a fraction of a cent).
+ */
+export async function testClaudeKey(): Promise<string> {
+  const apiKey = getClaudeKey()
+  if (!apiKey) throw new ClaudeKeyMissing()
+  const { default: Anthropic } = await import('@anthropic-ai/sdk')
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true })
+  let models: string[] = []
+  try {
+    const page = await client.models.list({ limit: 100 })
+    models = page.data.map((m) => m.id)
+  } catch (e) {
+    friendly(e, Anthropic)
+  }
+  const hasModel = models.includes(CLAUDE_MODEL)
+  const text = await askClaude({ system: 'Reply with the single word OK.', prompt: 'Test', maxTokens: 400, effort: 'low', usage: { feature: 'Key test' } })
+  return `Key works. Anthropic accepted it, ${models.length} models are available${hasModel ? '' : ` (${CLAUDE_MODEL} is not listed, but the test request still worked)`}, and a test request to ${CLAUDE_MODEL} answered “${text.trim().slice(0, 20)}”.`
 }

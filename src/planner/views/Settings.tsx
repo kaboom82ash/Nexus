@@ -25,6 +25,7 @@ import {
 import { getMicrosoftClientId, oneDriveAccount, oneDriveSignOut, setMicrosoftClientId } from '../files'
 import { DOW_SHORT } from '../dates'
 import { CLAUDE_MODEL, hasClaudeKey, setClaudeKey } from '../claude'
+import { testClaudeKey } from '../claudeHelpers'
 import { hasOpenAIKey, refreshOpenAIModels, setOpenAIKey } from '../openai'
 import { defaultStepModel, modelName, setDefaultStepModel } from '../aiModels'
 import { allInput, money, resetAiUsage, tokens, useAiUsage } from '../aiUsage'
@@ -509,6 +510,19 @@ function InboxesCard() {
 function ClaudeCard() {
   const [has, setHas] = useState(hasClaudeKey())
   const [draft, setDraft] = useState('')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const test = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      setMsg({ ok: true, text: await testClaudeKey() })
+    } catch (e) {
+      setMsg({ ok: false, text: errorText(e) })
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <Card title="Claude (routine prompts)">
       <p className="settings__hint">
@@ -520,11 +534,15 @@ function ClaudeCard() {
       {has ? (
         <div className="row">
           <span className="chip">Key saved on this device</span>
+          <button className="btn btn--sm" disabled={busy} onClick={() => void test()}>
+            {busy ? 'Testing…' : '↻ Test key'}
+          </button>
           <button
             className="btn btn--sm btn--danger"
             onClick={() => {
               setClaudeKey('')
               setHas(false)
+              setMsg(null)
             }}
           >
             Remove key
@@ -540,12 +558,14 @@ function ClaudeCard() {
               setClaudeKey(draft)
               setDraft('')
               setHas(true)
+              void test()
             }}
           >
             Save key
           </button>
         </div>
       )}
+      {msg && <p className={msg.ok ? 'small' : 'danger-text'}>{msg.text}</p>}
     </Card>
   )
 }
