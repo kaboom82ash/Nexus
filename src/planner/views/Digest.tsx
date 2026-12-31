@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePlanner } from '../store'
 import { errorText, useNav } from '../ui'
 import { formatHours } from '../dates'
-import { GoogleAuthNeeded } from '../google'
+import { GoogleAuthNeeded, listLabelsByInbox, type GmailLabel } from '../google'
+import { accountLabel, allInboxes } from '../mailAccounts'
 import { hasClaudeKey } from '../claude'
 import { money } from '../aiUsage'
 import { setNowPick } from '../nowPick'
@@ -10,13 +11,14 @@ import {
   buildEdition,
   dayKey,
   deleteDigest,
-  newsletterLabel,
+  digestLabels,
   newsletters,
+  pickedLabelCount,
   readIds,
   saveDigest,
   savedDays,
   savedDigest,
-  setNewsletterLabel,
+  setDigestLabels,
   setRead,
   writeUp,
 } from '../digest'
@@ -338,6 +340,30 @@ export function DigestView() {
           </div>
           <aside className="np__side">
             <h4 className="np__sec">In brief</h4>
+            <div className="np__nl">
+              <div className="np__nlhead">{SECTION_TITLE.newsletters}</div>
+              {nlNeed && (
+                <p className="np__none">
+                  Gmail needs your sign-in.{' '}
+                  <button className="linkbtn" onClick={() => loadNewsletters(true)}>
+                    Sign in
+                  </button>
+                </p>
+              )}
+              {nlErr && <p className="np__none">{nlErr}</p>}
+              {!saved && nl === null && !nlNeed && <p className="np__none">Checking your inboxes…</p>}
+              {by('newsletters').map((s) => (
+                <Story key={s.id} s={s} read={read.has(s.id)} onRead={() => toggle(s.id)} onOpen={open(s)} />
+              ))}
+              {(saved || nl !== null) && by('newsletters').length === 0 && !nlNeed && !nlErr && (
+                <p className="np__none">
+                  {pickedLabelCount() ? `No newsletters ${day === today ? 'today' : 'that day'}.` : 'No labels picked.'}{' '}
+                  <button className="linkbtn" onClick={() => setSetup(true)}>
+                    Pick labels
+                  </button>
+                </p>
+              )}
+            </div>
             {rest.slice(0, 4).map((s) => (
               <Story key={s.id} s={s} read={read.has(s.id)} onRead={() => toggle(s.id)} onOpen={open(s)} />
             ))}
@@ -363,27 +389,6 @@ export function DigestView() {
               by('docs').map((s) => <Story key={s.id} s={s} read={read.has(s.id)} onRead={() => toggle(s.id)} onOpen={open(s)} />)
             ) : (
               <p className="np__none">No new documents. Set an output file on a task or routine and it shows here when done.</p>
-            )}
-          </section>
-          <section className="np__band">
-            <h4 className="np__sec">{SECTION_TITLE.newsletters}</h4>
-            {nlNeed && (
-              <p className="np__none">
-                Gmail needs your sign-in.{' '}
-                <button className="linkbtn" onClick={() => loadNewsletters(true)}>
-                  Sign in
-                </button>
-              </p>
-            )}
-            {nlErr && <p className="np__none">{nlErr}</p>}
-            {!saved && nl === null && !nlNeed && <p className="np__none">Checking your inboxes…</p>}
-            {by('newsletters').map((s) => (
-              <Story key={s.id} s={s} read={read.has(s.id)} onRead={() => toggle(s.id)} onOpen={open(s)} />
-            ))}
-            {(saved || nl !== null) && by('newsletters').length === 0 && !nlNeed && !nlErr && (
-              <p className="np__none">
-                Nothing labelled “{newsletterLabel()}” {day === today ? 'today' : 'that day'}.
-              </p>
             )}
           </section>
           <section className="np__band">
@@ -459,7 +464,6 @@ function DigestSetup({ place, onPlace, onLabel }: { place: Place | null; onPlace
   const [q, setQ] = useState('')
   const [found, setFound] = useState<Place[]>([])
   const [units, setU] = useState(getUnits())
-  const [label, setLabel] = useState(newsletterLabel())
   const [err, setErr] = useState<string | null>(null)
   return (
     <div className="card np__setup">
@@ -495,15 +499,69 @@ function DigestSetup({ place, onPlace, onLabel }: { place: Place | null; onPlace
           ))}
         </div>
       )}
-      <div className="np__setrow">
-        <b>Newsletter label</b>
-        <input className="input input--sm" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Gmail label for newsletters" />
-        <button className="btn btn--sm" onClick={() => { setNewsletterLabel(label); onLabel() }}>
-          Use
-        </button>
-        <span className="small dim">Emails with this Gmail label go in the newsletters column. The place stays in this browser.</span>
-      </div>
+      <LabelPicker onChange={onLabel} />
       {err && <p className="small danger-text">{err}</p>}
+    </div>
+  )
+}
+
+/** Pick, for each inbox, the Gmail labels whose emails go in the newsletters. */
+function LabelPicker({ onChange }: { onChange: () => void }) {
+  const [byInbox, setByInbox] = useState<Record<string, GmailLabel[]> | null>(null)
+  const [picks, setPicks] = useState(digestLabels)
+  const [need, setNeed] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const load = (interactive: boolean) => {
+    setNeed(false)
+    setErr(null)
+    listLabelsByInbox(interactive, allInboxes())
+      .then(setByInbox)
+      .catch((e) => (e instanceof GoogleAuthNeeded ? setNeed(true) : setErr(errorText(e))))
+  }
+  useEffect(() => load(false), [])
+  const toggle = (inbox: string, l: GmailLabel) => {
+    const cur = picks[inbox] ?? []
+    const on = cur.some((x) => x.name.toLowerCase() === l.name.toLowerCase())
+    const next = { ...picks, [inbox]: on ? cur.filter((x) => x.name.toLowerCase() !== l.name.toLowerCase()) : [...cur, l] }
+    setPicks(next)
+    setDigestLabels(next)
+    onChange()
+  }
+  return (
+    <div className="np__labels">
+      <b>Newsletters: pick labels in each inbox</b>
+      {need && (
+        <p className="small">
+          Gmail needs your sign-in to list labels.{' '}
+          <button className="linkbtn" onClick={() => load(true)}>
+            Sign in
+          </button>
+        </p>
+      )}
+      {err && <p className="small danger-text">{err}</p>}
+      {!byInbox && !need && !err && <p className="small dim">Loading your labels…</p>}
+      {byInbox &&
+        allInboxes().map((inbox) => {
+          const cur = picks[inbox] ?? []
+          const listed = (byInbox[inbox] ?? []).filter((l) => l.type === 'user' || l.id === 'STARRED' || l.id === 'IMPORTANT')
+          // A picked label the inbox doesn't list (such as the old default) still shows, so it can be unticked.
+          const labels = [...listed, ...cur.filter((c) => !listed.some((l) => l.name.toLowerCase() === c.name.toLowerCase()))]
+          return (
+            <div key={inbox} className="np__labelrow">
+              <span className="np__inbox">{accountLabel(inbox)}</span>
+              {labels.length === 0 && <span className="small dim">No labels (or this inbox could not be read).</span>}
+              {labels.map((l) => {
+                const on = cur.some((x) => x.name.toLowerCase() === l.name.toLowerCase())
+                return (
+                  <button key={l.id} className={`mtag ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => toggle(inbox, l)}>
+                    {l.name}
+                  </button>
+                )
+              })}
+            </div>
+          )
+        })}
+      <span className="small dim">Emails with a picked label show at the top of In brief, with their picture. Picks and your town stay in this browser.</span>
     </div>
   )
 }

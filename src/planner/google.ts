@@ -1418,3 +1418,61 @@ export async function youtubeMySubscriptions(interactive = false): Promise<YtCha
   } while (pageToken && out.length < 500)
   return out
 }
+
+// ---- Newsletter pictures --------------------------------------------------------------
+
+const MOCK_ART =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="320"><rect width="600" height="320" fill="#6b7f99"/><circle cx="460" cy="90" r="50" fill="#e8d9a8"/><path d="M0 320 L180 150 L320 260 L430 190 L600 320Z" fill="#3d4b5e"/></svg>')
+
+/** Images that are tracking pixels, spacers, social icons or logos rather than pictures. */
+function smallOrTracking(img: HTMLImageElement, src: string): boolean {
+  const w = Number(img.getAttribute('width') ?? '') || Number((img.getAttribute('style') ?? '').match(/width:\s*(\d+)px/)?.[1] ?? '')
+  const h = Number(img.getAttribute('height') ?? '') || Number((img.getAttribute('style') ?? '').match(/height:\s*(\d+)px/)?.[1] ?? '')
+  if ((w && w < 120) || (h && h < 60)) return true
+  return /pixel|track|beacon|spacer|blank\.gif|1x1|open\.|\/o\.gif|logo|icon|avatar|badge|social|facebook|twitter|linkedin|instagram|youtube\.png|button|unsubscribe/i.test(src)
+}
+
+/** Article links: web pages, not unsubscribe, settings, social or "view in browser" links. */
+function articleLinks(doc: Document): string[] {
+  const out: string[] = []
+  for (const a of Array.from(doc.querySelectorAll('a[href]'))) {
+    const href = a.getAttribute('href') ?? ''
+    const text = (a.textContent ?? '').trim()
+    if (!/^https:\/\//.test(href)) continue
+    if (/unsubscribe|preferences|manage|optout|opt-out|privacy|mailto:|view.?in.?browser|webversion|facebook\.com|twitter\.com|x\.com\/|linkedin\.com|instagram\.com|youtube\.com\/(@|c\/|channel)/i.test(href + ' ' + text)) continue
+    if (text.length < 12) continue
+    if (!out.includes(href)) out.push(href)
+    if (out.length >= 3) break
+  }
+  return out
+}
+
+/**
+ * The lead picture of a newsletter and its first article links, read from the
+ * newest message of the thread. The email is read for this and not kept.
+ */
+export async function newsletterArt(threadId: string, account?: string, interactive = false): Promise<{ image: string; links: string[] }> {
+  if (account === PRIMARY) account = undefined
+  if (googleMock()) return threadId.startsWith('mock-t1') ? { image: MOCK_ART, links: [] } : { image: '', links: ['https://example.com/story'] }
+  const t = await gfetch<{ messages: { id: string; payload: FullPart }[] }>(
+    SCOPES.gmail,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}?format=full`,
+    interactive,
+    undefined,
+    account,
+  )
+  const last = t.messages?.at(-1)
+  if (!last) return { image: '', links: [] }
+  const { html } = partText(last.payload)
+  if (!html) return { image: '', links: [] }
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  let image = ''
+  for (const img of Array.from(doc.querySelectorAll('img'))) {
+    const src = img.getAttribute('src') ?? ''
+    if (!/^https:\/\//.test(src) || smallOrTracking(img, src)) continue
+    image = src
+    break
+  }
+  return { image, links: articleLinks(doc) }
+}

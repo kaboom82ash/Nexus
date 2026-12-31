@@ -1088,22 +1088,30 @@ which accepts only public web addresses.
 
 **Digest** in the menu lays out a day as a newspaper page: the hours worked,
 tasks done, routines, documents and AI spend; a lead story on the project you
-spent the most time on (with its header image); other work, routines and
-meetings in brief; documents produced (task and routine outputs); emails with
-your newsletters Gmail label (set it under ⚙, default `newsletters`); new
-episodes from your feeds; and at the bottom the weather, the sky (moon phase,
+spent the most time on (with its header image); and an **In brief** column
+that starts with the day's newsletters, then your other work, routines and
+meetings. Below come documents produced (task and routine outputs) and new
+episodes from your feeds, and at the bottom the weather, the sky (moon phase,
 the Sun's and planets' signs, close line-ups, retrogrades, evening and dawn
 planets, all worked out on the device), and Wikipedia's picture of the day,
 news and on this day.
 
+**Newsletters:** under ⚙, pick the Gmail labels to use in each inbox. Emails
+from that day with a picked label show at the top of In brief with their
+sender, subject and a picture, and no summary. The picture is the first real
+image in the email (tracking pixels, logos and icons are skipped), or else the
+share picture of the first article the email links to (looked up through the
+`media` Edge Function). The email is read for this and not stored. Until you
+pick labels, the label `newsletters` is used in every inbox.
+
 Each story has **Mark read**, and **Mark all read** covers the page. Step back
 through earlier days with ‹ ›. **Save digest** keeps the day's edition (table
 `digests`, migration 0038); reopen it from the saved digests list. A saved
-digest keeps only the sender, subject and link of a newsletter, never its
-text. With a Claude key, **✨ Write it up** writes the headlines and a
+digest keeps only the sender, subject and link of a newsletter, never its text
+or picture. With a Claude key, **✨ Write it up** writes the headlines and a
 front-page paragraph from your planner facts only (no email text). Set your
-town for the weather under ⚙; it is kept only in this browser. 🖨 prints the
-page.
+town for the weather under ⚙. Label picks and your town stay in this browser.
+🖨 prints the page.
 
 ### Video & podcast research
 

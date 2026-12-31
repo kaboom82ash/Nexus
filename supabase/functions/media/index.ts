@@ -8,6 +8,7 @@
 //   {action:'feed', url}                       → { title, link, thumb, items }  (any public RSS or Atom feed, YouTube channel feeds too)
 //   {action:'podcast-search', q}               → { shows: [{ title, publisher, feedUrl, thumb }] }  (Apple Podcasts directory)
 //   {action:'spotify-client', }                → { clientId }  (public id, for signing in to Spotify in the browser)
+//   {action:'og-image', url}                   → { image }  (a public web page's share picture, for newsletter links)
 //
 // YouTube search itself runs in the browser with the user's Google sign-in.
 // Transcripts come from the captions YouTube shows on the video, when it has
@@ -270,6 +271,25 @@ async function readFeed(raw: string) {
   return json({ title: plain(title), link, thumb, items })
 }
 
+async function pageImage(raw: string) {
+  const u = safeUrl(raw)
+  if (!u) return json({ image: '' })
+  try {
+    const res = await fetch(u.toString(), { headers: { 'User-Agent': UA, Accept: 'text/html' }, redirect: 'follow' })
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) return json({ image: '' })
+    const html = (await res.text()).slice(0, 400_000)
+    const meta = (k: string) =>
+      html.match(new RegExp(`<meta[^>]+(?:property|name)=["']${k}["'][^>]*content=["']([^"']+)["']`, 'i'))?.[1] ??
+      html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["']${k}["']`, 'i'))?.[1] ??
+      ''
+    let img = decode(meta('og:image') || meta('og:image:url') || meta('twitter:image') || meta('twitter:image:src'))
+    if (img && !/^https?:/.test(img)) img = new URL(img, res.url || u.toString()).toString()
+    return json({ image: /^https:\/\//.test(img) ? img.slice(0, 1000) : '' })
+  } catch {
+    return json({ image: '' })
+  }
+}
+
 async function podcastSearch(q: string) {
   const r = await fetch(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=12&term=${encodeURIComponent(q)}`)
   const d = (await r.json()) as { results?: { collectionName?: string; artistName?: string; feedUrl?: string; artworkUrl100?: string; trackCount?: number }[] }
@@ -316,6 +336,8 @@ Deno.serve(async (req) => {
         return await readFeed(String(body.url ?? '').slice(0, 2000))
       case 'podcast-search':
         return await podcastSearch(str('q'))
+      case 'og-image':
+        return await pageImage(String(body.url ?? '').slice(0, 2000))
       case 'spotify-client':
         return json({ clientId: env('SPOTIFY_CLIENT_ID') || null })
     }

@@ -10,7 +10,9 @@
  */
 import { newId, store } from './store'
 import { formatHours } from './dates'
-import { searchThreads, threadUrl } from './google'
+import { labelSearchTerm, newsletterArt, searchThreads, threadUrl, type GmailLabel } from './google'
+import { isMockMode } from '../lib/gmail'
+import { server } from './media'
 import { allInboxes } from './mailAccounts'
 import { periodKeyLabel } from './routines'
 import { askClaude } from './claudeHelpers'
@@ -172,17 +174,86 @@ export function buildEdition(day: string): Edition {
 // ---- newsletters ----------------------------------------------------------------------
 
 const LABEL_KEY = 'nexus.planner.digestLabel'
+const LABELS_KEY = 'nexus.planner.digestLabels.v1'
+/** The old single label name (before labels were picked per inbox). */
 export const newsletterLabel = () => localStorage.getItem(LABEL_KEY) || 'newsletters'
-export const setNewsletterLabel = (v: string) => localStorage.setItem(LABEL_KEY, v.trim() || 'newsletters')
 
-/** Emails with the newsletter label from that day, across your inboxes. The text is shown, never stored. */
+/** Labels picked per inbox for the newsletters, kept in this browser. */
+export function digestLabels(): Record<string, GmailLabel[]> {
+  try {
+    const v = JSON.parse(localStorage.getItem(LABELS_KEY) || 'null')
+    if (v && typeof v === 'object') return v as Record<string, GmailLabel[]>
+  } catch {
+    /* default below */
+  }
+  // Before any pick: the old single label in every inbox.
+  const name = newsletterLabel()
+  return Object.fromEntries(allInboxes().map((a) => [a, [{ id: name, name, type: 'user' as const }]]))
+}
+export function setDigestLabels(v: Record<string, GmailLabel[]>) {
+  localStorage.setItem(LABELS_KEY, JSON.stringify(v))
+}
+export const pickedLabelCount = () => Object.values(digestLabels()).reduce((n, ls) => n + ls.length, 0)
+
+/** A linked page's share picture, through the server (pages can't be read from the browser). */
+const pageImageMemo = new Map<string, Promise<string>>()
+function pageImage(url: string): Promise<string> {
+  if (isMockMode()) return Promise.resolve(url.includes('example.com') ? 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="320"><rect width="600" height="320" fill="#a07a5a"/><rect x="60" y="60" width="480" height="200" fill="#e9dcc4"/></svg>') : '')
+  let p = pageImageMemo.get(url)
+  if (!p) {
+    p = server({ action: 'og-image', url })
+      .then((r) => String(r.image ?? ''))
+      .catch(() => '')
+    pageImageMemo.set(url, p)
+  }
+  return p
+}
+
+/**
+ * Emails from that day with the labels picked for each inbox, each with its
+ * lead picture: one from the email itself, or else the share picture of the
+ * first article it links to. The email text is read for this and never stored.
+ */
 export async function newsletters(day: string, interactive = false): Promise<DigestStory[]> {
   const d = new Date(day + 'T00:00:00')
   const next = new Date(d.getTime() + 86400_000)
   const g = (x: Date) => `${x.getFullYear()}/${x.getMonth() + 1}/${x.getDate()}`
-  const label = newsletterLabel().replace(/\s+/g, '-')
-  const threads = await searchThreads(`label:${label} after:${g(d)} before:${g(next)}`, 12, interactive, allInboxes())
-  return threads.map((t) => ({ id: `nl:${t.id}`, section: 'newsletters' as const, kicker: t.from, title: t.subject || '(no subject)', summary: t.snippet, ref: { url: t.url || threadUrl(t.id, t.account) } }))
+  const picks = digestLabels()
+  const inboxes = allInboxes().filter((a) => picks[a]?.length)
+  if (!inboxes.length) return []
+  const parts = await Promise.allSettled(
+    inboxes.map((a) => {
+      const terms = picks[a].map(labelSearchTerm)
+      const q = `${terms.length > 1 ? `{${terms.join(' ')}}` : terms[0]} after:${g(d)} before:${g(next)}`
+      return searchThreads(q, 15, interactive, [a])
+    }),
+  )
+  const threads = parts.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  if (!threads.length) {
+    const bad = parts.find((r): r is PromiseRejectedResult => r.status === 'rejected')
+    if (bad) throw bad.reason
+  }
+  const seen = new Set<string>()
+  const list = threads.filter((t) => !seen.has(t.id) && seen.add(t.id)).sort((a, b) => b.date.localeCompare(a.date))
+  const out: DigestStory[] = []
+  // A few at a time, so a long list doesn't flood Gmail.
+  for (let i = 0; i < list.length; i += 4) {
+    const batch = await Promise.all(
+      list.slice(i, i + 4).map(async (t) => {
+        let image = ''
+        try {
+          const art = await newsletterArt(t.id, t.account, interactive)
+          image = art.image
+          if (!image && art.links[0]) image = await pageImage(art.links[0])
+        } catch {
+          /* no picture */
+        }
+        return { id: `nl:${t.id}`, section: 'newsletters' as const, kicker: t.from, title: t.subject || '(no subject)', summary: '', image: image || null, ref: { url: t.url || threadUrl(t.id, t.account) } }
+      }),
+    )
+    out.push(...batch)
+  }
+  return out
 }
 
 // ---- read state, saving -------------------------------------------------------------
@@ -212,7 +283,7 @@ export const savedDays = () =>
 
 /** Keep this day's digest. Newsletter entries keep sender, subject and link only. */
 export function saveDigest(day: string, stories: DigestStory[], extra: { stats?: Record<string, number | string>; weather?: string | null; sky?: string[] | null }, read: Set<string>): Digest {
-  const clean = stories.map((s) => (s.section === 'newsletters' ? { ...s, summary: '' } : s))
+  const clean = stories.map((s) => (s.section === 'newsletters' ? { ...s, summary: '', image: null } : s))
   const have = savedDigest(day)
   const d: Digest = {
     id: have?.id ?? newId(),
