@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GmailLabel } from '../google'
 import { accountColor, accountLabel, PRIMARY, useMailAccounts } from '../mailAccounts'
+import { ProviderLogo } from './ProviderLogo'
 
 /** Tag picks per inbox: inbox → tag names. */
 export type TagPicks = Record<string, string[]>
@@ -67,6 +68,7 @@ export function TagFilter({ inboxes, labelsByInbox, value, onChange }: { inboxes
                 <div key={a} className="tagf__col" style={{ ['--ic' as string]: color }}>
                   <div className="tagf__head">
                     <span className="inboxacct__dot" style={{ background: color }} />
+                    <ProviderLogo account={a} />
                     <b>{accountLabel(a)}</b>
                     {a !== PRIMARY && <span className="small dim tagf__addr">{a}</span>}
                   </div>

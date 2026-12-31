@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { GoogleAuthNeeded, draftUrl, type MailDraft } from '../google'
-import { accountColor, accountLabel, allInboxes, allowChanges, canChange, useMailAccounts } from '../mailAccounts'
+import { accountColor, accountLabel, allInboxes, allowChanges, canChange, providerOf, useMailAccounts } from '../mailAccounts'
 import { cancelScheduled, listDrafts, rescheduleMail, scheduleDraft, scheduleOf, sendDraftNow, sendScheduledNow, serverSends, setAutoSend, settleSentDrafts } from '../scheduledMail'
 import { usePlanner } from '../store'
 import { agoText } from '../freshness'
 import { errorText, useNav } from '../ui'
 import { ScheduleSend } from './ScheduleSend'
 import type { ScheduledMail } from '../types'
+import { ProviderLogo } from './ProviderLogo'
 
 const errText = (e: unknown) => (e instanceof GoogleAuthNeeded ? 'Google did not allow this. Try again and allow it in the Google window.' : errorText(e))
 const whenText = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -14,7 +15,7 @@ const whenText = (iso: string) => new Date(iso).toLocaleString(undefined, { week
 function InboxChip({ account }: { account: string }) {
   return (
     <span className="mdraft__inbox" style={{ ['--ic' as string]: accountColor(account) }} title={account === 'primary' ? 'Main Google sign-in' : account}>
-      {accountLabel(account)}
+      <ProviderLogo account={account} size={12} /> {accountLabel(account)}
     </span>
   )
 }
@@ -112,6 +113,7 @@ export function DraftsTab() {
               {rowErr[k] && <p className="widget__error small">{rowErr[k]}</p>}
               {open === k && (
                 <ScheduleSend
+                  noAuto={providerOf(d.account) === 'outlook'}
                   initial={sch ? new Date(sch.sendAt) : undefined}
                   onCancel={() => setOpen(null)}
                   onSchedule={async (at, auto) => {
@@ -159,7 +161,7 @@ function ScheduledRow({ m }: { m: ScheduledMail }) {
       </div>
       {(waiting || m.status === 'failed') && (
         <div className="itri__acts">
-          {waiting && (
+          {waiting && providerOf(m.account) !== 'outlook' && (
             <label className="ssend__toggle small" title="On: Nexus sends it at that time. Off: you get a notification with a link to the draft, and send it yourself.">
               <input type="checkbox" role="switch" checked={m.autoSend} onChange={(e) => setAutoSend(m.id, e.target.checked)} /> Send automatically
             </label>

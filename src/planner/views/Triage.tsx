@@ -12,6 +12,7 @@ import { tagEmail } from '../components/ProjectEmails'
 import { wsTitle } from '../components/Emoji'
 import { agoText } from '../freshness'
 import { Empty, ProjectDot, errorText, useNav } from '../ui'
+import { ProviderLogo } from '../components/ProviderLogo'
 import {
   KIND_ICON,
   KIND_LABEL,
@@ -387,7 +388,7 @@ export function TriageList({ compact = false, noEmail = false }: { compact?: boo
               onClick={() => setInbox(inbox === acct ? 'all' : acct)}
               title={mailCount(acct) ? undefined : 'Scanned: nothing relevant in the last 14 days'}
             >
-              ✉ {accountLabel(acct)} {mailCount(acct)}
+              <ProviderLogo account={acct} /> {accountLabel(acct)} {mailCount(acct)}
             </button>
           ))}
         </div>

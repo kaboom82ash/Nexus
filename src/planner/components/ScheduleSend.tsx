@@ -7,7 +7,7 @@ const AUTO_KEY = 'nexus.planner.autoSend'
 export const autoSendDefault = () => localStorage.getItem(AUTO_KEY) !== 'off'
 
 /** Pick when a draft goes, and whether Nexus sends it or reminds you to. */
-export function ScheduleSend({ onSchedule, onCancel, initial, busyText = 'Scheduling…' }: { onSchedule: (at: Date, auto: boolean) => Promise<void> | void; onCancel: () => void; initial?: Date; busyText?: string }) {
+export function ScheduleSend({ onSchedule, onCancel, initial, busyText = 'Scheduling…', noAuto }: { onSchedule: (at: Date, auto: boolean) => Promise<void> | void; onCancel: () => void; initial?: Date; busyText?: string; noAuto?: boolean }) {
   const first = initial ?? quickTimes()[2]?.at ?? new Date(Date.now() + 3600_000)
   const [when, setWhen] = useState(toLocalInput(first))
   const [auto, setAuto] = useState(autoSendDefault)
@@ -20,7 +20,7 @@ export function ScheduleSend({ onSchedule, onCancel, initial, busyText = 'Schedu
     setErr(null)
     try {
       localStorage.setItem(AUTO_KEY, auto ? 'on' : 'off')
-      await onSchedule(at, auto)
+      await onSchedule(at, auto && !noAuto)
     } catch (e) {
       setErr(errorText(e))
     } finally {
@@ -37,7 +37,7 @@ export function ScheduleSend({ onSchedule, onCancel, initial, busyText = 'Schedu
         ))}
         <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Send at" />
       </div>
-      <label className="ssend__auto">
+      {noAuto ? <p className="small dim">Outlook drafts can’t be sent by Nexus’s server: you’ll get a reminder with a link to send it yourself.</p> : <label className="ssend__auto">
         <input type="checkbox" role="switch" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
         <span>
           <b>Send automatically</b>
@@ -49,11 +49,11 @@ export function ScheduleSend({ onSchedule, onCancel, initial, busyText = 'Schedu
               : ' Nothing is sent: you get a notification at that time with a link to the draft, and press Send in Gmail.'}
           </span>
         </span>
-      </label>
+      </label>}
       {err && <p className="widget__error small">{err}</p>}
       <div className="row wrap">
         <button className="btn btn--sm btn--primary" disabled={busy || bad} onClick={() => void go()}>
-          {busy ? busyText : auto ? `⏰ Send at ${at.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : '🔔 Remind me then'}
+          {busy ? busyText : auto && !noAuto ? `⏰ Send at ${at.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : '🔔 Remind me then'}
         </button>
         <button className="btn btn--sm" onClick={onCancel} disabled={busy}>
           Cancel

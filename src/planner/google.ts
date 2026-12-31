@@ -1,6 +1,7 @@
 import { dropGoogleToken, getGoogleToken, isMockMode } from '../lib/gmail'
 import { addDays } from './dates'
-import { PRIMARY, accountToken, dropAccountToken } from './mailAccounts'
+import { PRIMARY, accountToken, dropAccountToken, isLiveOutlook } from './mailAccounts'
+import * as ol from './outlook'
 
 /**
  * Gmail, Google Calendar and Google Drive lookups for the planner.
@@ -163,6 +164,7 @@ export async function searchThreads(query: string, max = 8, interactive = false,
     return ok.sort((a, b) => b.date.localeCompare(a.date)).slice(0, max)
   }
   const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
+  if (isLiveOutlook(account)) return (await ol.outlookSearchPage(query, max, undefined, account!, interactive)).threads.slice(0, max)
   if (googleMock()) {
     const q = query.toLowerCase().split(/\s+/).filter((w) => w.length > 2 && !w.includes(':'))
     const hits = MOCK_THREADS.filter((t) =>
@@ -196,7 +198,7 @@ function tagMock(list: ThreadSummary[], account?: string): ThreadSummary[] {
 }
 
 /** Gmail's link to a thread in the right inbox. */
-export const threadUrl = (id: string, account?: string) => `https://mail.google.com/mail/u/${account ? encodeURIComponent(account) : '0'}/#all/${id}`
+export const threadUrl = (id: string, account?: string) => isLiveOutlook(account) ? 'https://outlook.live.com/mail/' : `https://mail.google.com/mail/u/${account ? encodeURIComponent(account) : '0'}/#all/${id}`
 
 interface GmailPart {
   filename?: string
@@ -235,6 +237,7 @@ export async function getThread(id: string, interactive = false, account?: strin
   const key = `${account ?? PRIMARY}|${id}`
   const memo = threadMemo.get(key)
   if (memo && history && memo.history === history) return memo.t
+  if (isLiveOutlook(account)) return ol.outlookThread(id, account!, interactive)
   if (googleMock()) {
     const m = MOCK_THREADS.find((x) => x.id === id.split('~')[0]) ?? MOCK_THREADS[0]
     return { ...m, id, messageCount: 3, ...(account ? { account } : {}) }
@@ -320,6 +323,7 @@ export async function listGmailLabels(interactive = false, inboxes: string[] = [
     return [...SYSTEM_LABELS, ...user]
   }
   const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
+  if (isLiveOutlook(account)) return SYSTEM_LABELS.filter((l) => l.id !== 'IMPORTANT')
   if (googleMock()) return account ? [...SYSTEM_LABELS, { id: 'L1', name: 'Clients', type: 'user' }, { id: 'LX', name: 'Partners', type: 'user' }, { id: 'LY', name: 'Receipts', type: 'user' }] : MOCK_LABELS
   const key = account ?? PRIMARY
   const hit = labelMemo.get(key)
@@ -363,6 +367,7 @@ export function tagsQuery(labels: GmailLabel[], names: string[]): string {
  * first (mailAccounts.allowChanges).
  */
 export async function markThreadRead(threadId: string, account?: string): Promise<void> {
+  if (isLiveOutlook(account)) return ol.outlookMarkRead(threadId, account!)
   if (googleMock()) {
     mockRead.add(threadId)
     return
@@ -379,6 +384,7 @@ export async function markThreadRead(threadId: string, account?: string): Promis
 
 /** Archive a thread: take it out of the inbox (it stays in All Mail). */
 export async function archiveThread(threadId: string, account?: string): Promise<void> {
+  if (isLiveOutlook(account)) return ol.outlookMove(threadId, account!, 'archive')
   if (googleMock()) {
     mockArchived.add(threadId)
     return
@@ -395,6 +401,7 @@ export async function archiveThread(threadId: string, account?: string): Promise
 
 /** Move a thread to Gmail's Trash (Gmail deletes it for good after 30 days). */
 export async function trashThread(threadId: string, account?: string): Promise<void> {
+  if (isLiveOutlook(account)) return ol.outlookMove(threadId, account!, 'deleteditems')
   if (googleMock()) {
     mockArchived.add(threadId)
     return
@@ -449,6 +456,7 @@ export const mockTagsOf = (threadId: string) => [...(mockTags.get(threadId) ?? [
 
 /** Add or take off one Gmail label (tag) on a thread. */
 export async function setThreadLabel(threadId: string, labelId: string, on: boolean, account?: string): Promise<void> {
+  if (isLiveOutlook(account)) throw new Error('Gmail labels don’t apply to an Outlook inbox.')
   if (googleMock()) {
     const s = mockTags.get(threadId) ?? new Set<string>()
     if (on) s.add(labelId)
@@ -523,6 +531,7 @@ export function parseIcs(text: string): MailInvite | null {
 
 /** The calendar invite in an email, if it has one. Only read when asked; nothing is kept. */
 export async function getInvite(threadId: string, account?: string): Promise<MailInvite | null> {
+  if (isLiveOutlook(account)) return null
   if (account === PRIMARY) account = undefined
   const id = threadId.split('~')[0]
   if (googleMock()) {
@@ -601,6 +610,7 @@ function ownWords(text: string): string {
 /** Read a thread's messages as text, to write a reply. Nothing is kept. */
 export async function getReplyContext(threadId: string, account?: string): Promise<ReplyContext> {
   if (account === PRIMARY) account = undefined
+  if (isLiveOutlook(account)) return ol.outlookReplyContext(threadId, account!)
   const id = threadId.split('~')[0]
   if (googleMock()) {
     const t = mockInbox().find((x) => x.id === id) ?? MOCK_THREADS[0]
@@ -659,6 +669,7 @@ const encodeHeader = (v: string) => (/^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?$
 /** Save a reply as a Gmail draft in the thread. Returns the draft's id and its message's id. */
 export async function createReplyDraft(ctx: ReplyContext, body: string): Promise<{ id: string; messageId: string; subject: string }> {
   const subject = /^re:/i.test(ctx.subject) ? ctx.subject : `Re: ${ctx.subject}`
+  if (isLiveOutlook(ctx.account)) return ol.outlookReplyDraft(ctx, body)
   if (googleMock()) {
     const n = mockDrafts.length + 1
     const d = { id: `mock-draft-${n}`, messageId: `mock-dmsg-${n}`, threadId: ctx.threadId, to: ctx.to, subject, body, at: new Date().toISOString(), account: ctx.account }
@@ -703,6 +714,7 @@ export interface MailDraft {
 
 /** Where a draft opens in Gmail. */
 export const draftUrl = (messageId: string, account?: string) =>
+  isLiveOutlook(account) ? ol.outlookDraftUrl(messageId) :
   `https://mail.google.com/mail/u/${account && account !== PRIMARY ? encodeURIComponent(account) : '0'}/#drafts?compose=${encodeURIComponent(messageId)}`
 
 const MOCK_SAMPLE_DRAFTS = [
@@ -715,6 +727,7 @@ const mockSentDrafts = new Set<string>()
 const draftMemo = new Map<string, MailDraft>()
 
 export async function listDrafts(account: string = PRIMARY, max = 25, interactive = false): Promise<MailDraft[]> {
+  if (isLiveOutlook(account)) return ol.outlookDrafts(account, max, interactive)
   if (googleMock()) {
     const pool = account === PRIMARY ? [...MOCK_SAMPLE_DRAFTS, ...mockDrafts.filter((d) => !d.account || d.account === PRIMARY)] : mockDrafts.filter((d) => d.account === account)
     return pool
@@ -760,6 +773,7 @@ export async function listDrafts(account: string = PRIMARY, max = 25, interactiv
 
 /** Send a draft now (used for scheduled sends when no server is set up). */
 export async function sendDraft(draftId: string, account: string = PRIMARY): Promise<{ id: string; threadId: string }> {
+  if (isLiveOutlook(account)) return ol.outlookSendDraft(draftId, account)
   if (googleMock()) {
     mockSentDrafts.add(draftId)
     return { id: `mock-sent-${draftId}`, threadId: 'mock-g1' }
@@ -796,6 +810,7 @@ export function mailCategory(t: Pick<ThreadSummary, 'labelIds'>): MailCategory {
 
 /** Unread conversations in an inbox from the last few days (counted up to 500). */
 export async function inboxUnread(account: string = PRIMARY, hours = 168, interactive = false): Promise<number> {
+  if (isLiveOutlook(account)) return ol.outlookUnread(account, hours, interactive)
   const q = `in:inbox is:unread ${sinceTerm(hours)}`
   if (googleMock()) return mockInbox().filter((t) => mockMatches(t, q)).length - (account === PRIMARY ? 0 : 1)
   const r = await gfetch<{ threads?: { id: string }[] }>(
@@ -901,6 +916,7 @@ export async function searchThreadsPage(
     return { threads, next: more ? JSON.stringify(nextPlaces) : null, estimate, failed: failed.length ? failed : undefined }
   }
   const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
+  if (isLiveOutlook(account)) return ol.outlookSearchPage(query, pageSize, pageToken, account!, interactive)
   if (googleMock()) {
     const hits = tagMock(mockInbox().filter((t) => mockMatches(t, query)), account).filter((t) => !mockArchived.has(t.id) || !/in:inbox/.test(query))
     const from = Number(pageToken ?? 0)
@@ -1536,7 +1552,14 @@ function articleLinks(doc: Document): string[] {
  */
 export async function newsletterArt(threadId: string, account?: string, interactive = false): Promise<{ image: string; links: string[] }> {
   if (account === PRIMARY) account = undefined
-  if (googleMock()) return threadId.startsWith('mock-t1') ? { image: MOCK_ART, links: [] } : { image: '', links: ['https://example.com/story'] }
+  if (googleMock() && !isLiveOutlook(account)) return threadId.startsWith('mock-t1') ? { image: MOCK_ART, links: [] } : { image: '', links: ['https://example.com/story'] }
+  if (isLiveOutlook(account)) {
+    const html = (await ol.outlookReplyContext(threadId, account!)).messages.at(-1)?.html
+    if (!html) return { image: '', links: [] }
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+    const img = Array.from(doc.querySelectorAll('img')).find((im) => /^https:\/\//.test(im.getAttribute('src') ?? '') && !smallOrTracking(im, im.getAttribute('src') ?? ''))
+    return { image: img?.getAttribute('src') ?? '', links: articleLinks(doc) }
+  }
   const t = await gfetch<{ messages: { id: string; payload: FullPart }[] }>(
     SCOPES.gmail,
     `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}?format=full`,

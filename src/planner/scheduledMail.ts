@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { isMockMode } from '../lib/gmail'
 import { draftUrl, listDrafts, sendDraft, type MailDraft } from './google'
-import { PRIMARY } from './mailAccounts'
+import { PRIMARY, providerOf } from './mailAccounts'
 import { addReminder } from './reminders'
 import { newId, store } from './store'
 import { currentAccessToken } from './sync'
@@ -34,6 +34,8 @@ export function scheduleOf(draftId: string, account: string = PRIMARY): Schedule
 
 export function scheduleDraft(d: { account?: string; draftId: string; messageId?: string; threadId?: string; subject: string; recipients: string }, sendAt: Date, autoSend: boolean): ScheduledMail {
   const account = d.account || PRIMARY
+  // The server sends through Gmail only: an Outlook draft gets a reminder instead.
+  if (providerOf(account) === 'outlook') autoSend = false
   const old = scheduleOf(d.draftId, account)
   if (old) cancelScheduled(old.id, true)
   const m: ScheduledMail = {
@@ -61,6 +63,7 @@ export function scheduleDraft(d: { account?: string; draftId: string; messageId?
 export function setAutoSend(id: string, on: boolean) {
   const m = store.get('scheduledMail', id)
   if (!m || m.status !== 'scheduled') return
+  if (on && providerOf(m.account) === 'outlook') return
   store.transact(on ? `“${m.subject}” will send automatically` : `You’ll be reminded to send “${m.subject}”`, () => {
     if (on) {
       dropReminder(m.reminderId)

@@ -27,6 +27,24 @@ export interface MailAccount {
   color: string
   /** Allowed to change mail too (mark read), not only read it. */
   canChange?: boolean
+  /** Where the inbox lives. Unset: Gmail. */
+  provider?: 'gmail' | 'outlook'
+  /** A sample inbox made without a Microsoft app (no real mail). */
+  sample?: boolean
+}
+
+export type MailProvider = 'gmail' | 'outlook'
+/** Which service an inbox is on: the main inbox is the Google sign-in. */
+export const providerOf = (id: string | undefined): MailProvider => (!id || id === PRIMARY ? 'gmail' : accountOf(id)?.provider ?? 'gmail')
+/** An Outlook.com inbox read through Microsoft Graph (not a sample one). */
+export const isLiveOutlook = (id: string | undefined) => !!id && id !== PRIMARY && accountOf(id)?.provider === 'outlook' && !accountOf(id)?.sample
+/** Add an inbox that another module signed in (Outlook). */
+export function putAccount(a: Omit<MailAccount, 'color'> & { color?: string }) {
+  const color = a.color ?? COLORS[accounts.length % COLORS.length]
+  set(accounts.some((x) => x.email === a.email) ? accounts.map((x) => (x.email === a.email ? { ...x, ...a, color: x.color } : x)) : [...accounts, { ...a, color }])
+}
+export function setCanChange(email: string, on: boolean) {
+  set(accounts.map((a) => (a.email === email ? { ...a, canChange: on } : a)))
 }
 
 function read(): MailAccount[] {
@@ -195,6 +213,14 @@ async function signInInbox(scope: string, hint?: string): Promise<{ email: strin
   return { email, scope: String(d.scope ?? '') }
 }
 
+/** Set by the Outlook module: signs an Outlook inbox out of this browser. */
+let outlookSignOutHook: ((email: string) => Promise<void>) | null = null
+let outlookAllowHook: ((email: string) => Promise<void>) | null = null
+export function registerOutlook(h: { signOut: (email: string) => Promise<void>; allow: (email: string) => Promise<void> }) {
+  outlookSignOutHook = h.signOut
+  outlookAllowHook = h.allow
+}
+
 /** Whether an inbox may change mail (mark read). The main sign-in asks Google when needed. */
 export function canChange(email: string | undefined): boolean {
   if (!email || email === PRIMARY) return true
@@ -203,7 +229,8 @@ export function canChange(email: string | undefined): boolean {
 
 /** One Google window to let an extra inbox change mail too (mark read). */
 export async function allowChanges(email: string): Promise<void> {
-  if (isMockMode()) {
+  if (isLiveOutlook(email) && outlookAllowHook) return outlookAllowHook(email)
+  if (isMockMode() || accountOf(email)?.sample) {
     set(accounts.map((a) => (a.email === email ? { ...a, canChange: true } : a)))
     return
   }
@@ -214,7 +241,9 @@ export async function allowChanges(email: string): Promise<void> {
 }
 
 export async function removeAccount(email: string): Promise<void> {
-  if (!isMockMode()) await call({ action: 'acct-remove', email })
+  const outlook = accountOf(email)?.provider === 'outlook'
+  if (outlook) await outlookSignOutHook?.(email)
+  else if (!isMockMode()) await call({ action: 'acct-remove', email })
   tokens.delete(email)
   set(accounts.filter((a) => a.email !== email))
   // Drop it from projects that read it.
@@ -237,7 +266,8 @@ export async function refreshAccounts(): Promise<void> {
     ...(accounts.find((a) => a.email === r.email) ?? { email: r.email, label: r.email.split('@')[0], color: COLORS[(accounts.length + i) % COLORS.length] }),
     canChange: (r.scopes ?? '').includes(GMAIL_MODIFY),
   }))
-  set(keep)
+  // Outlook inboxes are signed in in this browser, not on the server: keep them.
+  set([...keep, ...accounts.filter((a) => a.provider === 'outlook')])
 }
 
 onSupabaseSignedIn(() => {

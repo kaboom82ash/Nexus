@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { accountColor, accountLabel, allInboxes, allowChanges, canChange, useMailAccounts } from '../mailAccounts'
+import { accountColor, accountLabel, allInboxes, allowChanges, canChange, providerOf, useMailAccounts } from '../mailAccounts'
 import {
   GoogleAuthNeeded,
   archiveThread,
@@ -33,6 +33,7 @@ import { QuickContactForm } from '../views/EmailView'
 import { WhereTo } from '../views/Triage'
 import { formatTime } from '../dates'
 import { MAIL_HOURS_KEY, MAIL_WINDOWS, bumpMailCount, mailHours, refreshMailCounts, useMailCounts, windowShort, windowText } from '../mailCounts'
+import { ProviderLogo } from './ProviderLogo'
 
 /**
  * Email triage: a tab per inbox (or all of them), the last 24 hours to 14 days,
@@ -178,7 +179,7 @@ function Row({ t, labels, onGone, picked, onPick, showInbox }: { t: ThreadSummar
           {unread && <i className="itri__dot" aria-label="Unread" />}
           {showInbox && (
             <span className="mdraft__inbox" style={{ ['--ic' as string]: accountColor(t.account || 'primary') }}>
-              {accountLabel(t.account || 'primary')}
+              <ProviderLogo account={t.account || 'primary'} size={12} /> {accountLabel(t.account || 'primary')}
             </span>
           )}
           <b className="itri__from">{t.from || t.fromEmail}</b>
@@ -576,9 +577,9 @@ export function InboxTriage() {
                 className={`itri__tab ${cur === a ? 'is-on' : ''} ${a === ALL ? 'itri__tab--all' : ''}`}
                 style={a === ALL ? undefined : { ['--ic' as string]: accountColor(a) }}
                 onClick={() => setTab(a)}
-                title={a === ALL ? 'Every inbox together, newest first' : a === 'primary' ? 'Main Google sign-in' : a}
+                title={a === ALL ? 'Every inbox together, newest first' : a === 'primary' ? 'Main Google sign-in (Gmail)' : `${a} (${providerOf(a) === 'outlook' ? 'Outlook' : 'Gmail'})`}
               >
-                {a === ALL ? '📬 All inboxes' : `✉ ${accountLabel(a)}`}
+                {a === ALL ? '📬 All inboxes' : <><ProviderLogo account={a} /> {accountLabel(a)}</>}
                 {nNew ? (
                   <span className="itri__new" aria-label={`${nNew} unread in the last ${windowText(hours)}`} title={`Unread in the last ${windowText(hours)}`}>
                     {nNew} new

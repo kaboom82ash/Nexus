@@ -35,6 +35,8 @@ import { isMockMode } from '../../lib/gmail'
 import { isNative } from '../../lib/native'
 import { keepSignedIn, refreshServerStatus, stopServerSignIn, useServerSignIn } from '../googleServer'
 import { COLLECTIONS, type PlannerData } from '../types'
+import { ProviderLogo } from '../components/ProviderLogo'
+import { addOutlookAccount } from '../outlook'
 
 function applyImport(result: ImportResult, picked: Set<string>, includeRoutine: boolean) {
   let tasks = 0
@@ -421,11 +423,11 @@ function InboxesCard() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const projects = projectTree((x) => x.status === 'active').map((x) => x.project)
-  const add = async () => {
+  const add = async (kind: 'gmail' | 'outlook' = 'gmail') => {
     setBusy(true)
     setErr(null)
     try {
-      const email = await addAccount()
+      const email = kind === 'outlook' ? await addOutlookAccount() : await addAccount()
       nav.toast(`Added ${email}`)
     } catch (e) {
       setErr(errorText(e))
@@ -434,15 +436,18 @@ function InboxesCard() {
     }
   }
   return (
-    <Card title="Gmail inboxes">
+    <Card title="Email inboxes">
       <p className="settings__hint">
-        Add other Gmail accounts (work, side business…) and choose which projects read each one. Each inbox is allowed read-only once in a
+        Add other Gmail or Outlook.com accounts (work, side business…) and choose which projects read each one. An Outlook.com (or
+        Microsoft 365) inbox signs in with the Microsoft app ID set above for OneDrive; that sign-in stays in this browser, so add it once on
+        each device. Nexus never sends Outlook mail on a timer: a scheduled Outlook draft gives you a reminder to send it yourself. Each inbox is allowed read-only once in a
         Google window; the planner’s server keeps it signed in (encrypted, like the main sign-in), so it works on all your devices. A project’s
         email tile, header, task email search and triage then search every inbox it’s linked to; emails show which inbox they came from.
         Every inbox, the main one included, is assigned to the projects that should read it; a project with none assigned shows no email.
       </p>
       <div className="inboxacct">
         <span className="inboxacct__dot" style={{ background: accountColor(PRIMARY) }} />
+        <ProviderLogo account={PRIMARY} />
         <b>Main</b>
         <span className="small dim grow">The Google account you signed in with above</span>
         <div className="inboxacct__projects">
@@ -462,8 +467,12 @@ function InboxesCard() {
         return (
           <div key={a.email} className="inboxacct">
             <span className="inboxacct__dot" style={{ background: a.color }} />
+            <ProviderLogo account={a.email} />
             <input className="inboxacct__name" value={a.label} onChange={(e) => renameAccount(a.email, e.target.value)} aria-label="Nickname" />
-            <span className="small grow">{a.email}</span>
+            <span className="small grow">
+              {a.email}
+              {a.sample && <span className="dim"> · sample (no Microsoft app ID)</span>}
+            </span>
             <button
               className="btn btn--sm btn--ghost btn--danger"
               onClick={async () => {
@@ -493,8 +502,11 @@ function InboxesCard() {
         )
       })}
       <div className="row wrap">
-        <button className="btn btn--primary" disabled={busy} onClick={() => void add()}>
-          ＋ Add a Gmail inbox
+        <button className="btn btn--primary" disabled={busy} onClick={() => void add('gmail')}>
+          <ProviderLogo account={PRIMARY} /> ＋ Add a Gmail inbox
+        </button>
+        <button className="btn btn--primary" disabled={busy} onClick={() => void add('outlook')} title="Outlook.com, Hotmail, Live or Microsoft 365 mail">
+          <ProviderLogo provider="outlook" /> ＋ Add an Outlook.com inbox
         </button>
         {list.length > 0 && (
           <button className="btn btn--sm" disabled={busy} onClick={() => void refreshAccounts().catch((e) => setErr(errorText(e)))}>

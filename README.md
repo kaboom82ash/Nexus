@@ -919,14 +919,39 @@ notetaker) records a call and writes the notes.
 - There is no bot that joins calls on its own; Nexus records from your
   browser while you are in the call.
 
-### Several Gmail inboxes
+### Several inboxes (Gmail and Outlook.com)
 
-Settings → **Gmail inboxes** → **Add a Gmail inbox** opens Google's account
+Settings → **Email inboxes** → **Add a Gmail inbox** opens Google's account
 chooser: pick another account and allow read-only Gmail. The `google-token`
 Edge Function keeps that inbox signed in (its key encrypted in
 `google_accounts`, never readable from the browser), so it works on every
 device signed in to your planner account. It needs Supabase sign-in and the
 `GOOGLE_CLIENT_SECRET` secret already used by "Keep me signed in".
+
+**Add an Outlook.com inbox** signs in to an Outlook.com, Hotmail, Live or
+Microsoft 365 mailbox with the Microsoft app ID already used for OneDrive
+(Settings, or `VITE_MICROSOFT_CLIENT_ID`). The app registration must allow
+personal Microsoft accounts, list this site as a single-page app redirect URI,
+and have the delegated Microsoft Graph permissions `Mail.Read` (reading) plus
+`Mail.ReadWrite` and `Mail.Send` (mark read, archive, delete, reply drafts,
+send now), which Microsoft asks for the first time you use them. The sign-in
+stays in this browser's MSAL storage (nothing goes to Supabase), so add an
+Outlook inbox once on each device. Without a Microsoft app ID and in sample
+mode it adds a sample inbox.
+
+- Outlook inboxes work everywhere Gmail inboxes do: triage tabs and counts,
+  project and workstream email tiles, search, preview, print, reply drafts,
+  drafts, mark read, archive (to Archive) and delete (to Deleted Items). A
+  conversation stands in for a Gmail thread. Searches are translated:
+  `in:inbox`, `is:unread`, `is:starred` (flagged), `has:attachment`,
+  `newer_than`, `after`/`before`, `category:primary` (Focused), `from:`,
+  `to:`, `subject:` and words work; Gmail labels have no Outlook match and are
+  skipped. Email text is read for display only and never stored.
+- Nexus's server sends scheduled drafts through Gmail only, so a scheduled
+  Outlook draft is always a reminder with a link: you press Send in Outlook
+  (or **Send now** in Nexus).
+- Every inbox name, in filters, tabs, badges and Settings, has a small mark
+  for its service (Gmail or Outlook).
 
 - Give each inbox a nickname and tick the projects that should read it, or
   use the **Inboxes** chips in a project's Style & setup. The main inbox is

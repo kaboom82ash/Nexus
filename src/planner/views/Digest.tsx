@@ -25,6 +25,7 @@ import {
 import { skyNotes } from '../sky'
 import { findPlaces, getPlace, getUnits, hereNow, setPlace, setUnits, weatherFor, weatherLine, worldFor, type Place, type Weather, type WorldDay } from '../world'
 import type { DigestStory } from '../types'
+import { ProviderLogo } from '../components/ProviderLogo'
 
 const SECTION_TITLE: Record<DigestStory['section'], string> = {
   work: 'The day’s work',
@@ -548,7 +549,7 @@ function LabelPicker({ onChange }: { onChange: () => void }) {
           const labels = [...listed, ...cur.filter((c) => !listed.some((l) => l.name.toLowerCase() === c.name.toLowerCase()))]
           return (
             <div key={inbox} className="np__labelrow">
-              <span className="np__inbox">{accountLabel(inbox)}</span>
+              <span className="np__inbox"><ProviderLogo account={inbox} /> {accountLabel(inbox)}</span>
               {labels.length === 0 && <span className="small dim">No labels (or this inbox could not be read).</span>}
               {labels.map((l) => {
                 const on = cur.some((x) => x.name.toLowerCase() === l.name.toLowerCase())

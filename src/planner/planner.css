@@ -10574,3 +10574,8 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .slotp__best { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .slotp__best.is-on { border-color: var(--ok); }
 .slotp__bestlabel { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--accent); }
+
+/* Provider marks beside inbox names */
+.plogo { display: inline-block; vertical-align: -2px; flex: none; }
+.inboxname { display: inline-flex; align-items: center; gap: 4px; }
+.mdraft__inbox .plogo, .inboxbadge .plogo { vertical-align: -1px; }

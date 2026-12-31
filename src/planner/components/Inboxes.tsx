@@ -1,5 +1,6 @@
 import { usePlanner } from '../store'
 import { PRIMARY, accountColor, accountLabel, groupByInbox, inboxesFor, linkProject, useMailAccounts } from '../mailAccounts'
+import { ProviderLogo } from './ProviderLogo'
 
 /** Which inbox a thread came from; shown only once there is more than one inbox. */
 export function InboxBadge({ account, always }: { account?: string; always?: boolean }) {
@@ -8,7 +9,7 @@ export function InboxBadge({ account, always }: { account?: string; always?: boo
   const color = accountColor(account)
   return (
     <span className="inboxbadge" style={{ color, borderColor: color }} title={account ?? 'Main Google sign-in'}>
-      ✉ {accountLabel(account)}
+      <ProviderLogo account={account} size={12} /> {accountLabel(account)}
     </span>
   )
 }
@@ -34,7 +35,7 @@ export function ProjectInboxes({ projectId }: { projectId: string; always?: bool
             title={id === PRIMARY ? 'Main Google sign-in' : id}
             onClick={() => linkProject(projectId, id, !active)}
           >
-            ✉ {accountLabel(id)}
+            <ProviderLogo account={id} /> {accountLabel(id)}
           </button>
         )
       })}
@@ -61,6 +62,7 @@ export function InboxHead({ account, count, extra }: { account: string; count: n
   return (
     <div className="inboxhead" style={{ ['--ic' as string]: color }}>
       <span className="inboxacct__dot" style={{ background: color }} />
+      <ProviderLogo account={account} />
       <b>{accountLabel(account)}</b>
       <span className="small dim">{account === PRIMARY ? 'main inbox' : account}</span>
       <span className="small dim">· {count}</span>

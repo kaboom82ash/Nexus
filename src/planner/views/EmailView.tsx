@@ -364,10 +364,10 @@ function FilterResults({ query }: { query: string }) {
             Inbox{' '}
             <select value={inbox} onChange={(e) => setInbox(e.target.value)} aria-label="Inbox">
               <option value="all">All inboxes</option>
-              <option value={PRIMARY}>{accountLabel(PRIMARY)}</option>
+              <option value={PRIMARY}>{accountLabel(PRIMARY)} · Gmail</option>
               {accounts.map((a) => (
                 <option key={a.email} value={a.email}>
-                  {a.label} ({a.email})
+                  {a.label} ({a.email}) · {a.provider === 'outlook' ? 'Outlook' : 'Gmail'}
                 </option>
               ))}
             </select>

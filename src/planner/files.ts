@@ -4,6 +4,7 @@ import {
   type AccountInfo,
 } from '@azure/msal-browser'
 import { driveListFolder, googleMock, type DriveFile } from './google'
+import { accountOf } from './mailAccounts'
 import type { FileSource } from './types'
 
 /**
@@ -373,7 +374,7 @@ export function setMicrosoftClientId(id: string) {
 
 let msal: PublicClientApplication | null = null
 let msalReady: Promise<void> | null = null
-async function getMsal(): Promise<PublicClientApplication> {
+export async function getMsal(): Promise<PublicClientApplication> {
   const clientId = getMicrosoftClientId()
   if (!clientId) throw new Error('Add a Microsoft app Client ID in Planner settings to use OneDrive.')
   if (!msal) {
@@ -391,6 +392,15 @@ async function getMsal(): Promise<PublicClientApplication> {
   return msal
 }
 
+const OD_ACCT_KEY = 'nexus.microsoft.onedriveAccount'
+/** The Microsoft account OneDrive signed in with (an Outlook inbox may be signed in too). */
+function oneDriveAcct(m: PublicClientApplication): AccountInfo | null {
+  const all = m.getAllAccounts()
+  const id = localStorage.getItem(OD_ACCT_KEY)
+  if (id) return all.find((a) => a.homeAccountId === id) ?? null
+  return all.find((a) => accountOf(a.username.toLowerCase())?.provider !== 'outlook') ?? null
+}
+
 export function oneDriveMock(): boolean {
   return !getMicrosoftClientId()
 }
@@ -398,16 +408,17 @@ export function oneDriveMock(): boolean {
 export async function oneDriveAccount(): Promise<AccountInfo | null> {
   if (oneDriveMock()) return null
   const m = await getMsal()
-  return m.getAllAccounts()[0] ?? null
+  return oneDriveAcct(m)
 }
 
 async function msToken(interactive: boolean): Promise<string> {
   const m = await getMsal()
-  let account = m.getAllAccounts()[0]
+  let account = oneDriveAcct(m)
   if (!account) {
     if (!interactive) throw new Error('Sign in to OneDrive')
     const r = await m.loginPopup({ scopes: MS_SCOPES, prompt: 'select_account' })
     account = r.account!
+    localStorage.setItem(OD_ACCT_KEY, account.homeAccountId)
   }
   try {
     return (await m.acquireTokenSilent({ scopes: MS_SCOPES, account })).accessToken
@@ -422,7 +433,8 @@ async function msToken(interactive: boolean): Promise<string> {
 export async function oneDriveSignOut() {
   if (oneDriveMock()) return
   const m = await getMsal()
-  const account = m.getAllAccounts()[0]
+  const account = oneDriveAcct(m)
+  localStorage.removeItem(OD_ACCT_KEY)
   if (account) await m.logoutPopup({ account })
 }
 
