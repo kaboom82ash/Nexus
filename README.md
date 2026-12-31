@@ -227,9 +227,12 @@ this device straight away; the setup steps below are optional.
   its routine circles show D, W, M or Y in the middle with a badge: ✓ done
   this period, ! still to do. Routines without a project show in a small
   section underneath. Routines can now repeat yearly too.
-- **Pop-out windows.** Hover Calendar, Timeline, Routines or Contacts in the
+- **Pop-out windows.** Hover any menu item (Dashboard included) in the
   sidebar and click ⧉ to open it in its own window beside the main one.
-  Changes in either window show up in the other.
+  A pop-out has no Nexus bar or menu, just a thin border, and its window
+  title names the screen. **↗ Open in app** (top right) shows the same screen
+  in the main window, or opens a main window if none is open. Changes in
+  either window show up in the other.
 - **New email on workstreams.** A blue ✉ with a count appears on a
   workstream (sidebar, Home tile, board column, workstream page) when the
   people on its tasks have emailed in the last 14 days since you last looked.

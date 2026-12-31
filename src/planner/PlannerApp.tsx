@@ -121,10 +121,11 @@ function SyncPill() {
   )
 }
 
-const POPOUT_VIEWS = ['calendar', 'timeline', 'routines', 'contacts'] as const
+/** Views that need an id (one project, workstream or area). */
+const ID_VIEWS = ['project', 'workstream', 'area'] as const
 
-/** Open a view in its own browser window, to sit beside the main one. */
-export type PopoutName = 'calendar' | 'timeline' | 'routines' | 'contacts' | 'project'
+/** Open any view in its own browser window, to sit beside the main one. */
+export type PopoutName = View['name']
 export function openPopout(name: PopoutName, id?: string) {
   const url = `${location.pathname}?popout=${name}${id ? `&id=${encodeURIComponent(id)}` : ''}`
   const w = window.open(url, `nexus-${name}${id ? `-${id}` : ''}`, 'popup,width=1100,height=800')
@@ -134,7 +135,11 @@ export function openPopout(name: PopoutName, id?: string) {
 export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId?: string } = {}) {
   const p = usePlanner()
   useScheduledSender(!popout)
-  const [view, setView] = useState<View>(() => (popout === 'project' && popoutId ? { name: 'project', id: popoutId } : popout && popout !== 'project' ? { name: popout } : loadView()))
+  const [view, setView] = useState<View>(() => {
+    if (!popout) return loadView()
+    if ((ID_VIEWS as readonly string[]).includes(popout)) return popoutId ? ({ name: popout, id: popoutId } as View) : { name: 'home' }
+    return { name: popout } as View
+  })
   const [taskId, setTaskId] = useState<string | null>(() => {
     const id = sessionStorage.getItem('nexus.planner.openTask')
     sessionStorage.removeItem('nexus.planner.openTask')
@@ -452,9 +457,14 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
               {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
               {!menuOpen && mailNew > 0 && <span className="pnav__badge pnav__badge--mail" title={`${mailNew} unread in your inboxes from the last ${windowText(mailCounts.hours)}`}>✉ {mailNew > 99 ? '99+' : mailNew}</span>}
             </button>
+            {!isNative && (
+              <button className="pnav__pop" onClick={() => openPopout('home')} title="Open Dashboard in its own window, to keep it beside other screens" aria-label="Open Dashboard in a new window">
+                ⧉
+              </button>
+            )}
           </div>
           {menuOpen && navItems.map((it) => {
-            const pop = POPOUT_VIEWS.find((v) => v === it.view.name)
+            const pop = it.view.name
             const nm = it.view.name
             return (
               <div
@@ -681,6 +691,7 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
         {navOpen && <button className="pnav__scrim" onClick={() => setNavOpen(false)} aria-label="Close the menu" />}
         <main className="pmain">
           {!popout && <Breadcrumbs />}
+          {popout && <PopoutBar view={view} />}
           {popout && <RunningTimerBar />}
           <RecorderPill />
           <EmojiAssist />
@@ -710,5 +721,44 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
         <UndoToast message={toastMsg} onClose={() => setToastMsg(null)} />
       </div>
     </NavContext.Provider>
+  )
+}
+
+/** What a pop-out window shows in place of the Nexus bar: its name, and a way back to the main window. */
+function PopoutBar({ view }: { view: View }) {
+  const p = usePlanner()
+  const label =
+    view.name === 'project' || view.name === 'area'
+      ? (p.get(view.name === 'project' ? 'projects' : 'areas', view.id) as { name?: string } | undefined)?.name ?? 'Project'
+      : view.name === 'workstream'
+        ? p.get('workstreams', view.id)?.name ?? 'Workstream'
+        : view.name === 'home'
+          ? 'Dashboard'
+          : (orderedNav([]).find((it) => it.view.name === view.name)?.label ?? view.name)
+  useEffect(() => {
+    document.title = `${label} · Nexus`
+  }, [label])
+  const openInApp = () => {
+    // The main window opens this screen: the one that opened this pop-out if it is
+    // still there, or a new main window otherwise.
+    localStorage.setItem(VIEW_KEY, JSON.stringify(view))
+    const main = window.opener as Window | null
+    try {
+      if (main && !main.closed && main.location.origin === location.origin) {
+        main.dispatchEvent(new CustomEvent('nexus:planner-go', { detail: view }))
+        main.focus()
+        return
+      }
+    } catch {
+      /* a different page now: open a new main window */
+    }
+    window.open(location.pathname, 'nexus-main')?.focus()
+  }
+  return (
+    <div className="popbar">
+      <button className="btn btn--sm" onClick={openInApp} title={`Show ${label} in the main Nexus window`} aria-label="Open in app">
+        ↗ Open in app
+      </button>
+    </div>
   )
 }

@@ -10455,3 +10455,9 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .ssec__row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .ssec__row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ssec__add { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* Pop-out windows: no Nexus bar, a thin border, and a slim title row with "Open in app". */
+.app--popout { height: 100vh; border: 1px solid var(--border); box-sizing: border-box; }
+.planner--popout .pmain { padding-top: 6px; }
+.planner--popout .pmain { position: relative; }
+.popbar { position: absolute; top: 8px; right: 12px; z-index: 5; }

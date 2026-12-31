@@ -1,7 +1,6 @@
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
-import logo from './logo.svg'
 import { AuthGate } from './components/AuthGate'
 import { isNative } from './lib/native'
 import { keepPushRegistered, openNotifications } from './lib/push'
@@ -9,7 +8,8 @@ import { keepPushRegistered, openNotifications } from './lib/push'
 const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ default: m.PlannerApp })))
 
 // "?popout=calendar" opens one planner view on its own, for a second window beside the main one.
-const POPOUTS = ['calendar', 'timeline', 'routines', 'contacts', 'project'] as const
+// Any menu screen can pop out; project, workstream and area also take "&id=".
+const POPOUTS = ['home', 'today', 'now', 'week', 'master', 'calendar', 'routines', 'contacts', 'settings', 'timeline', 'exchange', 'notifications', 'triage', 'review', 'assistant', 'inbox', 'bookmarks', 'files', 'meetings', 'utilities', 'digest', 'aispend', 'project', 'workstream', 'area'] as const
 const popoutParam = new URLSearchParams(location.search).get('popout')
 const popout = POPOUTS.find((v) => v === popoutParam)
 const popoutId = new URLSearchParams(location.search).get('id') ?? undefined
@@ -35,13 +35,8 @@ createRoot(rootEl).render(
   <StrictMode>
     <AuthGate>
       {popout ? (
+        // A pop-out has no Nexus bar, just a thin border; the planner adds its name and "Open in app".
         <div className="app app--popout">
-          <header className="app__header">
-            <div className="brand">
-              <img className="brand__mark" src={logo} alt="" />
-              <span className="brand__name">Nexus</span>
-            </div>
-          </header>
           <Suspense fallback={<main className="app__main">Loading…</main>}>
             <PlannerApp popout={popout} popoutId={popoutId} />
           </Suspense>
