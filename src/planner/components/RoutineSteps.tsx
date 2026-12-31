@@ -262,6 +262,7 @@ function StepSetup({ item, step, onChange }: { item: RoutineItem; step: RoutineS
   const ids = step.contactIds ?? []
   return (
     <div className="rstep__setup">
+      <StepAutoSetup item={item} step={step} onChange={(auto, l) => onChange({ auto }, l)} />
       <label className="rstep__field">
         <span>📘 Instructions (shown every time)</span>
         <textarea rows={2} defaultValue={step.instructions ?? ''} placeholder="e.g. Log in to the bank, download last month's statement as CSV" onBlur={(e) => e.target.value.trim() !== (step.instructions ?? '') && onChange({ instructions: e.target.value.trim() || null }, 'Changed step instructions')} />
@@ -300,7 +301,6 @@ function StepSetup({ item, step, onChange }: { item: RoutineItem; step: RoutineS
       <label className="rstep__check">
         <input type="checkbox" checked={!!step.notes} onChange={(e) => onChange({ notes: e.target.checked }, e.target.checked ? 'Step notes on' : 'Step notes off')} /> 📝 Notes box each time
       </label>
-      <StepAutoSetup item={item} step={step} onChange={(auto, l) => onChange({ auto }, l)} />
     </div>
   )
 }

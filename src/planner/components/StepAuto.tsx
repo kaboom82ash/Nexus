@@ -42,16 +42,20 @@ export function StepAutoSetup({ item, step, onChange }: { item: RoutineItem; ste
   const where = recordFolderOf(item)
   if (!auto)
     return (
-      <button className="btn btn--sm" onClick={() => onChange({ inputs: earlier.length ? [{ id: newId(), kind: 'step', stepId: earlier[earlier.length - 1].id }] : [], action: 'find', output: 'md' }, 'Automated a step')}>
-        ⚙ Run this step with Claude
-      </button>
+      <div className="sauto sauto--off">
+        <b>⚙ Inputs → Output</b>
+        <span className="small dim">This step is done by hand. To have Claude do it, set what it reads (inputs, such as an earlier step, a website or a file) and what it makes (output, such as a Markdown, Excel, Word or PDF file).</span>
+        <button className="btn btn--sm btn--primary" onClick={() => onChange({ inputs: earlier.length ? [{ id: newId(), kind: 'step', stepId: earlier[earlier.length - 1].id }] : [], action: 'find', output: 'md' }, 'Automated a step')}>
+          + Set inputs and output
+        </button>
+      </div>
     )
   const set = (c: Partial<StepAuto>, label = 'Changed the step’s automation') => onChange({ ...auto, ...c }, label)
   const setInput = (id: string, c: Partial<StepInput>) => set({ inputs: auto.inputs.map((i) => (i.id === id ? { ...i, ...c } : i)) })
   return (
     <div className="sauto">
       <div className="row">
-        <b className="grow">⚙ Run with Claude</b>
+        <b className="grow">⚙ Inputs → Output (run with Claude)</b>
         <button className="btn btn--sm btn--ghost" onClick={() => confirm('Stop running this step with Claude? Its setup is removed.') && onChange(null, 'Made the step manual')}>
           Make it manual
         </button>

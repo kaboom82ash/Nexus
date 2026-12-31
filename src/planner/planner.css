@@ -10062,3 +10062,4 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .sdia__hint { position: absolute; left: 10px; bottom: 6px; right: 130px; margin: 0; pointer-events: none; }
 @media (max-width: 640px) { .sdia { height: 300px; } .sdia__hint { display: none; } }
 .sdia__unlink { position: absolute; top: 8px; right: 8px; z-index: 5; }
+.sauto--off { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }

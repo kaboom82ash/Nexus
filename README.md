@@ -788,7 +788,7 @@ device signed in to your planner account. It needs Supabase sign-in and the
   attach a link or file name each time), **people** from Contacts with email
   and call links, and a **notes** box filled in each time. Each new period
   starts unticked; past ticks, notes and deliverables stay in the history.
-- A step can **run with Claude** (Edit steps → "⚙ Run this step with Claude"):
+- A step can **run with Claude** (Edit steps → "Inputs → Output" → "+ Set inputs and output"):
   1. **Inputs**: an earlier step's result, a website (one that needs a login
      is read through the desktop login helper, read-only), a web search, a
      project file, files you add each run, notes, the step's people, or the
