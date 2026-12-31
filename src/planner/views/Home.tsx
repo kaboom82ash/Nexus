@@ -7,6 +7,7 @@ import { NewFromTemplate } from '../components/Templates'
 import { routineHours } from '../routines'
 import { LIGHT_LABEL, agoText, projectFreshness, workstreamFreshness } from '../freshness'
 import { RoutineRings } from '../components/RoutineRings'
+import { RecentWorkCard, recentWork, timeSpent } from '../components/RecentWork'
 import { Fragment, useEffect, useState } from 'react'
 import { dueReminders } from '../reminders'
 import { store, usePlanner } from '../store'
@@ -369,6 +370,7 @@ export function Home() {
         links={[
           ['review', 'Weekly review', '🗓'],
           ['today', 'Today', '☀️'],
+          ['recent', 'Recently worked on', '⏱'],
           ['notes', 'Notifications & Assistant', '🔔'],
           ['launch', 'Shortcuts', '🚀'],
           ['projects', 'Projects', '📁'],
@@ -381,6 +383,9 @@ export function Home() {
       </Fold>
       <Fold id="today" title="Today" graphic={<TodaySummary />}>
         <DayCard />
+      </Fold>
+      <Fold id="recent" title="Recently worked on" summary={recentSum()}>
+        <RecentWorkCard />
       </Fold>
       <Fold id="notes" title="Notifications & Assistant" summary={dueNow ? `${dueNow} up now` : 'nothing up'} graphic={<NoticesSummary />}>
         <HomeNotices />
@@ -557,6 +562,12 @@ function readFolds(): Record<string, boolean> {
 }
 
 /** A row of links to each Dashboard section: opens it if folded and scrolls to it. */
+function recentSum(): string {
+  const s = timeSpent()
+  const n = recentWork(30).length
+  return `${formatHours(s.dayTotal)} today · ${formatHours(s.weekTotal)} this week${n ? ` · ${n} item${n === 1 ? '' : 's'}` : ''}`
+}
+
 function SectionLinks({ links }: { links: [string, string, string][] }) {
   return (
     <nav className="hlinks" aria-label="Dashboard sections">

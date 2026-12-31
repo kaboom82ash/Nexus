@@ -3,6 +3,7 @@ import { openNotifications, releasePush } from './lib/push'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { GoogleAuthBar } from './components/GoogleAuthBar'
 import { ActionsMenu } from './components/ActionsMenu'
+import { HeaderTimer } from './components/HeaderTimer'
 import { leaveLocalOnly } from './components/AuthGate'
 import { getSupabase } from './lib/supabase'
 import { GlobalSettings } from './components/GlobalSettings'
@@ -53,6 +54,7 @@ export default function App() {
         </div>
         <div className="grow" />
         <div className="app__meta">
+          <HeaderTimer />
           <GoogleAuthBar onProblem={setAuthProblem} />
           <ActionsMenu
             onSettings={() => setShowGlobalSettings(true)}

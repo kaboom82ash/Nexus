@@ -1,4 +1,3 @@
-import { RecentWorkCard } from '../components/RecentWork'
 import { AutoBadge } from '../components/AutoBadge'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { store, usePlanner } from '../store'
@@ -130,7 +129,6 @@ export function Today() {
           <Group title="Follow-ups due" tasks={followUps} sel={sel} />
         </div>
         <div className="cols__side">
-          <RecentWorkCard />
           <Card title="Today’s plan" actions={<button className="btn btn--sm" onClick={() => nav.go({ name: 'calendar' })}>Calendar</button>}>
             {blocks.length > 0 && <div className="panel-sub">Booked</div>}
             {blocks.map((b) => {

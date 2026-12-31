@@ -24,6 +24,7 @@ export type View =
   | { name: 'files' }
   | { name: 'meetings' }
   | { name: 'utilities' }
+  | { name: 'digest' }
   | { name: 'aispend' }
   | { name: 'project'; id: string }
   | { name: 'workstream'; id: string }

@@ -133,16 +133,28 @@ export function onSupabaseSignedIn(fn: () => void): () => void {
 let flushing = false
 let flushAgain = false
 
+/** Tables the server does not have yet (a newer app before its migration ran): skipped, their changes kept queued. */
+const missingTables = new Set<string>()
+const isMissingTable = (msg: string) => /does not exist|schema cache|could not find the table/i.test(msg)
+
 async function pullAll(c: SupabaseClient) {
   let changed = false
+  missingTables.clear()
   for (const col of COLLECTIONS) {
     const rows: Record<string, unknown>[] = []
+    let missing = false
     for (let from = 0; ; from += 1000) {
       const { data, error } = await c.from(TABLES[col]).select('*').range(from, from + 999)
+      if (error && isMissingTable(error.message)) {
+        missingTables.add(col)
+        missing = true
+        break
+      }
       if (error) throw new Error(`${TABLES[col]}: ${error.message}`)
       rows.push(...(data ?? []))
       if (!data || data.length < 1000) break
     }
+    if (missing) continue
     const serverIds = new Set<string>()
     for (const r of rows) {
       const row = rowFromDb(r)
@@ -177,6 +189,7 @@ export async function flush(): Promise<void> {
       const ops = store.queue.slice()
       // Parents first for upserts, children first for deletes.
       for (const col of COLLECTIONS) {
+        if (missingTables.has(col)) continue
         const ups = ops.filter((o) => o.collection === col && o.op === 'upsert')
         const rows = ups
           .map((o) => store.data[col][o.id] as unknown as Record<string, unknown> | undefined)
@@ -189,6 +202,7 @@ export async function flush(): Promise<void> {
         store.dequeue(ups)
       }
       for (const col of [...COLLECTIONS].reverse()) {
+        if (missingTables.has(col)) continue
         const dels = ops.filter((o) => o.collection === col && o.op === 'delete')
         const ids = dels.map((o) => o.id)
         for (let i = 0; i < ids.length; i += 200) {

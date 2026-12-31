@@ -31,6 +31,8 @@ import { EmailView } from './views/EmailView'
 import { setNeon } from './neon'
 import { dueReminders } from './reminders'
 import { RunningTimerBar } from './components/Timer'
+import { DigestView } from './views/Digest'
+import { finishSpotifyConnect, refreshAll as refreshFeeds, syncSpotify, unreadCount } from './mediaFeeds'
 import { Grip, WsSidePanel, usePane } from './components/Panes'
 import { EmojiAssist, WsIcon } from './components/Emoji'
 import { AreaView } from './views/AreaView'
@@ -62,13 +64,14 @@ function loadView(): View {
 const NAV_ITEMS: { view: View; icon: LineIconName; label: string }[] = [
   { view: { name: 'now' }, icon: 'now', label: 'Now' },
   { view: { name: 'today' }, icon: 'today', label: 'Today' },
+  { view: { name: 'digest' }, icon: 'news', label: 'Digest' },
   { view: { name: 'calendar' }, icon: 'calendar', label: 'Calendar' },
   { view: { name: 'timeline' }, icon: 'timeline', label: 'Timeline' },
   { view: { name: 'routines' }, icon: 'routines', label: 'Routines' },
   { view: { name: 'notifications' }, icon: 'bell', label: 'Notifications' },
   { view: { name: 'inbox' }, icon: 'mail', label: 'Email' },
   { view: { name: 'meetings' }, icon: 'mic', label: 'Meetings' },
-  { view: { name: 'utilities' }, icon: 'tools', label: 'Utilities' },
+  { view: { name: 'utilities' }, icon: 'media', label: 'Media & feeds' },
   { view: { name: 'bookmarks' }, icon: 'bookmark', label: 'Bookmarks' },
   { view: { name: 'files' }, icon: 'folder', label: 'Files' },
   { view: { name: 'contacts' }, icon: 'contacts', label: 'Contacts' },
@@ -92,6 +95,8 @@ function orderedNav(order: string[]) {
     // Today was added later: it goes first unless you've already placed it.
     if (i < 0 && n === 'now') return -2
     if (i < 0 && n === 'today') return -1
+    // The digest was added later still: it sits right after Today.
+    if (i < 0 && n === 'digest') return order.includes('today') ? order.indexOf('today') + 0.5 : -0.5
     return i < 0 ? 1000 + NAV_ITEMS.findIndex((x) => x.view.name === n) : i
   }
   return [...NAV_ITEMS].sort((a, b) => rank(a.view.name) - rank(b.view.name))
@@ -185,6 +190,24 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
   useEffect(() => {
     void startSync()
   }, [])
+  // Back from signing in to Spotify: follow its shows, open Media & feeds. Otherwise check followed feeds now and then.
+  useEffect(() => {
+    if (popout) return
+    void finishSpotifyConnect().then((ok) => {
+      if (ok) {
+        go({ name: 'utilities' })
+        void syncSpotify().then(() => refreshFeeds())
+      }
+    })
+    const check = () => void refreshFeeds().catch(() => {})
+    const first = setTimeout(check, 15_000)
+    const every = setInterval(check, 60 * 60_000)
+    return () => {
+      clearTimeout(first)
+      clearInterval(every)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // The app's Actions menu (outside the planner) can open a planner view.
   useEffect(() => {
     const onGo = (e: Event) => {
@@ -193,9 +216,15 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
     }
     // On phones the menu button sits in the app header.
     const onMenu = () => setNavOpen((o) => !o)
+    const onTask = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail
+      if (typeof id === 'string') setTaskId(id)
+    }
+    window.addEventListener('nexus:planner-task', onTask)
     window.addEventListener('nexus:planner-go', onGo)
     window.addEventListener('nexus:planner-menu', onMenu)
     return () => {
+      window.removeEventListener('nexus:planner-task', onTask)
       window.removeEventListener('nexus:planner-go', onGo)
       window.removeEventListener('nexus:planner-menu', onMenu)
     }
@@ -315,6 +344,9 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
     case 'utilities':
       body = <UtilitiesView />
       break
+    case 'digest':
+      body = <DigestView />
+      break
     case 'aispend':
       body = <AiSpendView />
       break
@@ -344,6 +376,7 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
   const [navOrder, setNavOrder] = useState<string[]>(readNavOrder)
   const [navDrag, setNavDrag] = useState<string | null>(null)
   const [navOver, setNavOver] = useState<string | null>(null)
+  const newEps = unreadCount()
   const navItems = orderedNav(navOrder).filter((it) => it.view.name !== 'meetings' || p.settings.meetingsOn !== false)
   useEffect(() => {
     const t = setTimeout(resumePending, 4000)
@@ -455,6 +488,7 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
                 <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
                   <span className="pnav__icon"><LineIcon name={it.icon} className="pnav__svg" /></span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
+                  {it.view.name === 'utilities' && newEps > 0 && <span className="pnav__badge" title={`${newEps} new in the channels and feeds you follow`}>{newEps > 99 ? '99+' : newEps}</span>}
                   {it.view.name === 'inbox' && mailNew > 0 && (
                     <span className="pnav__badge pnav__badge--mail" title={`${mailNew} unread in your inboxes from the last ${windowText(mailCounts.hours)}`}>
                       ✉ {mailNew > 99 ? '99+' : mailNew}
@@ -647,7 +681,7 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
         {navOpen && <button className="pnav__scrim" onClick={() => setNavOpen(false)} aria-label="Close the menu" />}
         <main className="pmain">
           {!popout && <Breadcrumbs />}
-          <RunningTimerBar />
+          {popout && <RunningTimerBar />}
           <RecorderPill />
           <EmojiAssist />
           {body}

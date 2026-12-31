@@ -615,6 +615,64 @@ export interface AiCall extends Base {
   priced: boolean
 }
 
+export type MediaKind = 'youtube' | 'spotify' | 'podcast' | 'rss'
+
+/** A channel, show or feed the user follows on the Media & feeds page. */
+export interface MediaSub extends Base {
+  kind: MediaKind
+  /** YouTube channel id, Spotify show id, or the feed's URL (podcast / rss). */
+  sourceId: string
+  title: string
+  thumb: string
+  url: string
+  /** 'youtube' / 'spotify' when it came from syncing that account. */
+  syncedFrom?: string | null
+  checkedAt?: string | null
+  latestAt?: string | null
+  muted: boolean
+  createdAt: string
+}
+
+/** A video, episode or post found in a followed source (public metadata only). */
+export interface MediaEpisode extends Base {
+  subId: string
+  kind: MediaKind
+  /** The source's own id for it (video id, episode id, feed guid). */
+  itemId: string
+  title: string
+  channel: string
+  url: string
+  thumb: string
+  published: string | null
+  durationSec: number
+  /** First lines of its description. */
+  blurb: string
+  foundAt: string
+  readAt?: string | null
+  saved: boolean
+}
+
+/** One headline in a daily digest. */
+export interface DigestStory {
+  id: string
+  section: 'work' | 'docs' | 'newsletters' | 'media' | 'world'
+  title: string
+  summary: string
+  /** Where it links in the planner or outside. */
+  ref?: { task?: string; project?: string; routine?: string; url?: string } | null
+  image?: string | null
+  kicker?: string | null
+}
+
+/** A digest the user chose to keep. */
+export interface Digest extends Base {
+  /** YYYY-MM-DD */
+  day: string
+  savedAt: string
+  edition: { stories: DigestStory[]; stats?: Record<string, number | string>; weather?: string | null; sky?: string[] | null }
+  readIds: string[]
+}
+
 export interface Collections {
   projects: Project
   workstreams: Workstream
@@ -635,6 +693,9 @@ export interface Collections {
   meetings: Meeting
   scheduledMail: ScheduledMail
   aiCalls: AiCall
+  mediaSubs: MediaSub
+  mediaEpisodes: MediaEpisode
+  digests: Digest
 }
 
 export type CollectionName = keyof Collections
@@ -659,6 +720,9 @@ export const COLLECTIONS: CollectionName[] = [
   'meetings',
   'scheduledMail',
   'aiCalls',
+  'mediaSubs',
+  'mediaEpisodes',
+  'digests',
 ]
 
 /** Supabase table for each collection. */
@@ -682,6 +746,9 @@ export const TABLES: Record<CollectionName, string> = {
   meetings: 'meetings',
   scheduledMail: 'scheduled_mail',
   aiCalls: 'ai_calls',
+  mediaSubs: 'media_subs',
+  mediaEpisodes: 'media_episodes',
+  digests: 'digests',
 }
 
 export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }

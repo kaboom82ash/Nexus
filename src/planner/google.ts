@@ -1369,3 +1369,52 @@ export async function youtubePlaylist(id: string, interactive = false): Promise<
   for (let i = 0; i < ids.length; i += 50) out.push(...(await youtubeVideos(ids.slice(i, i + 50), interactive)))
   return out
 }
+
+export interface YtChannel {
+  id: string
+  title: string
+  thumb: string
+  description: string
+}
+
+const MOCK_CHANNELS: YtChannel[] = [
+  { id: 'UCmock000000000000000001', title: 'Launch School', thumb: '', description: 'Sample channel about launches.' },
+  { id: 'UCmock000000000000000002', title: 'Growth Lab', thumb: '', description: 'Sample channel about growth.' },
+]
+
+/** Channels matching a search. */
+export async function youtubeChannelSearch(q: string, interactive = false): Promise<YtChannel[]> {
+  if (googleMock()) return q ? MOCK_CHANNELS : []
+  const url = new URL('https://www.googleapis.com/youtube/v3/search')
+  url.searchParams.set('part', 'snippet')
+  url.searchParams.set('type', 'channel')
+  url.searchParams.set('maxResults', '12')
+  url.searchParams.set('q', q)
+  const d = await gfetch<{ items?: { id: { channelId?: string }; snippet: { title: string; description: string; thumbnails?: Record<string, { url: string }> } }[] }>(SCOPES.youtube, url.toString(), interactive)
+  return (d.items ?? [])
+    .filter((i) => i.id.channelId)
+    .map((i) => ({ id: i.id.channelId!, title: i.snippet.title, description: i.snippet.description, thumb: i.snippet.thumbnails?.default?.url ?? '' }))
+}
+
+/** The channels the signed-in Google account subscribes to on YouTube (up to 500). */
+export async function youtubeMySubscriptions(interactive = false): Promise<YtChannel[]> {
+  if (googleMock()) return MOCK_CHANNELS
+  const out: YtChannel[] = []
+  let pageToken: string | undefined
+  do {
+    const url = new URL('https://www.googleapis.com/youtube/v3/subscriptions')
+    url.searchParams.set('part', 'snippet')
+    url.searchParams.set('mine', 'true')
+    url.searchParams.set('maxResults', '50')
+    url.searchParams.set('order', 'alphabetical')
+    if (pageToken) url.searchParams.set('pageToken', pageToken)
+    const d = await gfetch<{ items?: { snippet: { title: string; description: string; resourceId: { channelId: string }; thumbnails?: Record<string, { url: string }> } }[]; nextPageToken?: string }>(
+      SCOPES.youtube,
+      url.toString(),
+      interactive,
+    )
+    for (const i of d.items ?? []) out.push({ id: i.snippet.resourceId.channelId, title: i.snippet.title, description: i.snippet.description, thumb: i.snippet.thumbnails?.default?.url ?? '' })
+    pageToken = d.nextPageToken
+  } while (pageToken && out.length < 500)
+  return out
+}

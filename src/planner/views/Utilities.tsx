@@ -4,6 +4,7 @@ import { Segmented, errorText, useNav } from '../ui'
 import { createTask, createWorkstream, projectTree, workstreamsOf } from '../actions'
 import { GoogleAuthNeeded } from '../google'
 import { hasClaudeKey } from '../claude'
+import { Following, NewEpisodes } from './MediaFeeds'
 import {
   BASIS_LABEL,
   combineSummaries,
@@ -673,34 +674,41 @@ function MediaResearch() {
   )
 }
 
-const TOOLS = [{ id: 'media', icon: '🎬', title: 'Video & podcast research', blurb: 'Search YouTube or Spotify, filter by views, likes and age, summarize with AI, turn it into follow-up tasks.' }]
+type Tab = 'new' | 'following' | 'research'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'new', label: 'New episodes' },
+  { id: 'following', label: 'Following' },
+  { id: 'research', label: 'Research' },
+]
 
+/** Media & feeds: new videos and episodes from what you follow, the list of sources, and the research tool. */
 export function UtilitiesView() {
-  const [tool, setTool] = useState<string>(() => localStorage.getItem('nexus.planner.utility') || 'media')
+  const p = usePlanner()
+  const [tab, setTab] = useState<Tab>(() => {
+    const v = localStorage.getItem('nexus.planner.mediaTab')
+    return v === 'following' || v === 'research' ? v : 'new'
+  })
+  const fresh = p.list('mediaEpisodes').filter((e) => !e.readAt && !p.get('mediaSubs', e.subId)?.muted).length
+  const pick = (t: Tab) => {
+    setTab(t)
+    localStorage.setItem('nexus.planner.mediaTab', t)
+  }
   return (
-    <div className="view">
+    <div className="view mfview">
       <div className="view__head">
-        <h2>Utilities</h2>
+        <h2>Media &amp; feeds</h2>
       </div>
-      <div className="util__tools">
-        {TOOLS.map((t) => (
-          <button
-            key={t.id}
-            className={`util__tool ${tool === t.id ? 'is-on' : ''}`}
-            onClick={() => {
-              setTool(t.id)
-              localStorage.setItem('nexus.planner.utility', t.id)
-            }}
-          >
-            <span className="util__ticon">{t.icon}</span>
-            <span>
-              <b>{t.title}</b>
-              <span className="small dim">{t.blurb}</span>
-            </span>
+      <div className="mf__tabs" role="tablist">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={`mf__tab ${tab === t.id ? 'is-on' : ''}`} onClick={() => pick(t.id)}>
+            {t.label}
+            {t.id === 'new' && fresh > 0 && <span className="mf__count">{fresh}</span>}
           </button>
         ))}
       </div>
-      {tool === 'media' && <MediaResearch />}
+      {tab === 'new' && <NewEpisodes />}
+      {tab === 'following' && <Following />}
+      {tab === 'research' && <MediaResearch />}
     </div>
   )
 }

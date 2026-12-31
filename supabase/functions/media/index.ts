@@ -5,6 +5,9 @@
 //   {action:'spotify-episode', id}             → { episode }
 //   {action:'spotify-show', id}                → { show, episodes }
 //   {action:'podcast-audio', show, title}      → { audioUrl, matched } or { audioUrl:null }
+//   {action:'feed', url}                       → { title, link, thumb, items }  (any public RSS or Atom feed, YouTube channel feeds too)
+//   {action:'podcast-search', q}               → { shows: [{ title, publisher, feedUrl, thumb }] }  (Apple Podcasts directory)
+//   {action:'spotify-client', }                → { clientId }  (public id, for signing in to Spotify in the browser)
 //
 // YouTube search itself runs in the browser with the user's Google sign-in.
 // Transcripts come from the captions YouTube shows on the video, when it has
@@ -205,6 +208,76 @@ async function podcastAudio(showName: string, title: string) {
   return json({ audioUrl: null })
 }
 
+// ---- Any public RSS / Atom feed ----------------------------------------------------
+
+const tag = (xml: string, name: string) => {
+  const m = xml.match(new RegExp(`<${name}(?:\\s[^>]*)?>(?:<!\\[CDATA\\[)?([\\s\\S]*?)(?:\\]\\]>)?<\\/${name}>`))
+  return m ? decode(m[1]).trim() : ''
+}
+const attr = (xml: string, name: string, a: string) => {
+  const m = xml.match(new RegExp(`<${name}\\b[^>]*\\b${a}="([^"]+)"`))
+  return m ? decode(m[1]) : ''
+}
+const plain = (h: string) => decode(h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim()
+const hms = (s: string) => {
+  if (!s) return 0
+  if (/^\d+$/.test(s)) return Number(s)
+  return s.split(':').reduce((t, x) => t * 60 + Number(x || 0), 0)
+}
+
+function safeUrl(raw: string): URL | null {
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null
+    const h = u.hostname.toLowerCase()
+    if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || /^[\d.]+$/.test(h) || h.includes(':')) return null
+    return u
+  } catch {
+    return null
+  }
+}
+
+async function readFeed(raw: string) {
+  const u = safeUrl(raw)
+  if (!u) return json({ error: 'bad-url', message: 'That is not a public web address.' }, 400)
+  const res = await fetch(u.toString(), { headers: { 'User-Agent': UA, Accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' }, redirect: 'follow' })
+  if (!res.ok) return json({ error: 'provider', message: `The feed answered ${res.status}.` }, 502)
+  const xml = (await res.text()).slice(0, 6_000_000)
+  const atom = /<feed[\s>]/.test(xml.slice(0, 2000))
+  const head = xml.split(atom ? /<entry[\s>]/ : /<item[\s>]/)[0]
+  const title = tag(head, 'title')
+  const link = atom ? attr(head, 'link', 'href') : tag(head, 'link')
+  const thumb = attr(head, 'itunes:image', 'href') || tag(tag(head, 'image'), 'url') || tag(head, 'logo') || tag(head, 'icon')
+  const items = []
+  for (const m of xml.matchAll(atom ? /<entry[\s>][\s\S]*?<\/entry>/g : /<item[\s>][\s\S]*?<\/item>/g)) {
+    const it = m[0]
+    const vid = tag(it, 'yt:videoId')
+    const url = atom ? attr(it, 'link', 'href') : tag(it, 'link') || attr(it, 'enclosure', 'url')
+    const id = vid || tag(it, 'guid') || tag(it, 'id') || url
+    if (!id) continue
+    items.push({
+      id: id.slice(0, 300),
+      title: plain(tag(it, 'title')).slice(0, 300),
+      url,
+      published: tag(it, 'pubDate') || tag(it, 'published') || tag(it, 'updated') || tag(it, 'dc:date'),
+      thumb: attr(it, 'media:thumbnail', 'url') || attr(it, 'itunes:image', 'href') || '',
+      durationSec: hms(tag(it, 'itunes:duration')),
+      blurb: plain(tag(it, 'media:description') || tag(it, 'description') || tag(it, 'summary') || tag(it, 'content')).slice(0, 400),
+      author: tag(it, 'author') ? plain(tag(it, 'author')).slice(0, 120) : '',
+    })
+    if (items.length >= 30) break
+  }
+  return json({ title: plain(title), link, thumb, items })
+}
+
+async function podcastSearch(q: string) {
+  const r = await fetch(`https://itunes.apple.com/search?media=podcast&entity=podcast&limit=12&term=${encodeURIComponent(q)}`)
+  const d = (await r.json()) as { results?: { collectionName?: string; artistName?: string; feedUrl?: string; artworkUrl100?: string; trackCount?: number }[] }
+  return json({
+    shows: (d.results ?? []).filter((x) => x.feedUrl).map((x) => ({ title: x.collectionName ?? '', publisher: x.artistName ?? '', feedUrl: x.feedUrl, thumb: x.artworkUrl100 ?? '', episodes: x.trackCount ?? 0 })),
+  })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ error: 'method' }, 405)
@@ -239,6 +312,12 @@ Deno.serve(async (req) => {
       }
       case 'podcast-audio':
         return await podcastAudio(str('show'), str('title'))
+      case 'feed':
+        return await readFeed(String(body.url ?? '').slice(0, 2000))
+      case 'podcast-search':
+        return await podcastSearch(str('q'))
+      case 'spotify-client':
+        return json({ clientId: env('SPOTIFY_CLIENT_ID') || null })
     }
     return json({ error: 'unknown-action' }, 400)
   } catch (e) {

@@ -789,3 +789,17 @@ a.btn {
 /* AI usage at the top of the Actions menu */
 .menu__usage { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; line-height: 1.35; }
 .menu__usage b { font-weight: 600; }
+
+/* Top bar task timer */
+.htimer { display: flex; align-items: center; gap: 6px; max-width: min(420px, 46vw); padding: 3px 4px 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-elev, rgba(255,255,255,.04)); font-size: .85rem; }
+.htimer.is-on { border-color: rgba(34,197,94,.55); box-shadow: 0 0 0 1px rgba(34,197,94,.18), 0 0 14px rgba(34,197,94,.18); }
+.htimer__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint, #888); }
+.htimer.is-on .htimer__dot { background: #22c55e; animation: timer-pulse 1.4s ease-in-out infinite; }
+.htimer__task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; text-align: left; }
+.htimer__task:hover { text-decoration: underline; }
+.htimer__time { flex: none; font-variant-numeric: tabular-nums; font-weight: 700; }
+.htimer__btn { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center; font-size: .8rem; }
+.htimer__btn:hover { background: var(--bg-elev-2, rgba(255,255,255,.08)); }
+@keyframes timer-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .htimer.is-on .htimer__dot { animation: none; } }
+@media (max-width: 640px) { .htimer__task { display: none; } }

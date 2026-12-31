@@ -69,7 +69,7 @@ export interface MediaMeta {
 
 // ---- server ------------------------------------------------------------------
 
-async function server(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function server(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { url, key } = getSupabaseConfig()
   if (!url || !key) throw new Error('Set up Supabase sync first (Settings → Save to Supabase).')
   const jwt = await accessTokenWhenReady()

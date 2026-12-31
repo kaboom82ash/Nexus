@@ -21,7 +21,8 @@ const LABELS: Partial<Record<View['name'], string>> = {
   bookmarks: 'Bookmarks',
   files: 'Files',
   meetings: 'Meetings',
-  utilities: 'Utilities',
+  utilities: 'Media & feeds',
+  digest: 'Digest',
   aispend: 'AI spend',
 }
 
