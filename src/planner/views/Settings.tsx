@@ -27,7 +27,7 @@ import { DOW_SHORT } from '../dates'
 import { CLAUDE_MODEL, hasClaudeKey, setClaudeKey } from '../claude'
 import { hasOpenAIKey, refreshOpenAIModels, setOpenAIKey } from '../openai'
 import { defaultStepModel, modelName, setDefaultStepModel } from '../aiModels'
-import { money, resetAiUsage, tokens, useAiUsage } from '../aiUsage'
+import { allInput, money, resetAiUsage, tokens, useAiUsage } from '../aiUsage'
 import { ModelSelect } from '../components/ModelSelect'
 import { Card, errorText, useAsync, useNav } from '../ui'
 import { isMockMode } from '../../lib/gmail'
@@ -614,6 +614,7 @@ function OpenAICard() {
 }
 
 function AiModelCard() {
+  const nav = useNav()
   const [model, setModel] = useState(defaultStepModel())
   const u = useAiUsage()
   const row = (k: 'claude' | 'openai', name: string) => {
@@ -622,7 +623,7 @@ function AiModelCard() {
     if (!t) return null
     return (
       <li>
-        <b>{name}</b>: {money(m?.usd ?? 0)} in {u.monthLabel} ({m?.calls ?? 0} call{m?.calls === 1 ? '' : 's'}, {tokens(m?.inputTokens ?? 0)} in / {tokens(m?.outputTokens ?? 0)} out) · {money(t.usd)} in all
+        <b>{name}</b>: {money(m?.usd ?? 0)} in {u.monthLabel} ({m?.calls ?? 0} call{m?.calls === 1 ? '' : 's'}, {tokens(m ? allInput(m) : 0)} in / {tokens(m?.outputTokens ?? 0)} out) · {money(t.usd)} in all
       </li>
     )
   }
@@ -641,8 +642,9 @@ function AiModelCard() {
         <span className="small dim">Now: {modelName(model)}</span>
       </div>
       <p className="settings__hint">
-        Spend from this browser, estimated from each reply’s token counts at list prices (also under Actions at the top). Neither Anthropic nor
-        OpenAI lets an app read the credit left; see your balance at console.anthropic.com or platform.openai.com.
+        Every AI call is saved with its model, what used it and its tokens, and costed at list prices (synced when signed in). The full breakdown
+        is on the AI spend page (Actions at the top). Neither Anthropic nor OpenAI lets an app read the credit left; see your balance at
+        console.anthropic.com or platform.openai.com.
       </p>
       {u.total.claude || u.total.openai ? (
         <>
@@ -650,12 +652,15 @@ function AiModelCard() {
             {row('claude', 'Claude')}
             {row('openai', 'ChatGPT')}
           </ul>
-          <button className="btn btn--sm btn--ghost" onClick={() => confirm('Clear the usage counts on this device?') && resetAiUsage()}>
-            Clear counts
+          <button className="btn btn--sm" onClick={() => nav.go({ name: 'aispend' })}>
+            📊 Open AI spend
+          </button>
+          <button className="btn btn--sm btn--ghost" onClick={() => confirm('Delete every AI spend record? This can be undone with Undo.') && resetAiUsage()}>
+            Delete records
           </button>
         </>
       ) : (
-        <p className="small dim">Nothing used yet on this device.</p>
+        <p className="small dim">No AI calls yet.</p>
       )}
     </Card>
   )

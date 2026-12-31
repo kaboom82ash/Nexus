@@ -86,6 +86,7 @@ export function FillRecordDialog({ item, period, onClose }: { item: RoutineItem;
       if (pasted.trim()) materials.push({ name: 'Pasted (e.g. the browser agent’s reply)', text: pasted.trim() })
       const pr = item.projectId ? store.get('projects', item.projectId) : undefined
       const out = await runFillRecord({
+        usage: { feature: 'Worksheet fill', label: item.title, routineId: item.id, taskId: item.taskId ?? null, projectId: item.projectId ?? null },
         routineTitle: item.title,
         period: periodKeyLabel(period),
         projectName: pr?.name ?? null,

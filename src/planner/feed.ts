@@ -93,7 +93,7 @@ export async function refreshSource(src: DigestSource, signal?: AbortSignal): Pr
     const entries =
       import.meta.env.DEV && localStorage.getItem('nexus.planner.digestMock') === '1'
         ? mockEntries(src)
-        : (await runDigest({ url: src.url, title: src.title, known: mine.slice(-40).map((f) => ({ title: f.title, url: f.url })), signal })).items
+        : (await runDigest({ usage: { feature: 'Page digest', label: src.title }, url: src.url, title: src.title, known: mine.slice(-40).map((f) => ({ title: f.title, url: f.url })), signal })).items
     const have = new Set(mine.flatMap((f) => [f.url && f.url !== src.url ? f.url : '', f.title.toLowerCase()]).filter(Boolean))
     const fresh = entries.filter((e) => !have.has(e.title.toLowerCase()) && !(e.url && e.url !== src.url && have.has(e.url)))
     const at = new Date().toISOString()

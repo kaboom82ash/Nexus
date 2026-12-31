@@ -5,7 +5,7 @@
  * The SDK is loaded on first use so it doesn't weigh on the planner's start.
  */
 
-import { recordClaude } from './aiUsage'
+import { recordClaude, type AiTag } from './aiUsage'
 import { runOpenAIStepAgent } from './openai'
 
 const KEY = 'nexus.planner.anthropicKey'
@@ -34,6 +34,8 @@ export interface PromptFile {
 }
 
 export interface RunInput {
+  /** What the call is for, saved with its AI spend record. */
+  usage?: AiTag
   prompt: string
   files: PromptFile[]
   projectName: string | null
@@ -93,7 +95,7 @@ export async function runRoutinePrompt(input: RunInput): Promise<RunOutput> {
     )
     stream.on('text', (delta, snapshot) => input.onText(delta, snapshot))
     const msg = await stream.finalMessage()
-    recordClaude(msg.model, msg.usage)
+    recordClaude(msg.model, msg.usage, { feature: 'Routine prompt', ...input.usage })
     const text = msg.content
       .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
       .map((b) => b.text)
@@ -127,6 +129,8 @@ export interface WebPage {
 }
 
 export interface WebRunInput {
+  /** What the call is for, saved with its AI spend record. */
+  usage?: AiTag
   prompt: string
   pages: WebPage[]
   /** Also let Claude search the web, not only read the pages given. */
@@ -221,7 +225,7 @@ export async function runWebPrompt(input: WebRunInput): Promise<WebRunOutput> {
         }
       })
       const msg = await stream.finalMessage()
-      recordClaude(msg.model, msg.usage)
+      recordClaude(msg.model, msg.usage, { feature: 'Web prompt', ...input.usage })
       inTok += msg.usage.input_tokens
       outTok += msg.usage.output_tokens
       model = msg.model
@@ -273,6 +277,8 @@ export interface DigestEntry {
 }
 
 export interface DigestInput {
+  /** What the call is for, saved with its AI spend record. */
+  usage?: AiTag
   url: string
   title: string
   /** Titles and links already in the feed, so Claude skips them. */
@@ -344,7 +350,7 @@ export async function runDigest(input: DigestInput): Promise<{ items: DigestEntr
           { signal: input.signal },
         )
         .finalMessage()
-      recordClaude(msg.model, msg.usage)
+      recordClaude(msg.model, msg.usage, { feature: 'Page digest', ...input.usage })
       if (msg.container?.id) container = msg.container.id
       for (const b of msg.content) if (b.type === 'text') text += b.text
       if (msg.stop_reason === 'refusal') throw new Error('Claude declined to read this site.')
@@ -365,6 +371,8 @@ export async function runDigest(input: DigestInput): Promise<{ items: DigestEntr
 }
 
 export interface ReplyDraftInput {
+  /** What the call is for, saved with its AI spend record. */
+  usage?: AiTag
   subject: string
   /** The thread, oldest first. */
   messages: { from: string; date: string; text: string }[]
@@ -416,7 +424,7 @@ export async function draftReply(input: ReplyDraftInput): Promise<string> {
         { signal: input.signal },
       )
       .finalMessage()
-    recordClaude(msg.model, msg.usage)
+    recordClaude(msg.model, msg.usage, { feature: 'Email reply', ...input.usage })
     if (msg.stop_reason === 'refusal') throw new Error('Claude declined to draft this reply.')
     const text = msg.content
       .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
@@ -448,6 +456,8 @@ export interface FillMaterial {
 }
 
 export interface FillInput {
+  /** What the call is for, saved with its AI spend record. */
+  usage?: AiTag
   routineTitle: string
   period: string
   projectName: string | null
@@ -585,7 +595,7 @@ export async function runFillRecord(input: FillInput): Promise<FillOutput> {
         if (ev.type === 'content_block_start' && ev.content_block.type === 'server_tool_use') input.onStep?.('Reading a page…')
       })
       const msg = await stream.finalMessage()
-      recordClaude(msg.model, msg.usage)
+      recordClaude(msg.model, msg.usage, { feature: 'Worksheet fill', ...input.usage })
       if (msg.container?.id) container = msg.container.id
       for (const b of msg.content) {
         if (b.type === 'text') text += b.text
@@ -645,6 +655,8 @@ export async function runFillRecord(input: FillInput): Promise<FillOutput> {
 // ---- Automated routine steps ---------------------------------------------------------
 
 export interface StepAgentInput {
+  /** What the call is for, saved with its AI spend record. */
+  usage?: AiTag
   system: string
   /** The request text, then materials (text or PDFs). */
   text: string
@@ -728,7 +740,7 @@ export async function runStepAgent(input: StepAgentInput): Promise<{ text: strin
         if (ev.type === 'content_block_start' && ev.content_block.type === 'server_tool_use') input.onStep?.(ev.content_block.name === 'web_search' ? 'Searching the web…' : 'Reading a page…')
       })
       const msg = await stream.finalMessage()
-      recordClaude(msg.model, msg.usage)
+      recordClaude(msg.model, msg.usage, { feature: 'Automated step', ...input.usage })
       if (msg.container?.id) container = msg.container.id
       for (const b of msg.content) {
         if (b.type === 'text') text += b.text

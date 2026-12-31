@@ -40,6 +40,7 @@ import { sessionIntervals, subtract, type Interval, type Shortfall } from '../sc
 import { TASK_MIME } from '../components/TaskRow'
 import { EXCHANGE_PRESET_KEY } from './Exchange'
 import { SlotDialog, slotName, type SlotDraft } from '../components/SlotDialog'
+import { BlockCard, RoutineCard, SessionCard, useHoverCard } from '../components/CalHover'
 import { Card, ProjectDot, Segmented, errorText, useNav, ColorSwatch } from '../ui'
 import type { RoutineSession, ScheduledBlock, Task } from '../types'
 
@@ -137,6 +138,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
   const [routineOpen, setRoutineOpen] = useState<string | null>(null)
   // An entry being dragged to a new time: where it would land.
   const [moving, setMoving] = useState<{ key: string; day: number; startMin: number; len: number } | null>(null)
+  const hover = useHoverCard()
   // Highlight one project or workstream; everything else fades.
   const [focus, setFocus] = useState<string>(() => sessionStorage.getItem('nexus.planner.calFocus') ?? '')
   const setFocusKeep = (f: string) => {
@@ -639,7 +641,8 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                                 borderColor: pr ? calState.plannerColors[x.session.workstreamId ? 'slots' : 'sessions'] : undefined,
                                 ['--pc' as string]: pr?.color,
                               }}
-                              title={`${slotName(x.session)} · ${formatTime(new Date(x.start))}–${formatTime(new Date(x.end))}`}
+                              aria-label={`${slotName(x.session)} · ${formatTime(new Date(x.start))}–${formatTime(new Date(x.end))}`}
+                              {...hover.bind(() => <SessionCard session={x.session} start={x.start} end={x.end} blocks={blocks} />, !!moving || !!sel)}
                             >
                               <button
                                 className="cal-session__name"
@@ -670,7 +673,8 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                                   borderColor: c,
                                   ['--pc' as string]: pr?.color,
                                 }}
-                                title={`${x.item.title} (work session plan) · ${formatTime(new Date(x.start))}–${formatTime(new Date(x.end))}`}
+                                aria-label={`${x.item.title} (work session plan) · ${formatTime(new Date(x.start))}–${formatTime(new Date(x.end))}`}
+                                {...hover.bind(() => <RoutineCard item={x.item} start={x.start} end={x.end} />, !!moving || !!sel)}
                               >
                                 <button className="cal-session__name" onPointerDown={(e) => e.stopPropagation()} onClick={() => setRoutineOpen(x.item.id)}>
                                   🧱 {x.item.title}
@@ -727,7 +731,12 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
                                 if ((e.target as HTMLElement).closest('.cal-block__x, .cal-block__resize')) return
                                 startMove(e, `b:${it.id}`, +new Date(it.b.start), +new Date(it.b.end), () => t && nav.openTask(t.id), (s2, e2) => moveBlock(it.b, s2, e2))
                               }}
-                              title={`${t?.title ?? ''}${t ? ` · ${p.get('workstreams', t.workstreamId)?.name ?? ''}` : ''}${confirmed ? ' · on Google Calendar' : it.b.gcalEventId ? ' · moved since it was copied to Google' : ' · planned, not on Google Calendar yet'}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
+                              aria-label={`${t?.title ?? ''}${t ? ` · ${p.get('workstreams', t.workstreamId)?.name ?? ''}` : ''}${confirmed ? ' · on Google Calendar' : it.b.gcalEventId ? ' · moved since it was copied to Google' : ' · planned, not on Google Calendar yet'}${it.b.pinned ? ' · pinned' : ''}${isGeneral(it.b) ? ' · outside project sessions' : ''}`}
+                              {...hover.bind(() => {
+                                const bs = +new Date(it.b.start)
+                                const inS = sessionList.find((x) => x.session.projectId && x.start <= bs && x.end > bs) ?? null
+                                return <BlockCard block={it.b} blocks={blocks} session={inS} />
+                              }, !!moving || !!sel)}
                             >
                               <div className="cal-block__title">
                                 {it.b.gcalEventId ? (it.b.gcalStart === it.b.start && it.b.gcalEnd === it.b.end ? '✅ ' : '🔄 ') : it.b.pinned && '📌 '}
@@ -839,6 +848,7 @@ export function CalendarView({ embedded = false, projectIds, initialMode, compac
         </aside>
         )}
       </div>
+      {hover.card}
       {slot && <SlotDialog draft={slot} onClose={() => setSlot(null)} />}
       {routineOpen && <RoutineDialog itemId={routineOpen} onClose={() => setRoutineOpen(null)} />}
       {entry && (

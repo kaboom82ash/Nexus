@@ -206,6 +206,7 @@ function taskContext(task: Task | undefined): string {
 
 async function fromTranscript(item: MediaItem, transcript: string, ctx: string, signal?: AbortSignal) {
   const text = await askClaude({
+    usage: { feature: 'Media summary' },
     system: SYSTEM,
     prompt: [ctx, `${item.source === 'youtube' ? 'Video' : 'Episode'}: ${item.title} (${item.channel})`, `Transcript:\n<transcript>\n${transcript.slice(0, 500_000)}\n</transcript>`]
       .filter(Boolean)
@@ -219,6 +220,7 @@ async function fromTranscript(item: MediaItem, transcript: string, ctx: string, 
 
 async function fromWeb(item: MediaItem, ctx: string, signal?: AbortSignal, onStep?: (s: string) => void) {
   const out = await runWebPrompt({
+    usage: { feature: 'Media summary' },
     context: ctx || 'Summarizing media for a task',
     pages: [],
     allowSearch: true,
@@ -372,6 +374,7 @@ export async function combineIntoNotes(taskId: string, links: LinkedItem[], sign
   const task = store.get('tasks', taskId)
   if (!task || links.length < 2) return
   const text = await askClaude({
+    usage: { feature: 'Media summary' },
     system:
       'You combine summaries of several videos or podcast episodes into one brief for a task: 3 to 5 sentences on what they say together (where they agree and differ), then up to 8 lines starting with "- " for the most useful takeaways, each naming its source in brackets. Plain text, no markdown or # symbols.',
     prompt: [
@@ -443,6 +446,7 @@ export async function proposeFollowUps(
   const ws = store.list('workstreams').filter((w) => w.projectId === projectId).map((w) => w.name)
   const open = store.list('tasks').filter((t) => t.projectId === projectId && t.status !== 'done').slice(0, 60).map((t) => `- ${t.title}`)
   const text = await askClaude({
+    usage: { feature: 'Media summary' },
     system: `You turn summaries of videos and podcast episodes into follow-up tasks for the user's planner.
 Suggest 3 to 10 concrete next actions the user could take because of what they learned (try X, compare Y, apply Z to the project, read or watch a cited source), not restatements of the content.
 Write each title as a short imperative. Put each in one of the project's existing workstreams by exact name; only when none fits, suggest a short new name and set newWorkstream true.
@@ -470,6 +474,7 @@ why says in under 20 words which point it comes from. source is the number of th
 /** One combined brief across several summaries (plain text). */
 export function combineSummaries(summaries: { item: MediaItem; notes: MediaNotes }[], goal: string, signal?: AbortSignal) {
   return askClaude({
+    usage: { feature: 'Media summary' },
     system:
       'You combine summaries of several videos or podcast episodes into one brief: 3 to 5 sentences on what they say together (where they agree and differ), then up to 8 lines starting with "- " for the most useful takeaways, each naming its source in brackets. Plain text, no markdown or # symbols.',
     prompt: [goal ? `What the user wants from this: ${goal}` : '', ...summaries.map((s, i) => `${i + 1}. ${s.item.title} (${s.item.channel})\n${s.notes.summary}\n${s.notes.keyPoints.map((k) => `- ${k}`).join('\n')}`)]

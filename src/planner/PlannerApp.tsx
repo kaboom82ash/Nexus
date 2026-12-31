@@ -41,6 +41,7 @@ import { useScheduledSender } from './scheduledMail'
 import { MeetingsView, RecorderPill } from './views/Meetings'
 import { resumePending } from './meetings'
 import { UtilitiesView } from './views/Utilities'
+import { AiSpendView } from './views/AiSpend'
 import { NowView } from './views/NowView'
 import './cadence' // keeps routines' booked sessions topped up as occurrences are done
 
@@ -313,6 +314,9 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
       break
     case 'utilities':
       body = <UtilitiesView />
+      break
+    case 'aispend':
+      body = <AiSpendView />
       break
     case 'routines':
       body = <Routines />

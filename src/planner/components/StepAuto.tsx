@@ -5,6 +5,7 @@ import { newId, usePlanner } from '../store'
 import { errorText, useNav } from '../ui'
 import { hasKeyFor, keyHint, modelName, providerOf } from '../aiModels'
 import { ModelSelect } from './ModelSelect'
+import { money, tokens } from '../aiUsage'
 import { recordFolderOf, routineSites } from '../routineRecords'
 import { checkFor, periodKeyLabel } from '../routines'
 import { ACTION_LABEL, OUTPUT_LABEL, logStepFailure, resultText, runStep, saveStepResult, stepModel, stepNeedsFiles, type StepRunResult } from '../stepRunner'
@@ -241,6 +242,7 @@ export function StepRunInfo({ item, period, step }: { item: RoutineItem; period:
           {last.ok ? '✓ Ran' : '⚠ Failed'} {new Date(last.startedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}
           {last.endedAt ? ` · ${Math.max(1, Math.round((new Date(last.endedAt).getTime() - new Date(last.startedAt).getTime()) / 1000))}s` : ''}
           {last.model ? ` · ${modelName(last.model)}` : ''}
+          {last.calls ? ` · ${tokens((last.inputTokens ?? 0) + (last.outputTokens ?? 0))} tokens · ${money(last.usd ?? 0)}` : ''}
           {last.error ? ` · ${last.error}` : ''}
         </span>
       )}
@@ -292,14 +294,15 @@ export function StepRunDialog({ item, period, startId, only, onClose }: { item: 
     const c = new AbortController()
     setCtl(c)
     const at = new Date().toISOString()
+    const runId = newId()
     setStartedAt(at)
     setPhase({ k: 'running', msg: 'Starting…' })
     try {
-      const r = await runStep(item, period, step, { files, signal: c.signal, model, onStep: (msg) => setPhase({ k: 'running', msg }) })
+      const r = await runStep(item, period, step, { files, signal: c.signal, model, runId, onStep: (msg) => setPhase({ k: 'running', msg }) })
       setPhase({ k: 'review', run: r })
     } catch (e) {
       const msg = errorText(e)
-      logStepFailure(item, period, step, at, msg, model)
+      logStepFailure(item, period, step, at, msg, model, runId)
       setPhase({ k: 'error', msg })
     } finally {
       setCtl(null)

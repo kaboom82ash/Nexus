@@ -147,7 +147,7 @@ export async function runOpenAIStepAgent(model: string, input: StepAgentInput): 
       usage?: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } }
     }
     const output = r.output ?? []
-    recordOpenAI(r.model ?? model, r.usage, output.filter((o) => o.type === 'web_search_call').length)
+    recordOpenAI(r.model ?? model, r.usage, output.filter((o) => o.type === 'web_search_call').length, { feature: 'Automated step', ...input.usage })
     let text = ''
     const calls: { id: string; url: string }[] = []
     for (const o of output) {

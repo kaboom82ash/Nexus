@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { money, tokens, useAiUsage } from '../planner/aiUsage'
+import { allInput, money, tokens, useAiUsage } from '../planner/aiUsage'
 
 /** Every app-level action in one menu at the top: sync, planner export and import, settings, sign-in. */
 
@@ -71,19 +71,26 @@ export function ActionsMenu({
       </button>
       {open && (
         <div className="menu__panel" role="menu">
-          <div className="menu__note menu__usage" title="Estimated from each reply’s token counts at list prices, on this device. The credit left shows at console.anthropic.com and platform.openai.com.">
+          <div className="menu__note menu__usage" title="Estimated from each reply’s token counts at list prices. The credit left shows at console.anthropic.com and platform.openai.com.">
             <b>AI used in {usage.monthLabel}</b>
             <span>
               Claude: {money(claude?.usd ?? 0)}
-              {claude ? ` · ${claude.calls} call${claude.calls === 1 ? '' : 's'} · ${tokens(claude.inputTokens + claude.outputTokens)} tokens` : ''}
+              {claude ? ` · ${claude.calls} call${claude.calls === 1 ? '' : 's'} · ${tokens(allInput(claude) + claude.outputTokens)} tokens` : ''}
             </span>
             {openai && (
               <span>
-                ChatGPT: {money(openai.usd)} · {openai.calls} call{openai.calls === 1 ? '' : 's'} · {tokens(openai.inputTokens + openai.outputTokens)} tokens
+                ChatGPT: {money(openai.usd)} · {openai.calls} call{openai.calls === 1 ? '' : 's'} · {tokens(allInput(openai) + openai.outputTokens)} tokens
               </span>
             )}
             {(usage.total.claude?.usd ?? 0) > (claude?.usd ?? 0) && <span className="dim">Claude in all: {money(usage.total.claude!.usd)}</span>}
           </div>
+          <button
+            className="menu__item"
+            role="menuitem"
+            onClick={run(() => window.dispatchEvent(new CustomEvent('nexus:planner-go', { detail: { name: 'aispend' } })))}
+          >
+            📊 AI spend by day, model and routine
+          </button>
           <div className="menu__sep" />
           <button className="menu__item" role="menuitem" onClick={run(() => void syncNow())}>
             ↻ Sync now

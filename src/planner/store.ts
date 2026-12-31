@@ -194,6 +194,15 @@ class PlannerStore {
     })
   }
 
+  /** Save a record without an undo step (for logs such as AI calls). */
+  log<K extends CollectionName>(c: K, row: Collections[K]): Collections[K] {
+    const next = { ...row, updatedAt: new Date().toISOString() } as Collections[K]
+    ;(this.data[c] as Record<string, Collections[K]>)[row.id] = next
+    this.enqueue(c, row.id, 'upsert')
+    this.emit()
+    return next
+  }
+
   patch<K extends CollectionName>(
     c: K,
     id: string,

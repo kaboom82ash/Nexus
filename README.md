@@ -578,6 +578,12 @@ this device straight away; the setup steps below are optional.
   tiles get a neon rim that brightens on hover (the sidebar menu has none). Turn it off with **✨ Neon
   icons** in Settings. Older browsers without the CSS Highlight API show the
   rims only.
+- **Calendar hover cards.** Point at a project work session on the calendar
+  to see the project (with a link to its dashboard), the workstreams in it,
+  how much of it is booked, and the tasks booked in it (click one to open
+  it). A work block's card shows its task, status, estimate and due date,
+  its project and workstream, and what else is in the same session; a
+  routine's session shows the routine, its project and steps.
 - **Icon-only buttons.** Buttons that start with an icon show just the icon;
   hover over one (or reach it with Tab) and its words slide out, pushing the
   buttons after it sideways to make room. Touch screens keep the words, since they can't hover.
@@ -930,12 +936,24 @@ device signed in to your planner account. It needs Supabase sign-in and the
   sources by name, which file); the result text stays in this browser.
 - **ChatGPT key and AI spend.** Settings → **ChatGPT (OpenAI API)** takes an
   OpenAI API key (kept in this browser only, like the Claude key; requests
-  ask OpenAI not to store them). **Actions** at the top shows what Claude and
-  ChatGPT have cost this month from this browser, estimated from each reply's
-  token counts at list prices; Settings → **AI model and usage** has the
-  details and a reset. Neither Anthropic nor OpenAI lets an app read the
-  credit left: the balance is at console.anthropic.com and
-  platform.openai.com.
+  ask OpenAI not to store them). Every Claude or ChatGPT call Nexus makes is
+  saved as a record (table `ai_calls`, synced when signed in): when, the
+  model, what used it (automated step, routine prompt, worksheet fill, email
+  reply, status report…), the routine, step, task and project it was for,
+  the tokens by kind (uncached input, cache writes, cache reads, output),
+  web searches, and a cost estimated at list prices. No prompt or reply text
+  is kept. **Actions** at the top shows this month's spend; its **AI spend**
+  link opens the full page:
+  1. Month picker, Claude / ChatGPT filter, and Export CSV of every call.
+  2. Totals: cost (against the month before), daily average and month-end
+     pace, calls and web searches, input tokens split by cache use with the
+     cache hit rate, output tokens.
+  3. Cost or tokens per day as stacked bars, grouped by model, what used it,
+     project, routine, token type or provider (hover a day for its split).
+  4. A table for the same grouping, and the list of calls.
+  Each automated step run also logs its calls, tokens and cost in the step's
+  history. Neither Anthropic nor OpenAI lets an app read the credit left:
+  the balance is at console.anthropic.com and platform.openai.com.
 - **Now page** (first in the menu): one place to work on what is current.
   It leads with what you started most recently, then what is scheduled now,
   in progress, or due today, with a picker to switch. The top bar has the

@@ -10,7 +10,7 @@
  * The key stays in this browser; requests go straight to Anthropic.
  */
 import { CLAUDE_MODEL, ClaudeKeyMissing, getClaudeKey } from './claude'
-import { recordClaude } from './aiUsage'
+import { recordClaude, type AiTag } from './aiUsage'
 import { store } from './store'
 import { isOverdue, sortedProjects, workstreamsOf } from './actions'
 import { openOccurrences } from './routines'
@@ -21,6 +21,8 @@ import type { Priority, Project, Task } from './types'
 type Effort = 'low' | 'medium' | 'high'
 
 interface AskInput {
+  /** What the call is for, saved with its AI spend record. */
+  usage?: AiTag
   system: string
   prompt: string
   effort?: Effort
@@ -66,7 +68,7 @@ export async function askClaude(input: AskInput): Promise<string> {
     )
     if (input.onText) stream.on('text', (_d, snap) => input.onText!(snap))
     const msg = await stream.finalMessage()
-    recordClaude(msg.model, msg.usage)
+    recordClaude(msg.model, msg.usage, { feature: 'Assistant', ...input.usage })
     if (msg.stop_reason === 'refusal') throw new Error('Claude declined this request.')
     const text = msg.content
       .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
@@ -154,6 +156,7 @@ Write plain text with short lines. No markdown headings or # symbols. Use "•" 
 
 export function planNext(minutes: number, focus: string, onText: (s: string) => void, signal?: AbortSignal) {
   return askClaude({
+    usage: { feature: 'Plan next' },
     system: PLAN_SYSTEM,
     prompt: `${dayContext()}\n\nI have the next ${minutes} minutes.${focus.trim() ? ` Focus: ${focus.trim()}` : ''} What should I do?`,
     effort: 'low',
@@ -213,6 +216,7 @@ summary is two sentences on what the meeting decided.`
 export function extractActionItems(project: Project, notes: string, signal?: AbortSignal) {
   const ws = workstreamsOf(project.id).map((w) => w.name)
   return askJson<{ summary: string; items: ProposedItem[] }>({
+    usage: { feature: 'Meeting to tasks', projectId: project.id, label: project.name },
     system: ITEMS_SYSTEM,
     prompt: [
       `Today: ${todayStr()}`,
@@ -260,6 +264,7 @@ export function projectTimeline(projectId: string, days: number): string {
 
 export function statusReport(project: Project, days: number, audience: string, onText: (s: string) => void, signal?: AbortSignal) {
   return askClaude({
+    usage: { feature: 'Status report', projectId: project.id, label: project.name },
     system: STATUS_SYSTEM,
     prompt: `Project: ${project.name}${project.goal ? `\nGoal: ${project.goal}` : ''}\nPeriod: last ${days} days, to ${todayStr()}\nAudience: ${audience || 'myself'}\n\n${projectTimeline(project.id, days)}`,
     effort: 'low',
@@ -282,6 +287,7 @@ export function meetingPrep(contactId: string, emails: { subject: string; snippe
   const taskIds = new Set(tasks.map((t) => t.id))
   const links = store.list('links').filter((l) => l.taskId && taskIds.has(l.taskId))
   return askClaude({
+    usage: { feature: 'Meeting prep' },
     system: PREP_SYSTEM,
     prompt: [
       `Person: ${c.name}${c.role ? `, ${c.role}` : ''}${c.company ? ` at ${c.company}` : ''}`,
@@ -318,6 +324,7 @@ export async function suggestWorkstream(email: { subject: string; from: string; 
   }
   if (!options.length) return null
   const r = await askJson<{ workstreamId: string | null; reason: string }>({
+    usage: { feature: 'Email filing' },
     system: 'Pick the one workstream this email most likely belongs to, by id from the list, or null if none fits. reason is under 15 words.',
     prompt: `Email from ${email.from}\nSubject: ${email.subject}\nSnippet: ${email.snippet}\n\nWorkstreams:\n${options.slice(0, 300).join('\n')}`,
     schema: WHERE_SCHEMA,
@@ -372,6 +379,7 @@ Use only what is in the transcript. Plain text, no markdown or # symbols.`
 
 export function summarizeMeeting(transcript: string, context: string, signal?: AbortSignal) {
   return askJson<MeetingNotes>({
+    usage: { feature: 'Meeting summary' },
     system: NOTES_SYSTEM,
     prompt: [`Today: ${todayStr()}`, context, `Transcript:\n<transcript>\n${transcript.slice(0, 400_000)}\n</transcript>`].filter(Boolean).join('\n\n'),
     schema: NOTES_SCHEMA,

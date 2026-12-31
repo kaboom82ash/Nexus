@@ -22,6 +22,7 @@ const LABELS: Partial<Record<View['name'], string>> = {
   files: 'Files',
   meetings: 'Meetings',
   utilities: 'Utilities',
+  aispend: 'AI spend',
 }
 
 type Crumb = { label: string; view?: View; task?: boolean }

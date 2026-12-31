@@ -124,6 +124,7 @@ export function RoutinePromptDialog({ itemId, period, onClose }: { itemId: strin
       const texts = []
       for (const f of chosen) texts.push({ name: f.name, text: await readTextFile(src!, f.ref) })
       const res = await runRoutinePrompt({
+        usage: { feature: 'Routine prompt', label: item.title, routineId: item.id, taskId: item.taskId ?? null, projectId: item.projectId ?? null },
         prompt: prompt.trim(),
         files: texts,
         projectName: project?.name ?? null,

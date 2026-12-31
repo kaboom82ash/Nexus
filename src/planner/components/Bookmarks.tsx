@@ -262,6 +262,7 @@ export function WebPromptDialog({ projectId, workstreamId, bookmarkId, onClose }
     abort.current = new AbortController()
     try {
       const res = await runWebPrompt({
+        usage: { feature: 'Web prompt', label: project.name, projectId: project.id },
         prompt: prompt.trim(),
         pages: pages.map((b) => ({ title: b.title, url: b.url, notes: b.notes })),
         allowSearch,

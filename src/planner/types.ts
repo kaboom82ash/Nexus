@@ -423,6 +423,13 @@ export interface StepRun {
   outputName?: string | null
   /** The AI model (Claude or ChatGPT) that ran it. */
   model?: string | null
+  /** Links the run to its AI calls (aiCalls.runId). */
+  runId?: string | null
+  /** What the run's AI calls used, summed when it ended. */
+  calls?: number | null
+  inputTokens?: number | null
+  outputTokens?: number | null
+  usd?: number | null
 }
 
 export interface StepState {
@@ -579,6 +586,35 @@ export interface ScheduledMail extends Base {
   reminderId?: string | null
 }
 
+/**
+ * One AI API call (Claude or ChatGPT): what used it, the model, the tokens and
+ * an estimated cost at list prices. No prompt or reply text is kept.
+ */
+export interface AiCall extends Base {
+  at: string
+  provider: 'claude' | 'openai'
+  model: string
+  /** What made the call, e.g. "Automated step", "Email reply". */
+  feature: string
+  /** A short name for what it was for, e.g. the routine and step title. */
+  label?: string | null
+  routineId?: string | null
+  stepId?: string | null
+  taskId?: string | null
+  projectId?: string | null
+  /** Groups the calls of one run (a step run makes several calls). */
+  runId?: string | null
+  /** Input tokens not read from or written to the prompt cache. */
+  inputTokens: number
+  cacheWriteTokens: number
+  cacheReadTokens: number
+  outputTokens: number
+  webSearches: number
+  usd: number
+  /** False when no list price is known for the model (tokens only). */
+  priced: boolean
+}
+
 export interface Collections {
   projects: Project
   workstreams: Workstream
@@ -598,6 +634,7 @@ export interface Collections {
   templates: Template
   meetings: Meeting
   scheduledMail: ScheduledMail
+  aiCalls: AiCall
 }
 
 export type CollectionName = keyof Collections
@@ -621,6 +658,7 @@ export const COLLECTIONS: CollectionName[] = [
   'templates',
   'meetings',
   'scheduledMail',
+  'aiCalls',
 ]
 
 /** Supabase table for each collection. */
@@ -643,6 +681,7 @@ export const TABLES: Record<CollectionName, string> = {
   templates: 'templates',
   meetings: 'meetings',
   scheduledMail: 'scheduled_mail',
+  aiCalls: 'ai_calls',
 }
 
 export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }

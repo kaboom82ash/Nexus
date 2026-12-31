@@ -7,7 +7,8 @@
  * reference and a short run log, never file contents.
  */
 import { strFromU8, strToU8 } from 'fflate'
-import { store } from './store'
+import { newId, store } from './store'
+import { allInput, callsForRun, sum } from './aiUsage'
 import { loginHelper, readLocalBytes, writeLocalBytes } from './files'
 import { recordFolderOf, recordWorkbook, routineSites, templateBytes, writeRecordCells } from './routineRecords'
 import { checkFor, periodKeyLabel, setStepState } from './routines'
@@ -59,6 +60,8 @@ export interface StepRunResult {
   read: string[]
   /** The model that made it. */
   model: string
+  /** Links the run to its AI spend records. */
+  runId: string
 }
 
 /** The model a step runs with: the one picked for this run, else the step's own, else the default. */
@@ -123,7 +126,8 @@ export function stepNeedsFiles(step: RoutineStep): boolean {
   return !!step.auto?.inputs.some((i) => i.kind === 'askFile')
 }
 
-export async function runStep(item: RoutineItem, period: string, step: RoutineStep, opts: { files?: File[]; onStep?: (s: string) => void; signal?: AbortSignal; model?: string | null } = {}): Promise<StepRunResult> {
+export async function runStep(item: RoutineItem, period: string, step: RoutineStep, opts: { files?: File[]; onStep?: (s: string) => void; signal?: AbortSignal; model?: string | null; runId?: string } = {}): Promise<StepRunResult> {
+  const runId = opts.runId || newId()
   const model = stepModel(step, opts.model)
   const auto = step.auto
   if (!auto) throw new Error('This step is not automated.')
@@ -274,6 +278,7 @@ export async function runStep(item: RoutineItem, period: string, step: RoutineSt
     onStep: opts.onStep,
     signal: opts.signal,
     model,
+    usage: { feature: 'Automated step', label: `${item.title} · ${step.title}`, routineId: item.id, stepId: step.id, taskId: item.taskId ?? null, projectId: item.projectId ?? null, runId },
   })
   let result: StepResult
   try {
@@ -281,12 +286,18 @@ export async function runStep(item: RoutineItem, period: string, step: RoutineSt
   } catch {
     throw new Error('The answer wasn’t in the expected shape. Try again, simplify the notes, or pick another model.')
   }
-  return { model, result, sources: res.sources, read: [...read, ...res.sources.filter((s) => s.ok && s.url).map((s) => `page: ${s.url}`)].filter((v, i, a) => a.indexOf(v) === i) }
+  return { model, runId, result, sources: res.sources, read: [...read, ...res.sources.filter((s) => s.ok && s.url).map((s) => `page: ${s.url}`)].filter((v, i, a) => a.indexOf(v) === i) }
 }
 
 // ---- Saving --------------------------------------------------------------------------
 
 /** Write the reviewed result: a file in the routine's record folder (or into the record), then tick the step. */
+/** What a run's AI calls used, for its run log. */
+function runSpend(runId: string): Pick<StepRun, 'runId' | 'calls' | 'inputTokens' | 'outputTokens' | 'usd'> {
+  const t = sum(callsForRun(runId))
+  return { runId, calls: t.calls, inputTokens: allInput(t), outputTokens: t.outputTokens, usd: Math.round(t.usd * 1e6) / 1e6 }
+}
+
 export async function saveStepResult(item: RoutineItem, period: string, step: RoutineStep, run: StepRunResult, startedAt: string): Promise<TaskOutput | null> {
   const auto = step.auto!
   const label = periodKeyLabel(period)
@@ -313,13 +324,13 @@ export async function saveStepResult(item: RoutineItem, period: string, step: Ro
   }
   cacheResult(item.id, period, step.id, resultText(r))
   const prev = checkFor(item.id, period)?.stepState?.[step.id]
-  const runLog: StepRun = { startedAt, endedAt: new Date().toISOString(), ok: true, read: run.read.slice(0, 30), outputName: output?.name ?? null, model: run.model }
+  const runLog: StepRun = { startedAt, endedAt: new Date().toISOString(), ok: true, read: run.read.slice(0, 30), outputName: output?.name ?? null, model: run.model, ...runSpend(run.runId) }
   setStepState(item, period, step.id, { doneAt: prev?.doneAt ?? new Date().toISOString(), output: output ?? prev?.output ?? null, runs: [...(prev?.runs ?? []), runLog].slice(-5) }, `Ran “${step.title}”`)
   return output
 }
 
 /** Record a failed run in the step's log. */
-export function logStepFailure(item: RoutineItem, period: string, step: RoutineStep, startedAt: string, error: string, model = stepModel(step)) {
+export function logStepFailure(item: RoutineItem, period: string, step: RoutineStep, startedAt: string, error: string, model = stepModel(step), runId?: string) {
   const prev = checkFor(item.id, period)?.stepState?.[step.id]
-  setStepState(item, period, step.id, { runs: [...(prev?.runs ?? []), { startedAt, endedAt: new Date().toISOString(), ok: false, error: error.slice(0, 300), model }].slice(-5) }, `“${step.title}” didn’t finish`)
+  setStepState(item, period, step.id, { runs: [...(prev?.runs ?? []), { startedAt, endedAt: new Date().toISOString(), ok: false, error: error.slice(0, 300), model, ...(runId ? runSpend(runId) : {}) }].slice(-5) }, `“${step.title}” didn’t finish`)
 }

@@ -1,24 +1,26 @@
 /**
- * What the AI calls made from this browser have used: tokens per provider and
- * an estimated cost, by month. Kept in this browser's localStorage only (it
- * isn't synced). Anthropic's and OpenAI's APIs don't tell an app how much
- * credit is left, so this counts what Nexus itself spent, from each reply's
- * token counts and list prices.
+ * AI spend. Every Claude or ChatGPT API call the planner makes is saved as an
+ * AiCall record (synced to Supabase when signed in): what used it, the model,
+ * the token counts by kind and an estimated cost at list prices. No prompt or
+ * reply text is kept. Anthropic's and OpenAI's APIs don't tell an app how much
+ * credit is left, so this is what Nexus itself spent.
  */
-import { useSyncExternalStore } from 'react'
+import { useMemo } from 'react'
+import { newId, store, usePlanner } from './store'
+import type { AiCall } from './types'
 
-export type Provider = 'claude' | 'openai'
+export type Provider = AiCall['provider']
 
-export interface ProviderUsage {
-  usd: number
-  inputTokens: number
-  outputTokens: number
-  calls: number
+/** What a call was for: set by the code that makes it. */
+export interface AiTag {
+  feature?: string
+  label?: string | null
+  routineId?: string | null
+  stepId?: string | null
+  taskId?: string | null
+  projectId?: string | null
+  runId?: string | null
 }
-type Months = Record<string, Partial<Record<Provider, ProviderUsage>>>
-
-const KEY = 'nexus.planner.aiUsage.v1'
-const EVENT = 'nexus:ai-usage'
 
 /** US dollars per million tokens: [input, output]. Estimates from list prices. */
 const CLAUDE_PRICES: [RegExp, number, number][] = [
@@ -41,114 +43,169 @@ const OPENAI_PRICES: [RegExp, number, number][] = [
   [/^gpt-4o/, 2.5, 10],
 ]
 const priceOf = (table: [RegExp, number, number][], model: string) => table.find(([re]) => re.test(model)) ?? null
+/** Web searches are billed at $10 per 1,000 by both providers. */
+const SEARCH_USD = 0.01
 
-const monthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-
-function load(): Months {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}')
-    return v && typeof v === 'object' ? v : {}
-  } catch {
-    return {}
-  }
-}
-
-let cache: Months = load()
-let version = 0
-
-function add(provider: Provider, inputTokens: number, outputTokens: number, usd: number) {
-  const m = monthKey()
-  const month = (cache[m] ??= {})
-  const cur = month[provider] ?? { usd: 0, inputTokens: 0, outputTokens: 0, calls: 0 }
-  month[provider] = { usd: cur.usd + usd, inputTokens: cur.inputTokens + inputTokens, outputTokens: cur.outputTokens + outputTokens, calls: cur.calls + 1 }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(cache))
-  } catch {
-    /* storage full: the count still shows for this session */
-  }
-  version++
-  window.dispatchEvent(new Event(EVENT))
+function save(c: Omit<AiCall, 'id' | 'updatedAt' | 'at'>, tag?: AiTag): AiCall {
+  return store.log('aiCalls', {
+    id: newId(),
+    updatedAt: '',
+    at: new Date().toISOString(),
+    ...c,
+    feature: tag?.feature || c.feature || 'Other',
+    label: tag?.label ?? null,
+    routineId: tag?.routineId ?? null,
+    stepId: tag?.stepId ?? null,
+    taskId: tag?.taskId ?? null,
+    projectId: tag?.projectId ?? null,
+    runId: tag?.runId ?? null,
+  })
 }
 
 /** One Claude reply's usage (the `usage` of a Messages API response). */
 export function recordClaude(
   model: string,
-  u: {
-    input_tokens?: number | null
-    output_tokens?: number | null
-    cache_creation_input_tokens?: number | null
-    cache_read_input_tokens?: number | null
-    server_tool_use?: { web_search_requests?: number | null; web_fetch_requests?: number | null } | null
-  } | null | undefined,
+  u:
+    | {
+        input_tokens?: number | null
+        output_tokens?: number | null
+        cache_creation_input_tokens?: number | null
+        cache_read_input_tokens?: number | null
+        server_tool_use?: { web_search_requests?: number | null; web_fetch_requests?: number | null } | null
+      }
+    | null
+    | undefined,
+  tag?: AiTag,
 ) {
   if (!u) return
-  const p = priceOf(CLAUDE_PRICES, model) ?? [null, 4, 20]
-  const inp = u.input_tokens ?? 0
-  const write = u.cache_creation_input_tokens ?? 0
-  const read = u.cache_read_input_tokens ?? 0
-  const out = u.output_tokens ?? 0
-  const searches = u.server_tool_use?.web_search_requests ?? 0
-  const usd = (inp * p[1] + write * p[1] * 1.25 + read * p[1] * 0.1 + out * p[2]) / 1e6 + searches * 0.01
-  add('claude', inp + write + read, out, usd)
+  const p = priceOf(CLAUDE_PRICES, model)
+  const [inP, outP] = p ? [p[1], p[2]] : [4, 20]
+  const inputTokens = u.input_tokens ?? 0
+  const cacheWriteTokens = u.cache_creation_input_tokens ?? 0
+  const cacheReadTokens = u.cache_read_input_tokens ?? 0
+  const outputTokens = u.output_tokens ?? 0
+  const webSearches = u.server_tool_use?.web_search_requests ?? 0
+  const usd = (inputTokens * inP + cacheWriteTokens * inP * 1.25 + cacheReadTokens * inP * 0.1 + outputTokens * outP) / 1e6 + webSearches * SEARCH_USD
+  return save({ provider: 'claude', model, feature: '', inputTokens, cacheWriteTokens, cacheReadTokens, outputTokens, webSearches, usd, priced: !!p }, tag)
 }
 
 /** One OpenAI Responses API reply's usage. */
-export function recordOpenAI(model: string, u: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } | null | undefined, searches = 0) {
+export function recordOpenAI(
+  model: string,
+  u: { input_tokens?: number; output_tokens?: number; input_tokens_details?: { cached_tokens?: number } } | null | undefined,
+  searches = 0,
+  tag?: AiTag,
+) {
   if (!u) return
   const p = priceOf(OPENAI_PRICES, model)
-  const inp = u.input_tokens ?? 0
   const cached = u.input_tokens_details?.cached_tokens ?? 0
-  const out = u.output_tokens ?? 0
-  const usd = p ? ((inp - cached) * p[1] + cached * p[1] * 0.1 + out * p[2]) / 1e6 + searches * 0.01 : 0
-  add('openai', inp, out, usd)
+  const inputTokens = (u.input_tokens ?? 0) - cached
+  const outputTokens = u.output_tokens ?? 0
+  const usd = p ? (inputTokens * p[1] + cached * p[1] * 0.1 + outputTokens * p[2]) / 1e6 + searches * SEARCH_USD : 0
+  return save({ provider: 'openai', model, feature: '', inputTokens, cacheWriteTokens: 0, cacheReadTokens: cached, outputTokens, webSearches: searches, usd, priced: !!p }, tag)
+}
+
+/** A call's estimated cost split by token kind (US dollars). */
+export function costParts(c: AiCall): { input: number; cacheWrite: number; cacheRead: number; output: number; search: number } {
+  const p = priceOf(c.provider === 'claude' ? CLAUDE_PRICES : OPENAI_PRICES, c.model)
+  if (!p && c.provider === 'openai') return { input: 0, cacheWrite: 0, cacheRead: 0, output: 0, search: 0 }
+  const [inP, outP] = p ? [p[1], p[2]] : [4, 20]
+  return {
+    input: (c.inputTokens * inP) / 1e6,
+    cacheWrite: (c.cacheWriteTokens * inP * 1.25) / 1e6,
+    cacheRead: (c.cacheReadTokens * inP * 0.1) / 1e6,
+    output: (c.outputTokens * outP) / 1e6,
+    search: c.webSearches * SEARCH_USD,
+  }
 }
 
 /** True when this model's cost is estimated (false: only tokens are known). */
 export const openAIPriced = (model: string) => !!priceOf(OPENAI_PRICES, model)
 
+// ---- summaries ---------------------------------------------------------------
+
+export interface Totals {
+  calls: number
+  inputTokens: number
+  cacheWriteTokens: number
+  cacheReadTokens: number
+  outputTokens: number
+  webSearches: number
+  usd: number
+  /** Calls whose model has no known price (counted at $0). */
+  unpriced: number
+}
+export const emptyTotals = (): Totals => ({ calls: 0, inputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0, outputTokens: 0, webSearches: 0, usd: 0, unpriced: 0 })
+export function addTo(t: Totals, c: AiCall): Totals {
+  t.calls++
+  t.inputTokens += c.inputTokens
+  t.cacheWriteTokens += c.cacheWriteTokens
+  t.cacheReadTokens += c.cacheReadTokens
+  t.outputTokens += c.outputTokens
+  t.webSearches += c.webSearches
+  t.usd += Number(c.usd) || 0
+  if (!c.priced) t.unpriced++
+  return t
+}
+export const sum = (calls: AiCall[]) => calls.reduce(addTo, emptyTotals())
+/** All input tokens: uncached, cache writes and cache reads. */
+export const allInput = (t: Pick<Totals, 'inputTokens' | 'cacheWriteTokens' | 'cacheReadTokens'>) => t.inputTokens + t.cacheWriteTokens + t.cacheReadTokens
+
+export const monthKey = (d: Date | string = new Date()) => {
+  const x = typeof d === 'string' ? new Date(d) : d
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`
+}
+export const monthLabel = (key: string) => {
+  const [y, m] = key.split('-').map(Number)
+  return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+}
+
+/** Every AI call, newest first. */
+export function aiCalls(): AiCall[] {
+  return store.list('aiCalls').sort((a, b) => (a.at < b.at ? 1 : -1))
+}
+
+/** The calls of one run (e.g. one automated step run). */
+export const callsForRun = (runId: string) => store.list('aiCalls').filter((c) => c.runId === runId)
+
 export interface UsageSummary {
-  month: Partial<Record<Provider, ProviderUsage>>
-  total: Partial<Record<Provider, ProviderUsage>>
+  month: Partial<Record<Provider, Totals>>
+  total: Partial<Record<Provider, Totals>>
   monthLabel: string
 }
 
-function summarise(): UsageSummary {
-  const total: Partial<Record<Provider, ProviderUsage>> = {}
-  for (const month of Object.values(cache))
-    for (const [k, v] of Object.entries(month) as [Provider, ProviderUsage][]) {
-      const t = total[k] ?? { usd: 0, inputTokens: 0, outputTokens: 0, calls: 0 }
-      total[k] = { usd: t.usd + v.usd, inputTokens: t.inputTokens + v.inputTokens, outputTokens: t.outputTokens + v.outputTokens, calls: t.calls + v.calls }
+/** This month's and all-time totals per provider (re-renders on new calls). */
+export function useAiUsage(): UsageSummary {
+  const p = usePlanner()
+  const list = p.list('aiCalls')
+  const n = list.length
+  const last = n ? list[n - 1].id : ''
+  return useMemo(() => {
+    const now = monthKey()
+    const month: Partial<Record<Provider, Totals>> = {}
+    const total: Partial<Record<Provider, Totals>> = {}
+    for (const c of list) {
+      addTo((total[c.provider] ??= emptyTotals()), c)
+      if (monthKey(c.at) === now) addTo((month[c.provider] ??= emptyTotals()), c)
     }
-  return { month: cache[monthKey()] ?? {}, total, monthLabel: new Date().toLocaleDateString(undefined, { month: 'long' }) }
+    return { month, total, monthLabel: new Date().toLocaleDateString(undefined, { month: 'long' }) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [n, last])
 }
 
-let snap = { v: -1, s: summarise() }
-const subscribe = (fn: () => void) => {
-  const storage = (e: StorageEvent) => {
-    if (e.key !== KEY) return
-    cache = load()
-    version++
-    fn()
-  }
-  window.addEventListener(EVENT, fn)
-  window.addEventListener('storage', storage)
-  return () => {
-    window.removeEventListener(EVENT, fn)
-    window.removeEventListener('storage', storage)
-  }
-}
-const get = () => {
-  if (snap.v !== version) snap = { v: version, s: summarise() }
-  return snap.s
-}
-export const useAiUsage = () => useSyncExternalStore(subscribe, get)
-
+/** Remove every AI call record (from this device and, when signed in, Supabase). */
 export function resetAiUsage() {
-  cache = {}
-  localStorage.removeItem(KEY)
-  version++
-  window.dispatchEvent(new Event(EVENT))
+  store.transact('Cleared AI spend records', () => {
+    for (const c of store.list('aiCalls')) store.remove('aiCalls', c.id)
+  })
 }
 
 export const money = (usd: number) => (usd < 0.01 && usd > 0 ? '<$0.01' : `$${usd.toFixed(2)}`)
 export const tokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
+
+// The first version kept monthly counts in localStorage; records replace them.
+try {
+  localStorage.removeItem('nexus.planner.aiUsage.v1')
+} catch {
+  /* ignore */
+}

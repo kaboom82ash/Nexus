@@ -10205,3 +10205,85 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .ssend__auto { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
 .ssend__auto input { margin-top: 3px; }
 .ssend__toggle { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer; white-space: nowrap; }
+
+/* AI spend page. Series colors: the validated categorical palette, in fixed order. */
+.aispend {
+  --spend-1: #338ced; --spend-2: #e76624; --spend-3: #00a888; --spend-4: #d28e05;
+  --spend-5: #e24d8b; --spend-6: #0aac23; --spend-7: #9887ef; --spend-8: #eb6263;
+  --spend-other: #7a8292;
+  display: flex; flex-direction: column; gap: 14px;
+}
+:root[data-theme="light"] .aispend {
+  --spend-1: #257de0; --spend-2: #f47230; --spend-3: #00b894; --spend-4: #f2a600;
+  --spend-5: #ee7fac; --spend-6: #008a17; --spend-7: #6a4ce2; --spend-8: #ec4647;
+  --spend-other: #9aa0aa;
+}
+.aispend__filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.aispend__month { min-width: 9.5em; text-align: center; cursor: default; }
+.aispend__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.aispend__tile { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev); }
+.aispend__tile b { font-size: 1.35rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.aispend__tile--hero b { font-size: 1.9rem; }
+.aispend__k { font-size: .78rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: .04em; }
+.aispend__legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 10px; font-size: .85rem; color: var(--text-dim); }
+.aispend__lg { display: inline-flex; align-items: center; gap: 6px; }
+.aispend__lg i, .aispend__tip i, .aispend__dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.aispend__dot { margin-right: 8px; vertical-align: -1px; }
+.aispend__chart { display: flex; gap: 8px; height: 220px; padding-bottom: 20px; }
+.aispend__axis { display: flex; flex-direction: column; justify-content: space-between; font-size: .72rem; color: var(--text-faint); text-align: right; min-width: 44px; margin-bottom: -6px; margin-top: -6px; font-variant-numeric: tabular-nums; }
+.aispend__plot { position: relative; flex: 1; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--border-strong, var(--border)); }
+.aispend__grid { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.aispend__grid i { border-top: 1px dashed var(--border); opacity: .6; }
+.aispend__grid i:last-child { border-top-color: transparent; }
+.aispend__col { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; outline: none; }
+.aispend__col.is-hover, .aispend__col:focus-visible { background: color-mix(in srgb, var(--text) 6%, transparent); border-radius: 4px 4px 0 0; }
+.aispend__stack { width: min(100%, 22px); display: flex; flex-direction: column-reverse; gap: 2px; min-height: 0; }
+.aispend__stack span { display: block; min-height: 2px; flex-basis: 0; }
+.aispend__stack span:last-child { border-radius: 4px 4px 0 0; }
+.aispend__x { position: absolute; bottom: -19px; font-size: .72rem; color: var(--text-faint); }
+.aispend__tip { position: absolute; top: 4px; left: calc(50% + 14px); z-index: 20; min-width: 200px; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-strong, var(--border)); background: var(--bg-elev-2); box-shadow: 0 8px 24px rgba(0,0,0,.35); font-size: .82rem; pointer-events: none; }
+.aispend__tip.is-left { left: auto; right: calc(50% + 14px); }
+.aispend__tip span { display: flex; align-items: center; gap: 6px; }
+.aispend__tip em { margin-left: auto; padding-left: 12px; font-style: normal; font-variant-numeric: tabular-nums; }
+.aispend__tablewrap { overflow-x: auto; }
+.aispend__table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.aispend__table th { text-align: left; font-weight: 500; color: var(--text-dim); font-size: .78rem; padding: 6px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.aispend__table td { padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.aispend__table th:not(:first-child), .aispend__table td:not(:first-child) { text-align: right; }
+.aispend__calls th:nth-child(-n+4), .aispend__calls td:nth-child(-n+4) { text-align: left; }
+.aispend__calls td:nth-child(3) { white-space: normal; min-width: 160px; }
+.aispend__note { max-width: 80ch; }
+
+/* Calendar hover cards (components/CalHover.tsx) */
+.calhover {
+  position: fixed; z-index: 1200; width: 320px; max-width: calc(100vw - 16px); max-height: min(70vh, 520px); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 12px 14px;
+  border: 1px solid var(--border-strong); border-radius: 12px; background: var(--bg-elev-2);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .4); font-size: .88rem; color: var(--text);
+}
+.calhover__head { display: flex; flex-direction: column; gap: 3px; }
+.calhover__head b { font-size: .98rem; }
+.calhover__sec { display: flex; flex-direction: column; gap: 4px; }
+.calhover__label { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-faint); }
+.calhover__link { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; margin: 0 -8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.calhover__link:hover, .calhover__link:focus-visible { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.calhover__title { font-weight: 600; font-size: .98rem; }
+.calhover__go { margin-left: auto; color: var(--text-faint); }
+.calhover__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--pc, var(--accent)); flex-shrink: 0; }
+.calhover__goal { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.calhover__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.calhover__chip { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--wc, var(--border-strong)); background: color-mix(in srgb, var(--wc, var(--accent)) 14%, transparent); color: inherit; font: inherit; font-size: .82rem; cursor: pointer; }
+.calhover__chip:hover, .calhover__chip:focus-visible { background: color-mix(in srgb, var(--wc, var(--accent)) 28%, transparent); }
+.calhover__tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.calhover__task { display: grid; grid-template-columns: 16px 1fr; column-gap: 6px; width: 100%; padding: 4px 6px; margin: 0 -6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.calhover__task:hover, .calhover__task:focus-visible { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.calhover__st { grid-row: span 2; color: var(--text-dim); }
+.calhover__tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calhover__meta { font-size: .78rem; color: var(--text-faint); }
+.calhover__tasks .is-done .calhover__tt { text-decoration: line-through; color: var(--text-dim); }
+.calhover__bar { position: relative; height: 18px; border-radius: 6px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.calhover__bar span { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 6px; }
+.calhover__bar em { position: relative; padding: 0 8px; line-height: 18px; font-style: normal; }
+.calhover__hint { border-top: 1px solid var(--border); padding-top: 8px; }
+/* Sessions take hover for their card; a press on one still starts a time selection (startSelect allows it). */
+.cal-day .cal-session { pointer-events: auto; }

@@ -184,7 +184,7 @@ function DraftReplies({ tools, items }: { tools: MailTools; items: ThreadSummary
         set(t.id, { state: 'reading' })
         const ctx = await getReplyContext(t.id, t.account)
         set(t.id, { state: 'writing' })
-        const text = await draftReply({ subject: ctx.subject, messages: ctx.messages, to: ctx.to, instruction, signal: ac.signal })
+        const text = await draftReply({ usage: { feature: 'Email reply' }, subject: ctx.subject, messages: ctx.messages, to: ctx.to, instruction, signal: ac.signal })
         set(t.id, { state: 'saving', text })
         await createReplyDraft(ctx, text)
         set(t.id, { state: 'done', text })
@@ -293,7 +293,7 @@ export function ReplyComposer({ threadId, account, url, context, onClose }: { th
     const ac = new AbortController()
     stop.current = ac
     try {
-      setText(await draftReply({ subject: c.subject, messages: c.messages, to: c.to, instruction, context, previous, signal: ac.signal }))
+      setText(await draftReply({ usage: { feature: 'Email reply' }, subject: c.subject, messages: c.messages, to: c.to, instruction, context, previous, signal: ac.signal }))
       setPhase('ready')
     } catch (e) {
       setErr(errText(e))
