@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { money, tokens, useAiUsage } from '../planner/aiUsage'
 
 /** Every app-level action in one menu at the top: sync, planner export and import, settings, sign-in. */
 
@@ -33,6 +34,9 @@ export function ActionsMenu({
 }: ActionsMenuProps) {
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
+  const usage = useAiUsage()
+  const claude = usage.month.claude
+  const openai = usage.month.openai
 
   useEffect(() => {
     if (!open) return
@@ -67,6 +71,20 @@ export function ActionsMenu({
       </button>
       {open && (
         <div className="menu__panel" role="menu">
+          <div className="menu__note menu__usage" title="Estimated from each reply’s token counts at list prices, on this device. The credit left shows at console.anthropic.com and platform.openai.com.">
+            <b>AI used in {usage.monthLabel}</b>
+            <span>
+              Claude: {money(claude?.usd ?? 0)}
+              {claude ? ` · ${claude.calls} call${claude.calls === 1 ? '' : 's'} · ${tokens(claude.inputTokens + claude.outputTokens)} tokens` : ''}
+            </span>
+            {openai && (
+              <span>
+                ChatGPT: {money(openai.usd)} · {openai.calls} call{openai.calls === 1 ? '' : 's'} · {tokens(openai.inputTokens + openai.outputTokens)} tokens
+              </span>
+            )}
+            {(usage.total.claude?.usd ?? 0) > (claude?.usd ?? 0) && <span className="dim">Claude in all: {money(usage.total.claude!.usd)}</span>}
+          </div>
+          <div className="menu__sep" />
           <button className="menu__item" role="menuitem" onClick={run(() => void syncNow())}>
             ↻ Sync now
           </button>

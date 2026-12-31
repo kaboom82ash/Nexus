@@ -480,12 +480,10 @@ body::before {
 }
 
 /* Icon-only buttons (lib/iconButtons.ts): the icon shows, the words slide out on hover or focus.
-   --ico-w is the icon plus the button's padding; --ico-full the whole button. On hover the
-   button grows over its neighbours (a matching negative margin keeps them still).
-   Touch screens can't hover, so they keep their words. */
+   --ico-w is the icon plus the button's padding; --ico-full the whole button. The button widens
+   in place, so the buttons after it slide sideways to make room. Touch screens keep their words. */
 @media (hover: hover) and (pointer: fine) {
   html.ico-btns .btn.btn[data-ico] {
-    position: relative;
     max-width: var(--ico-w);
     overflow: hidden;
     white-space: nowrap;
@@ -493,15 +491,11 @@ body::before {
     flex-shrink: 0;
     /* Pushes the words past the edge, so even the padding shows only the icon. */
     word-spacing: 60em;
-    transition: max-width .2s ease, margin-right .2s ease, background .15s, border-color .15s, box-shadow .15s, transform .1s;
+    transition: max-width .18s ease, background .15s, border-color .15s, box-shadow .15s, transform .1s;
   }
   html.ico-btns .btn.btn[data-ico]:hover,
   html.ico-btns .btn.btn[data-ico]:focus-visible {
     max-width: var(--ico-full);
-    margin-right: calc(var(--ico-w) - var(--ico-full));
     word-spacing: normal;
-    z-index: 6;
   }
-  html.ico-btns .btn.btn[data-ico]:not(.btn--primary):hover,
-  html.ico-btns .btn.btn[data-ico]:not(.btn--primary):focus-visible { background: var(--bg-elev-2, #24243a); }
 }

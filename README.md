@@ -579,8 +579,8 @@ this device straight away; the setup steps below are optional.
   icons** in Settings. Older browsers without the CSS Highlight API show the
   rims only.
 - **Icon-only buttons.** Buttons that start with an icon show just the icon;
-  hover over one (or reach it with Tab) and its words slide out over the
-  buttons beside it. Touch screens keep the words, since they can't hover.
+  hover over one (or reach it with Tab) and its words slide out, pushing the
+  buttons after it sideways to make room. Touch screens keep the words, since they can't hover.
   Turn it off with **Icon-only buttons (words on hover)** in Settings.
 - **Phones.** Every view fits a phone screen: tiles stack, the quick links
   show icons only, the header starts folded and dialogs fill the screen.
@@ -897,7 +897,7 @@ device signed in to your planner account. It needs Supabase sign-in and the
   attach a link or file name each time), **people** from Contacts with email
   and call links, and a **notes** box filled in each time. Each new period
   starts unticked; past ticks, notes and deliverables stay in the history.
-- A step can **run with Claude** (Edit steps → "Inputs → Output" → "+ Set inputs and output"):
+- A step can **run with AI, Claude or ChatGPT** (Edit steps → "Inputs → Output" → "+ Set inputs and output"):
   1. **Inputs**: an earlier step's result, a website (one that needs a login
      is read through the desktop login helper, read-only), a web search, a
      project file, files you add each run, notes, the step's people, or the
@@ -907,19 +907,35 @@ device signed in to your planner account. It needs Supabase sign-in and the
   3. **Output**: text for the next step, Markdown, an HTML page, an Excel
      workbook (new, this period's record, or a filled template), or a Word
      document (new, or a template with {placeholders} filled in), or a PDF
-     (new, laid out from Claude's Markdown, or a PDF form with its boxes
+     (new, laid out from the model's Markdown, or a PDF form with its boxes
      filled in; the fields stay editable).
+  4. **Model**: Default (set in Settings → AI model and usage), or one for
+     this step: Claude Opus 5.5 (balanced), Sonnet 5.5 (faster, cheaper),
+     Haiku 5.5 (fastest, cheapest), Fable 5.2 (most capable, priciest), or a
+     ChatGPT model (the list comes from your OpenAI key). ChatGPT can search
+     the web but can't open a web address directly, so it looks pages up
+     instead; signed-in sites and PDFs work with both.
   The steps header switches between **List** and **Diagram**. The diagram
   shows the steps as boxes, left to right, with arrows where one step's
   result feeds another: drag a box to reorder (links that would run
   backwards are removed), drag from a box's right dot to a later box to pass
   its result on, click a link to remove it, and Run from a box.
-  "▶ Run" runs one step; "▶ Run all" runs the automated steps in order and stops
-  at the next manual one. Every result is shown for checking and editing
+  "▶ Run" opens the run window, where you can change the model for this run
+  before pressing ▶ Run; "▶ Run all" does the same for the first step, then
+  runs the following automated steps in order and stops at the next manual
+  one. The step shows which model last ran it. Every result is shown for checking and editing
   before anything is written. Files are saved in the routine's record folder,
   named with the period, and listed under the task's All attachments. The
   planner keeps only each file's location and a short run log (when, which
   sources by name, which file); the result text stays in this browser.
+- **ChatGPT key and AI spend.** Settings → **ChatGPT (OpenAI API)** takes an
+  OpenAI API key (kept in this browser only, like the Claude key; requests
+  ask OpenAI not to store them). **Actions** at the top shows what Claude and
+  ChatGPT have cost this month from this browser, estimated from each reply's
+  token counts at list prices; Settings → **AI model and usage** has the
+  details and a reset. Neither Anthropic nor OpenAI lets an app read the
+  credit left: the balance is at console.anthropic.com and
+  platform.openai.com.
 - **Now page** (first in the menu): one place to work on what is current.
   It leads with what you started most recently, then what is scheduled now,
   in progress, or due today, with a picker to switch. The top bar has the

@@ -25,6 +25,10 @@ import {
 import { getMicrosoftClientId, oneDriveAccount, oneDriveSignOut, setMicrosoftClientId } from '../files'
 import { DOW_SHORT } from '../dates'
 import { CLAUDE_MODEL, hasClaudeKey, setClaudeKey } from '../claude'
+import { hasOpenAIKey, refreshOpenAIModels, setOpenAIKey } from '../openai'
+import { defaultStepModel, modelName, setDefaultStepModel } from '../aiModels'
+import { money, resetAiUsage, tokens, useAiUsage } from '../aiUsage'
+import { ModelSelect } from '../components/ModelSelect'
 import { Card, errorText, useAsync, useNav } from '../ui'
 import { isMockMode } from '../../lib/gmail'
 import { isNative } from '../../lib/native'
@@ -546,6 +550,117 @@ function ClaudeCard() {
   )
 }
 
+function OpenAICard() {
+  const [has, setHas] = useState(hasOpenAIKey())
+  const [draft, setDraft] = useState('')
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const check = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const ids = await refreshOpenAIModels()
+      setMsg(`Key works. ${ids.length} chat models available.`)
+    } catch (e) {
+      setMsg(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card title="ChatGPT (OpenAI API)">
+      <p className="settings__hint">
+        Automated routine and task steps can run with ChatGPT instead of Claude. Paste an OpenAI API key from platform.openai.com → API keys.
+        Like the Claude key, it stays in this browser only (not synced) and is sent only to OpenAI, which bills runs to that key. Requests ask
+        OpenAI not to store them. ChatGPT can search the web but can’t open a web address directly.
+      </p>
+      {has ? (
+        <div className="row">
+          <span className="chip">Key saved on this device</span>
+          <button className="btn btn--sm" disabled={busy} onClick={() => void check()}>
+            ↻ Check key and load models
+          </button>
+          <button
+            className="btn btn--sm btn--danger"
+            onClick={() => {
+              setOpenAIKey('')
+              setHas(false)
+              setMsg(null)
+            }}
+          >
+            Remove key
+          </button>
+        </div>
+      ) : (
+        <div className="row">
+          <input type="password" placeholder="sk-…" value={draft} autoComplete="off" onChange={(e) => setDraft(e.target.value)} aria-label="OpenAI API key" />
+          <button
+            className="btn btn--primary"
+            disabled={!draft.trim().startsWith('sk-')}
+            onClick={() => {
+              setOpenAIKey(draft)
+              setDraft('')
+              setHas(true)
+              void check()
+            }}
+          >
+            Save key
+          </button>
+        </div>
+      )}
+      {msg && <p className="small">{msg}</p>}
+    </Card>
+  )
+}
+
+function AiModelCard() {
+  const [model, setModel] = useState(defaultStepModel())
+  const u = useAiUsage()
+  const row = (k: 'claude' | 'openai', name: string) => {
+    const m = u.month[k]
+    const t = u.total[k]
+    if (!t) return null
+    return (
+      <li>
+        <b>{name}</b>: {money(m?.usd ?? 0)} in {u.monthLabel} ({m?.calls ?? 0} call{m?.calls === 1 ? '' : 's'}, {tokens(m?.inputTokens ?? 0)} in / {tokens(m?.outputTokens ?? 0)} out) · {money(t.usd)} in all
+      </li>
+    )
+  }
+  return (
+    <Card title="AI model and usage">
+      <p className="settings__hint">The model automated steps use unless a step picks its own (in the step’s setup, or in the run window before ▶ Run).</p>
+      <div className="row">
+        <span className="small">Default model</span>
+        <ModelSelect
+          value={model}
+          onChange={(id) => {
+            setDefaultStepModel(id ?? CLAUDE_MODEL)
+            setModel(defaultStepModel())
+          }}
+        />
+        <span className="small dim">Now: {modelName(model)}</span>
+      </div>
+      <p className="settings__hint">
+        Spend from this browser, estimated from each reply’s token counts at list prices (also under Actions at the top). Neither Anthropic nor
+        OpenAI lets an app read the credit left; see your balance at console.anthropic.com or platform.openai.com.
+      </p>
+      {u.total.claude || u.total.openai ? (
+        <>
+          <ul className="small">
+            {row('claude', 'Claude')}
+            {row('openai', 'ChatGPT')}
+          </ul>
+          <button className="btn btn--sm btn--ghost" onClick={() => confirm('Clear the usage counts on this device?') && resetAiUsage()}>
+            Clear counts
+          </button>
+        </>
+      ) : (
+        <p className="small dim">Nothing used yet on this device.</p>
+      )}
+    </Card>
+  )
+}
+
 function MeetingsCard() {
   const p = usePlanner()
   const nav = useNav()
@@ -713,6 +828,8 @@ export function Settings() {
       <ConnectionsCard />
       <InboxesCard />
       <ClaudeCard />
+      <OpenAICard />
+      <AiModelCard />
       <MeetingsCard />
       <SchedulingCard />
       <TemplatesCard />

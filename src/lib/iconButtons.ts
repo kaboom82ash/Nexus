@@ -1,7 +1,7 @@
 /**
  * Icon-only buttons: a button whose label starts with an icon (e.g. "🗄 Archive")
- * shows just the icon, and its words slide out on hover or keyboard focus,
- * over the buttons next to it (they don't move, so the row stays still).
+ * shows just the icon, and its words slide out on hover or keyboard focus;
+ * the buttons after it slide sideways to make room.
  * Only an attribute (data-ico) and two widths (--ico-w, --ico-full) are added;
  * the label stays in the page, so screen readers still read it. Touch screens,
  * which can't hover, keep their words (glass.css). Turned off in Settings

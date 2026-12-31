@@ -409,6 +409,8 @@ export interface StepAuto {
   intoRecord?: boolean | null
   /** File name before the period, e.g. "Bank summary". Defaults to the step's title. */
   fileName?: string | null
+  /** AI model that runs this step (a Claude or ChatGPT model id). Unset: the default from Settings. */
+  model?: string | null
 }
 
 /** One run of an automated step: when, what it read (names only), what it saved. */
@@ -419,7 +421,7 @@ export interface StepRun {
   error?: string | null
   read?: string[] | null
   outputName?: string | null
-  /** The Claude model that ran it. */
+  /** The AI model (Claude or ChatGPT) that ran it. */
   model?: string | null
 }
 

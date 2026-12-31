@@ -5,6 +5,9 @@
  * The SDK is loaded on first use so it doesn't weigh on the planner's start.
  */
 
+import { recordClaude } from './aiUsage'
+import { runOpenAIStepAgent } from './openai'
+
 const KEY = 'nexus.planner.anthropicKey'
 /** A model id as people read it: "claude-<family>-<major>-<minor>" becomes "<Family> <major>.<minor>". */
 export function modelLabel(id: string): string {
@@ -90,6 +93,7 @@ export async function runRoutinePrompt(input: RunInput): Promise<RunOutput> {
     )
     stream.on('text', (delta, snapshot) => input.onText(delta, snapshot))
     const msg = await stream.finalMessage()
+    recordClaude(msg.model, msg.usage)
     const text = msg.content
       .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
       .map((b) => b.text)
@@ -217,6 +221,7 @@ export async function runWebPrompt(input: WebRunInput): Promise<WebRunOutput> {
         }
       })
       const msg = await stream.finalMessage()
+      recordClaude(msg.model, msg.usage)
       inTok += msg.usage.input_tokens
       outTok += msg.usage.output_tokens
       model = msg.model
@@ -339,6 +344,7 @@ export async function runDigest(input: DigestInput): Promise<{ items: DigestEntr
           { signal: input.signal },
         )
         .finalMessage()
+      recordClaude(msg.model, msg.usage)
       if (msg.container?.id) container = msg.container.id
       for (const b of msg.content) if (b.type === 'text') text += b.text
       if (msg.stop_reason === 'refusal') throw new Error('Claude declined to read this site.')
@@ -410,6 +416,7 @@ export async function draftReply(input: ReplyDraftInput): Promise<string> {
         { signal: input.signal },
       )
       .finalMessage()
+    recordClaude(msg.model, msg.usage)
     if (msg.stop_reason === 'refusal') throw new Error('Claude declined to draft this reply.')
     const text = msg.content
       .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')
@@ -578,6 +585,7 @@ export async function runFillRecord(input: FillInput): Promise<FillOutput> {
         if (ev.type === 'content_block_start' && ev.content_block.type === 'server_tool_use') input.onStep?.('Reading a page…')
       })
       const msg = await stream.finalMessage()
+      recordClaude(msg.model, msg.usage)
       if (msg.container?.id) container = msg.container.id
       for (const b of msg.content) {
         if (b.type === 'text') text += b.text
@@ -649,10 +657,16 @@ export interface StepAgentInput {
   readSignedIn?: FillInput['readSignedIn']
   onStep?: (s: string) => void
   signal?: AbortSignal
+  /** Model id: a Claude model, or a ChatGPT (OpenAI) one. Defaults to CLAUDE_MODEL. */
+  model?: string
 }
 
-/** One automated step with Claude: reads what it is given (and pages, searches, signed-in sites), returns its text. */
+/** One automated step with Claude or ChatGPT: reads what it is given (and pages, searches, signed-in sites), returns its text. */
 export async function runStepAgent(input: StepAgentInput): Promise<{ text: string; sources: WebSource[] }> {
+  const model = input.model || CLAUDE_MODEL
+  if (!model.startsWith('claude-')) return runOpenAIStepAgent(model, input)
+  // Haiku has no server-side fallback model; the others fall back on a refusal.
+  const fallback = model.startsWith('claude-haiku-') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
   const apiKey = getClaudeKey()
   if (!apiKey) throw new ClaudeKeyMissing()
   const { default: Anthropic } = await import('@anthropic-ai/sdk')
@@ -699,10 +713,9 @@ export async function runStepAgent(input: StepAgentInput): Promise<{ text: strin
       input.onStep?.(round ? 'Still working…' : 'Asking Claude…')
       const stream = client.beta.messages.stream(
         {
-          model: CLAUDE_MODEL,
+          model,
           max_tokens: 32000,
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
+          ...fallback,
           output_config: { effort: 'medium' },
           system: input.system,
           ...(tools.length ? { tools } : {}),
@@ -715,6 +728,7 @@ export async function runStepAgent(input: StepAgentInput): Promise<{ text: strin
         if (ev.type === 'content_block_start' && ev.content_block.type === 'server_tool_use') input.onStep?.(ev.content_block.name === 'web_search' ? 'Searching the web…' : 'Reading a page…')
       })
       const msg = await stream.finalMessage()
+      recordClaude(msg.model, msg.usage)
       if (msg.container?.id) container = msg.container.id
       for (const b of msg.content) {
         if (b.type === 'text') text += b.text

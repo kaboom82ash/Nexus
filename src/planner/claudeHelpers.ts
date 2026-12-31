@@ -10,6 +10,7 @@
  * The key stays in this browser; requests go straight to Anthropic.
  */
 import { CLAUDE_MODEL, ClaudeKeyMissing, getClaudeKey } from './claude'
+import { recordClaude } from './aiUsage'
 import { store } from './store'
 import { isOverdue, sortedProjects, workstreamsOf } from './actions'
 import { openOccurrences } from './routines'
@@ -65,6 +66,7 @@ export async function askClaude(input: AskInput): Promise<string> {
     )
     if (input.onText) stream.on('text', (_d, snap) => input.onText!(snap))
     const msg = await stream.finalMessage()
+    recordClaude(msg.model, msg.usage)
     if (msg.stop_reason === 'refusal') throw new Error('Claude declined this request.')
     const text = msg.content
       .filter((b): b is Extract<typeof b, { type: 'text' }> => b.type === 'text')

@@ -12,9 +12,10 @@ import { loginHelper, readLocalBytes, writeLocalBytes } from './files'
 import { recordFolderOf, recordWorkbook, routineSites, templateBytes, writeRecordCells } from './routineRecords'
 import { checkFor, periodKeyLabel, setStepState } from './routines'
 import { describeWorkbook, patchXlsx, readXlsx, writeXlsx, type CellValue, type ReadSheet } from './xlsx'
-import { CLAUDE_MODEL, parseFill, runStepAgent, type FillCell, type FillMaterial, type WebSource } from './claude'
+import { parseFill, runStepAgent, type FillCell, type FillMaterial, type WebSource } from './claude'
 import { docxTags, docxText, fillDocx, markdownToDocx } from './docx'
 import { fillPdf, markdownToPdf, pdfFields } from './pdf'
+import { defaultStepModel } from './aiModels'
 import type { RoutineItem, RoutineStep, StepAction, StepOutputKind, StepRun, TaskOutput } from './types'
 
 export const ACTION_LABEL: Record<StepAction, string> = {
@@ -56,7 +57,12 @@ export interface StepRunResult {
   result: StepResult
   sources: WebSource[]
   read: string[]
+  /** The model that made it. */
+  model: string
 }
+
+/** The model a step runs with: the one picked for this run, else the step's own, else the default. */
+export const stepModel = (step: RoutineStep, pick?: string | null) => pick || step.auto?.model || defaultStepModel()
 
 // ---- Result text kept in this browser ----------------------------------------------
 
@@ -117,7 +123,8 @@ export function stepNeedsFiles(step: RoutineStep): boolean {
   return !!step.auto?.inputs.some((i) => i.kind === 'askFile')
 }
 
-export async function runStep(item: RoutineItem, period: string, step: RoutineStep, opts: { files?: File[]; onStep?: (s: string) => void; signal?: AbortSignal } = {}): Promise<StepRunResult> {
+export async function runStep(item: RoutineItem, period: string, step: RoutineStep, opts: { files?: File[]; onStep?: (s: string) => void; signal?: AbortSignal; model?: string | null } = {}): Promise<StepRunResult> {
+  const model = stepModel(step, opts.model)
   const auto = step.auto
   if (!auto) throw new Error('This step is not automated.')
   const steps = item.steps ?? []
@@ -266,14 +273,15 @@ export async function runStep(item: RoutineItem, period: string, step: RoutineSt
     ...(loginSites.length && helper ? { loginSites, readSignedIn: (u, s) => helper.siteRead(u, s) } : {}),
     onStep: opts.onStep,
     signal: opts.signal,
+    model,
   })
   let result: StepResult
   try {
     result = parse(res.text)
   } catch {
-    throw new Error('Claude’s answer wasn’t in the expected shape. Try again, or simplify the notes.')
+    throw new Error('The answer wasn’t in the expected shape. Try again, simplify the notes, or pick another model.')
   }
-  return { result, sources: res.sources, read: [...read, ...res.sources.filter((s) => s.ok && s.url).map((s) => `page: ${s.url}`)].filter((v, i, a) => a.indexOf(v) === i) }
+  return { model, result, sources: res.sources, read: [...read, ...res.sources.filter((s) => s.ok && s.url).map((s) => `page: ${s.url}`)].filter((v, i, a) => a.indexOf(v) === i) }
 }
 
 // ---- Saving --------------------------------------------------------------------------
@@ -305,13 +313,13 @@ export async function saveStepResult(item: RoutineItem, period: string, step: Ro
   }
   cacheResult(item.id, period, step.id, resultText(r))
   const prev = checkFor(item.id, period)?.stepState?.[step.id]
-  const runLog: StepRun = { startedAt, endedAt: new Date().toISOString(), ok: true, read: run.read.slice(0, 30), outputName: output?.name ?? null, model: CLAUDE_MODEL }
+  const runLog: StepRun = { startedAt, endedAt: new Date().toISOString(), ok: true, read: run.read.slice(0, 30), outputName: output?.name ?? null, model: run.model }
   setStepState(item, period, step.id, { doneAt: prev?.doneAt ?? new Date().toISOString(), output: output ?? prev?.output ?? null, runs: [...(prev?.runs ?? []), runLog].slice(-5) }, `Ran “${step.title}”`)
   return output
 }
 
 /** Record a failed run in the step's log. */
-export function logStepFailure(item: RoutineItem, period: string, step: RoutineStep, startedAt: string, error: string) {
+export function logStepFailure(item: RoutineItem, period: string, step: RoutineStep, startedAt: string, error: string, model = stepModel(step)) {
   const prev = checkFor(item.id, period)?.stepState?.[step.id]
-  setStepState(item, period, step.id, { runs: [...(prev?.runs ?? []), { startedAt, endedAt: new Date().toISOString(), ok: false, error: error.slice(0, 300), model: CLAUDE_MODEL }].slice(-5) }, `“${step.title}” didn’t finish`)
+  setStepState(item, period, step.id, { runs: [...(prev?.runs ?? []), { startedAt, endedAt: new Date().toISOString(), ok: false, error: error.slice(0, 300), model }].slice(-5) }, `“${step.title}” didn’t finish`)
 }

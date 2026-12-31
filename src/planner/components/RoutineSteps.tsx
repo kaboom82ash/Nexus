@@ -3,6 +3,8 @@ import { store, newId, usePlanner } from '../store'
 import { checkFor, setStepState, stepProgress, toggleStep } from '../routines'
 import type { Contact, RoutineItem, RoutineStep } from '../types'
 import { StepAutoSetup, StepRunDialog, StepRunInfo } from './StepAuto'
+import { modelName } from '../aiModels'
+import { stepModel } from '../stepRunner'
 
 const StepDiagram = lazy(() => import('./StepDiagram').then((m) => ({ default: m.StepDiagram })))
 const VIEW_KEY = 'nexus.planner.stepsView'
@@ -146,7 +148,7 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
                   </span>
                 )}
                 {!editing && !readOnly && st.auto && (
-                  <button className="btn btn--sm" onClick={() => setRunFrom({ id: st.id, only: true })} title="Run this step with Claude">
+                  <button className="btn btn--sm" onClick={() => setRunFrom({ id: st.id, only: true })} title={`Run this step with ${modelName(stepModel(st))} (you can change the model before it starts)`}>
                     ▶ Run
                   </button>
                 )}

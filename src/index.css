@@ -785,3 +785,7 @@ a.btn {
   padding: 25vh 24px 0;
   text-align: center;
 }
+
+/* AI usage at the top of the Actions menu */
+.menu__usage { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; line-height: 1.35; }
+.menu__usage b { font-weight: 600; }
