@@ -635,8 +635,16 @@ the **Taskpad** (work mode):
   with and **Build out**: the steps are added, each prompt with the model you
   chose. A step with a prompt has **▶ Run**; its result stays in this browser
   and **↧ To notes** copies it into the task notes.
-- Then **Steps**, **Notes**, **⚙ Details** (project, status, priority, dates),
+- The model picked beside ✨ is the task's default: suggestions and every step
+  use it unless a step picks its own. Next to it, **🪙** shows the AI calls,
+  tokens and estimated cost for this task (and its routine).
+- Then **⚙ Details** (project, status, priority, dates), **Steps**, **Notes**,
   **Plan & reminders** and **Output**.
+- A step's result shows as an attachment: a file card (name, size, model, time)
+  that opens into a formatted view, with download as Markdown or Word, copy,
+  copy into the notes, and remove. Automated routine steps show their last
+  result the same way. The text stays in this browser.
+- Task steps and routine steps look and work the same.
 - Alongside (below, in the narrow task pane): **Recent notifications** for the
   task, its routine and its project, then Meetings, Bookmarks, Files, Contacts,
   Media & feeds, Emails, Dependencies and Calendar.
@@ -644,10 +652,13 @@ the **Taskpad** (work mode):
   everything about the routine: its history, hours, when, records, sites,
   output, prompt and notifications.
 - **⤢** in the task pane opens the task on the Now page in work mode.
-- A routine's editor is the same Taskpad: a routine kept as a repeating task
-  opens that task; a routine on its own shows its steps and notes for this
-  time, its routine and notification settings, its history, and the
-  project's sections alongside. Notifications can now belong to a routine.
+- A routine's page has a **routine header** on top: how often it comes up and
+  its notifications, with the rest of its settings (hours, records, sites,
+  output, prompt) folded under **⚙ More routine settings**. The Taskpad sits
+  below it: a routine kept as a repeating task shows that task's Taskpad; a
+  routine on its own shows its objective (with SMART and ✨ suggestions, which
+  add routine steps), its steps and notes for this time, each time's history,
+  and the project's sections alongside. Notifications can belong to a routine.
 
 **Adding a task** stays quick: title, an optional one-line objective, time,
 due date and priority, then **▶ Work now** (adds it, starts its timer and opens

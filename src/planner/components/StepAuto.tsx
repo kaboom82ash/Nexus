@@ -8,7 +8,8 @@ import { ModelSelect } from './ModelSelect'
 import { money, tokens } from '../aiUsage'
 import { recordFolderOf, routineSites } from '../routineRecords'
 import { checkFor, periodKeyLabel } from '../routines'
-import { ACTION_LABEL, OUTPUT_LABEL, logStepFailure, resultText, runStep, saveStepResult, stepModel, stepNeedsFiles, type StepRunResult } from '../stepRunner'
+import { ResultAttachment } from './Markdown'
+import { ACTION_LABEL, OUTPUT_LABEL, cachedResult, logStepFailure, resultText, runStep, saveStepResult, stepModel, stepNeedsFiles, type StepRunResult } from '../stepRunner'
 import { LinkFilePicker, type PickedFile } from './LinkFile'
 import { openFileRef } from './RoutineRecords'
 import type { RoutineItem, RoutineStep, StepAction, StepAuto, StepInput, StepOutputKind, TaskOutput } from '../types'
@@ -234,8 +235,10 @@ export function StepRunInfo({ item, period, step }: { item: RoutineItem; period:
   const nav = useNav()
   const s = checkFor(item.id, period)?.stepState?.[step.id]
   const last = s?.runs?.[s.runs.length - 1]
-  if (!last && !s?.output) return null
+  const text = cachedResult(item.id, period, step.id)
+  if (!last && !s?.output && !text) return null
   return (
+    <>
     <div className="sauto__info small">
       {last && (
         <span className={last.ok ? '' : 'warn-text'}>
@@ -253,6 +256,8 @@ export function StepRunInfo({ item, period, step }: { item: RoutineItem; period:
       )}
       {last?.read?.length ? <span className="dim" title={last.read.join('\n')}>read {last.read.length} source{last.read.length > 1 ? 's' : ''}</span> : null}
     </div>
+    {text && <ResultAttachment title={step.title} text={text} meta={last?.model ? modelName(last.model) : undefined} defaultOpen={false} />}
+    </>
   )
 }
 

@@ -924,7 +924,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
  * its own section; files, feeds, media, contacts, meetings, bookmarks, emails
  * and recent notifications sit alongside ("page") or below ("pane").
  */
-export function Taskpad({ taskId, mode, onCollapse, onClose, bar }: { taskId: string; mode: 'pane' | 'page'; onCollapse?: () => void; onClose?: () => void; bar?: React.ReactNode }) {
+export function Taskpad({ taskId, mode, onCollapse, onClose, bar, top }: { taskId: string; mode: 'pane' | 'page'; onCollapse?: () => void; onClose?: () => void; bar?: React.ReactNode; top?: React.ReactNode }) {
   const p = usePlanner()
   const nav = useNav()
   const task = p.get('tasks', taskId)
@@ -1031,22 +1031,12 @@ export function Taskpad({ taskId, mode, onCollapse, onClose, bar }: { taskId: st
 
       <div className="tpanel__body">
         {msg && <p className="settings__hint">{msg}</p>}
+        {top}
         {sec === 'do' && (
         <div className={`tpad tpad--${mode}`}>
         <div className="tpad__grid">
         <div className="tpad__main">
         <TaskObjective task={task} />
-        {show('details') && repeatRoutine && (repeatRoutine.steps?.length ?? 0) > 0 && (
-          <div className="tpanel__steps">
-            <div className="panel-sub">🔁 {periodKeyLabel(taskRoutinePeriod(task, repeatRoutine.cadence))}</div>
-            <RoutineSteps item={repeatRoutine} period={taskRoutinePeriod(task, repeatRoutine.cadence)} />
-          </div>
-        )}
-        <TaskSteps task={task} />
-        <section className="tpad__sec">
-          <div className="panel-sub">✎ Notes</div>
-          <InlineText multiline className="notes" value={task.notes} placeholder="Add notes (Ctrl+Enter to save)" onSave={(v) => set({ notes: v }, 'Edited notes')} />
-        </section>
         <button
           className="panel-sub panel-sub--toggle"
           aria-expanded={detailsOpen}
@@ -1213,6 +1203,16 @@ export function Taskpad({ taskId, mode, onCollapse, onClose, bar }: { taskId: st
           )
         })()}
         </>)}
+        {show('details') && repeatRoutine && (repeatRoutine.steps?.length ?? 0) > 0 && (
+          <section className="tpad__sec">
+            <RoutineSteps item={repeatRoutine} period={taskRoutinePeriod(task, repeatRoutine.cadence)} label={`Routine steps · ${periodKeyLabel(taskRoutinePeriod(task, repeatRoutine.cadence))}`} />
+          </section>
+        )}
+        <TaskSteps task={task} />
+        <section className="tpad__sec">
+          <div className="panel-sub">✎ Notes</div>
+          <InlineText multiline className="notes" value={task.notes} placeholder="Add notes (Ctrl+Enter to save)" onSave={(v) => set({ notes: v }, 'Edited notes')} />
+        </section>
 
         {show('when') && <TaskPlan task={task} onMsg={setMsg} />}
 
@@ -1232,9 +1232,13 @@ export function Taskpad({ taskId, mode, onCollapse, onClose, bar }: { taskId: st
           <section className="tpad__sec tpad__sec--routine" aria-label="Routine">
             <div className="panel-sub">🔁 {CADENCE_LABEL[task.recurrence]} routine</div>
             <TaskRoutineCard task={task} />
-            {repeatRoutine && <RoutineSettingsBlock item={repeatRoutine} />}
-            <div className="panel-sub">🔔 Notifications</div>
-            <TaskReminders taskId={task.id} projectId={task.projectId} title={task.title} />
+            {!top && repeatRoutine && <RoutineSettingsBlock item={repeatRoutine} />}
+            {!top && (
+              <>
+                <div className="panel-sub">🔔 Notifications</div>
+                <TaskReminders taskId={task.id} projectId={task.projectId} title={task.title} />
+              </>
+            )}
           </section>
         )}
         </div>

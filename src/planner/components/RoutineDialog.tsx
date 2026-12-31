@@ -4,7 +4,7 @@ import { SaveRoutineTemplate } from './Templates'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Modal } from '../../components/Modal'
 import { store, usePlanner } from '../store'
-import { sortedProjects, workstreamsOf } from '../actions'
+import { setTaskRepeat, sortedProjects, workstreamsOf } from '../actions'
 import { formatHours, todayStr } from '../dates'
 import { InlineText, Segmented, useNav } from '../ui'
 import { RoutinePromptDialog } from './RoutinePrompt'
@@ -35,7 +35,8 @@ import {
   type Occurrence,
 } from '../routines'
 import { periodKey } from '../dates'
-import type { RoutineCheck, RoutineItem, RoutineOutputKind } from '../types'
+import type { RoutineCheck, RoutineItem, RoutineOutputKind, Task } from '../types'
+import { RoutineObjective } from './TaskpadParts'
 import { RoutineSteps } from './RoutineSteps'
 import { Taskpad, RecentNotifications } from './TaskPanel'
 import { TaskReminders } from './Notifications'
@@ -81,6 +82,21 @@ export function WorkTimes({ ch, running }: { ch: RoutineCheck; running: boolean 
 function hoursValue(v: string): number | null {
   const n = Number(v)
   return v.trim() === '' || !Number.isFinite(n) || n < 0 ? null : Math.round(n * 100) / 100
+}
+
+/** An occurrence's steps: a progress line that opens the full list (the Taskpad shows this time's steps above). */
+function OccSteps({ item, period }: { item: RoutineItem; period: string }) {
+  const [open, setOpen] = useState(false)
+  const pr = stepProgress(item, checkFor(item.id, period))
+  if (!pr.of) return null
+  return (
+    <div className="occ__steps">
+      <button className="btn btn--sm btn--ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+        ☑ {pr.done} of {pr.of} steps {open ? '▾' : '▸'}
+      </button>
+      {open && <RoutineSteps item={item} period={period} />}
+    </div>
+  )
 }
 
 /** One occurrence of a routine, tracked like a task: status, hours, notes and its output. */
@@ -152,7 +168,7 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
         )}
       </div>
       {(ch?.startedAt || ch?.completedAt) && <WorkTimes ch={ch} running={running} />}
-      <RoutineSteps item={item} period={occ.period} />
+      <OccSteps item={item} period={occ.period} />
       <div className="occ__grid">
         <label className="occ__field">
           <span>Hours spent</span>
@@ -261,7 +277,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
     return createPortal(
       <Modal onClose={onClose} wide>
         <div className="rdlg rdlg--pad">
-          <Taskpad taskId={linkedTask.id} mode="page" onClose={onClose} />
+          <Taskpad taskId={linkedTask.id} mode="page" onClose={onClose} top={<RoutineHeader item={item} task={linkedTask} />} />
         </div>
       </Modal>,
       document.body,
@@ -281,6 +297,53 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
  * this time, then its routine and notification settings, then its history;
  * the project's files, contacts, meetings, bookmarks and media alongside.
  */
+
+const MORE_KEY = 'nexus.planner.routineMore'
+/**
+ * The top of a routine's page: how often it comes up and its notifications,
+ * with the rest of its settings (hours, records, sites, output, prompt) folded
+ * underneath. The Taskpad sits below it.
+ */
+export function RoutineHeader({ item, task }: { item: RoutineItem; task?: Task }) {
+  const [more, setMoreState] = useState(() => localStorage.getItem(MORE_KEY) === '1')
+  const setMore = (v: boolean) => {
+    localStorage.setItem(MORE_KEY, v ? '1' : '0')
+    setMoreState(v)
+  }
+  return (
+    <section className="rhead" aria-label="Routine settings">
+      <div className="rhead__cols">
+        <div className="rhead__col">
+          <div className="panel-sub">🔁 Frequency</div>
+          {task && (
+            <Segmented
+              value={task.recurrence}
+              onChange={(v) => setTaskRepeat(task, v)}
+              options={[
+                { value: 'daily', label: 'Daily' },
+                { value: 'weekly', label: 'Weekly' },
+                { value: 'monthly', label: 'Monthly' },
+                { value: 'quarterly', label: 'Qtr' },
+                { value: 'yearly', label: 'Yearly' },
+                { value: 'none', label: 'Stop repeating' },
+              ]}
+            />
+          )}
+          <RoutineWhenEditor item={item} locked={!!task} />
+        </div>
+        <div className="rhead__col">
+          <div className="panel-sub">🔔 Notifications</div>
+          <TaskReminders taskId={task?.id} routineId={task ? undefined : item.id} projectId={task?.projectId ?? item.projectId ?? null} title={task?.title ?? item.title} />
+        </div>
+      </div>
+      <button className="panel-sub panel-sub--toggle" aria-expanded={more} onClick={() => setMore(!more)}>
+        ⚙ More routine settings <span className="small dim">hours, records, sites, output, prompt</span> <span className="dim">{more ? '▾' : '▸'}</span>
+      </button>
+      {more && <RoutineSettingsBlock item={item} noWhen />}
+    </section>
+  )
+}
+
 export function RoutinePad({ item, period: periodIn, onClose, bar }: { item: RoutineItem; period?: string; onClose?: () => void; bar?: ReactNode }) {
   const p = usePlanner()
   const [promptFor, setPromptFor] = useState<string | null>(null)
@@ -322,11 +385,12 @@ export function RoutinePad({ item, period: periodIn, onClose, bar }: { item: Rou
           </button>
         )}
       </header>
+      <RoutineHeader item={item} />
       <div className="tpad__grid">
         <div className="tpad__main">
+          <RoutineObjective item={item} />
           <section className="tpad__sec">
-            <div className="panel-sub">☑ Steps · {periodKeyLabel(period)}</div>
-            {(item.steps?.length ?? 0) > 0 ? <RoutineSteps item={item} period={period} /> : <p className="small dim">No steps yet. Add them under Routine below, or with ✨ Steps in the routine’s prompt.</p>}
+            <RoutineSteps item={item} period={period} label={`Steps · ${periodKeyLabel(period)}`} />
           </section>
           <section className="tpad__sec">
             <div className="panel-sub">✎ Notes for this time</div>
@@ -338,14 +402,6 @@ export function RoutinePad({ item, period: periodIn, onClose, bar }: { item: Rou
               aria-label="Notes"
               onBlur={(e) => e.target.value.trim() !== (ch?.notes ?? '') && setOccurrence(item, period, { notes: e.target.value.trim() || null })}
             />
-          </section>
-          <section className="tpad__sec tpad__sec--routine">
-            <div className="panel-sub">🔁 Routine</div>
-            <RoutineSettings item={item} onPrompt={() => setPromptFor(period)} onSetup={() => setSetup(true)} />
-          </section>
-          <section className="tpad__sec">
-            <div className="panel-sub">🔔 Notifications</div>
-            <TaskReminders routineId={item.id} projectId={item.projectId ?? null} title={item.title} />
           </section>
           <section className="tpad__sec">
             <div className="panel-sub">🕘 Each time</div>
@@ -387,7 +443,7 @@ export function RoutinePad({ item, period: periodIn, onClose, bar }: { item: Rou
 }
 
 /** A routine's settings: workstream, hours, when, records, sites, output, prompt. Shared by the routine pad and a task's routine section. */
-export function RoutineSettings({ item, onPrompt, onSetup }: { item: RoutineItem; onPrompt: () => void; onSetup: () => void }) {
+export function RoutineSettings({ item, onPrompt, onSetup, noWhen }: { item: RoutineItem; onPrompt: () => void; onSetup: () => void; noWhen?: boolean }) {
   const p = usePlanner()
   const nav = useNav()
   const project = item.projectId ? p.get('projects', item.projectId) : undefined
@@ -441,7 +497,7 @@ export function RoutineSettings({ item, onPrompt, onSetup }: { item: RoutineItem
               }}
             />
           </label>
-          <RoutineWhenEditor item={item} locked={!!linkedTask} />
+          {!noWhen && <RoutineWhenEditor item={item} locked={!!linkedTask} />}
           <RoutineRecordsSetup item={item} />
           <RoutineSites item={item} />
           <div className="occ__field">
@@ -503,12 +559,12 @@ export function RoutineSettings({ item, onPrompt, onSetup }: { item: RoutineItem
 }
 
 /** The routine settings with their own prompt and worksheet dialogs, for a task's routine section. */
-export function RoutineSettingsBlock({ item }: { item: RoutineItem }) {
+export function RoutineSettingsBlock({ item, noWhen }: { item: RoutineItem; noWhen?: boolean }) {
   const [promptFor, setPromptFor] = useState<string | null>(null)
   const [setup, setSetup] = useState(false)
   return (
     <>
-      <RoutineSettings item={item} onPrompt={() => setPromptFor(openOccurrences(item)[0]?.period ?? periodKey(item.cadence))} onSetup={() => setSetup(true)} />
+      <RoutineSettings item={item} noWhen={noWhen} onPrompt={() => setPromptFor(openOccurrences(item)[0]?.period ?? periodKey(item.cadence))} onSetup={() => setSetup(true)} />
       {promptFor && createPortal(<RoutinePromptDialog itemId={item.id} period={promptFor} onClose={() => setPromptFor(null)} />, document.body)}
       {setup && createPortal(<WorksheetSetup item={item} onClose={() => setSetup(false)} />, document.body)}
     </>

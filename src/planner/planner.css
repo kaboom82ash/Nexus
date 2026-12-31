@@ -10515,3 +10515,44 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 }
 .modal__panel--wide input[type='checkbox'] { width: 17px; height: 17px; accent-color: var(--accent); }
 .modal__panel--wide input:focus, .modal__panel--wide select:focus, .modal__panel--wide textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+/* One step-list look for tasks and routines. */
+.tpad__sec .rsteps { padding: 0; border: 0; background: none; margin: 0; gap: 4px; }
+.rsteps__head .rsteps__title { margin: 0; }
+.rsteps__head .pl-seg { transform: scale(.9); transform-origin: left center; }
+.rstep, .tstep { border-radius: 8px; padding: 2px 4px; }
+.rstep:hover, .tstep:hover { background: var(--bg-elev-2); }
+.rstep__row, .tstep__row { min-height: 34px; }
+.rstep__row input[type=checkbox], .tstep__row input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+.tstep.is-done .tstep__row, .rstep.is-done .rstep__title { text-decoration: line-through; opacity: .6; }
+.rsteps__add input, .tpad__sec > .addrow { width: 100%; border-style: dashed !important; background: transparent !important; min-height: 36px; }
+.occ__steps { display: flex; flex-direction: column; gap: 4px; }
+.taiuse { white-space: nowrap; }
+/* A run's result, shown as an attachment. */
+.ratt { margin: 4px 0 6px 26px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-elev); overflow: hidden; }
+.ratt__card { display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+.ratt__icon { font-size: 20px; }
+.ratt__name { display: flex; flex-direction: column; align-items: flex-start; background: none; border: 0; padding: 0; color: var(--text); cursor: pointer; text-align: left; font: inherit; min-width: 0; }
+.ratt__name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.ratt__view { border-top: 1px solid var(--border); padding: 10px 14px; max-height: 420px; overflow: auto; background: var(--bg); }
+.md { font-size: 14px; line-height: 1.55; color: var(--text); }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h2, .md h3, .md h4 { margin: 14px 0 6px; line-height: 1.3; }
+.md h2 { font-size: 17px; } .md h3 { font-size: 15px; } .md h4 { font-size: 14px; }
+.md p { margin: 6px 0; }
+.md ul, .md ol { margin: 6px 0; padding-left: 22px; }
+.md li { margin: 2px 0; }
+.md code { background: var(--bg-elev-2); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+.md pre { background: var(--bg-elev-2); padding: 8px 10px; border-radius: 8px; overflow: auto; font-size: 13px; }
+.md blockquote { margin: 6px 0; padding: 4px 10px; border-left: 3px solid var(--accent); color: var(--text-dim); }
+.md table { border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+.md th, .md td { border: 1px solid var(--border); padding: 4px 8px; text-align: left; vertical-align: top; }
+.md th { background: var(--bg-elev-2); }
+.md a { color: var(--accent); }
+/* Routine header above the Taskpad. */
+.rhead { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; margin-bottom: 14px; border-radius: 12px; border: 1px solid var(--border); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.rhead__cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.rhead__col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+@media (max-width: 900px) { .rhead__cols { grid-template-columns: 1fr; } }
+.tpanel:not(.tpanel--page) .rhead__cols { grid-template-columns: 1fr; }
+.rhead .pl-seg { flex-wrap: wrap; height: auto; border-radius: 14px; }

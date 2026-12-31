@@ -203,6 +203,8 @@ export interface Task extends Base {
   objective?: string | null
   /** The SMART parts the objective was built from. */
   smart?: SmartParts | null
+  /** The AI model this task's suggestions and steps use unless a step picks its own. */
+  aiModel?: string | null
 }
 
 export interface Contact extends Base {
@@ -255,6 +257,11 @@ export interface RoutineSession extends Base {
 }
 
 export interface RoutineItem extends Base {
+  /** What done looks like each time. */
+  objective?: string | null
+  smart?: SmartParts | null
+  /** The AI model its suggestions and new automated steps use. */
+  aiModel?: string | null
   /** null/undefined = a personal routine; otherwise the project it belongs to. */
   projectId?: string | null
   cadence: Cadence

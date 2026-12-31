@@ -4,7 +4,9 @@ import { runStepAgent } from '../claude'
 import { defaultStepModel, hasKeyFor, keyHint, modelName } from '../aiModels'
 import { InlineText } from '../ui'
 import { ModelSelect } from './ModelSelect'
-import type { SmartParts, Subtask, Task } from '../types'
+import type { RoutineItem, RoutineStep, SmartParts, Subtask, Task } from '../types'
+import { allInput, money, sum, tokens, type AiTag } from '../aiUsage'
+import { ResultAttachment } from './Markdown'
 
 const SMART: { key: keyof SmartParts; letter: string; label: string; hint: string }[] = [
   { key: 'specific', letter: 'S', label: 'Specific', hint: 'What exactly will be done, and by whom?' },
@@ -71,20 +73,56 @@ function taskBrief(task: Task): string {
     .join('\n')
 }
 
+/** AI calls made for this task or routine: count, tokens and estimated cost. */
+export function AiUsageLine({ taskId, routineId }: { taskId?: string | null; routineId?: string | null }) {
+  const p = usePlanner()
+  const calls = p.list('aiCalls').filter((c) => (taskId && c.taskId === taskId) || (routineId && c.routineId === routineId))
+  if (!calls.length) return <span className="small dim taiuse">No AI used yet</span>
+  const t = sum(calls)
+  return (
+    <span className="small dim taiuse" title={`Input ${tokens(allInput(t))} tokens · output ${tokens(t.outputTokens)} tokens${t.unpriced ? ` · ${t.unpriced} call(s) without a price` : ''}`}>
+      🪙 {t.calls} AI call{t.calls === 1 ? '' : 's'} · {tokens(allInput(t) + t.outputTokens)} tokens · {money(t.usd)}
+    </span>
+  )
+}
+
+export interface SuggestedStep {
+  title: string
+  prompt: string | null
+}
+
 /**
- * The task's objective: type it, or build it with the SMART helper. ✨ Suggest
- * asks the chosen model for steps, prompts and tips; ticked ones are added as
- * steps, each with its prompt and model, ready to run.
+ * An objective: type it, or build it with the SMART helper. The model picked
+ * here is the default for its suggestions and steps. ✨ Suggest asks that model
+ * for steps, prompts and tips; ticked ones are built out as steps.
  */
-export function TaskObjective({ task }: { task: Task }) {
+export function ObjectiveBox({
+  value,
+  smart: smartIn,
+  model,
+  onPatch,
+  brief,
+  usage,
+  usageIds,
+  onSteps,
+  stepsWord = 'steps',
+}: {
+  value: string | null | undefined
+  smart: SmartParts | null | undefined
+  model: string | null | undefined
+  onPatch: (c: { objective?: string | null; smart?: SmartParts | null; aiModel?: string | null }, label: string) => void
+  brief: () => string
+  usage: AiTag
+  usageIds: { taskId?: string | null; routineId?: string | null }
+  onSteps: (steps: SuggestedStep[], model: string | null, objective: string | null) => void
+  stepsWord?: string
+}) {
   const [smartOpen, setSmartOpen] = useState(false)
-  const [smart, setSmart] = useState<SmartParts>(task.smart ?? EMPTY_SMART)
-  const [model, setModel] = useState<string | null>(null)
+  const [smart, setSmart] = useState<SmartParts>(smartIn ?? EMPTY_SMART)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [sug, setSug] = useState<Suggestion | null>(null)
   const [pick, setPick] = useState<Set<string>>(new Set())
-  const set = (c: Partial<Task>, label = 'Edited objective') => store.patch('tasks', task.id, c, label)
   const useModel = model || defaultStepModel()
 
   const suggest = async () => {
@@ -95,17 +133,17 @@ export function TaskObjective({ task }: { task: Task }) {
     try {
       const res = await runStepAgent({
         system:
-          'You help someone plan one task in their planner. Be concrete and short. Steps are things a person does, in order, each a few words. A step gets a prompt only when an AI model could do or draft that step; the prompt is written to the model, in plain words, and says what to produce.',
-        text: `${taskBrief(task)}\n\nSuggest: a sharper one-sentence SMART objective (specific, measurable, achievable, relevant, time-bound), 3 to 8 steps to reach it, up to 4 standalone prompts that would help (research, drafting, checking), and up to 3 short tips.\nReply with JSON only, no code fences: {"objective":"...","subtasks":[{"title":"...","prompt":"... or empty"}],"prompts":[{"title":"...","prompt":"..."}],"tips":["..."]}`,
+          'You help someone plan work in their planner. Be concrete and short. Steps are things a person does, in order, each a few words. A step gets a prompt only when an AI model could do or draft that step; the prompt is written to the model, in plain words, and says what to produce.',
+        text: `${brief()}\n\nSuggest: a sharper one-sentence SMART objective (specific, measurable, achievable, relevant, time-bound), 3 to 8 steps to reach it, up to 4 standalone prompts that would help (research, drafting, checking), and up to 3 short tips.\nReply with JSON only, no code fences: {"objective":"...","subtasks":[{"title":"...","prompt":"... or empty"}],"prompts":[{"title":"...","prompt":"..."}],"tips":["..."]}`,
         materials: [],
         pages: [],
         search: false,
         model: useModel,
-        usage: { feature: 'Taskpad suggest', label: task.title, taskId: task.id, projectId: task.projectId },
+        usage: { feature: 'Taskpad suggest', ...usage },
       })
       const s = parseSuggestion(res.text)
       setSug(s)
-      setPick(new Set([...s.subtasks.map((_, i) => `s${i}`), ...(s.objective && !task.objective?.trim() ? ['obj'] : [])]))
+      setPick(new Set([...s.subtasks.map((_, i) => `s${i}`), ...(s.objective && !value?.trim() ? ['obj'] : [])]))
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
@@ -115,17 +153,15 @@ export function TaskObjective({ task }: { task: Task }) {
 
   const accept = () => {
     if (!sug) return
-    const steps: Subtask[] = [
-      ...sug.subtasks.filter((_, i) => pick.has(`s${i}`)).map((x) => ({ id: newId(), title: x.title, done: false, ...(x.prompt.trim() ? { prompt: x.prompt.trim(), model } : {}) })),
-      ...sug.prompts.filter((_, i) => pick.has(`p${i}`)).map((x) => ({ id: newId(), title: x.title, done: false, prompt: x.prompt, model })),
+    const steps: SuggestedStep[] = [
+      ...sug.subtasks.filter((_, i) => pick.has(`s${i}`)).map((x) => ({ title: x.title, prompt: x.prompt.trim() || null })),
+      ...sug.prompts.filter((_, i) => pick.has(`p${i}`)).map((x) => ({ title: x.title, prompt: x.prompt })),
     ]
-    store.transact('Built steps with AI', () => {
-      if (pick.has('obj') && sug.objective) set({ objective: sug.objective })
-      if (steps.length) set({ subtasks: [...task.subtasks, ...steps] }, 'Added steps')
-    })
+    onSteps(steps, model ?? null, pick.has('obj') && sug.objective ? sug.objective : null)
     setSug(null)
   }
   const toggle = (k: string) => setPick((s) => (s.has(k) ? new Set([...s].filter((x) => x !== k)) : new Set([...s, k])))
+  const n = [...pick].filter((k) => k !== 'obj').length
 
   return (
     <section className="tpad__sec tobj" aria-label="Objective">
@@ -136,7 +172,7 @@ export function TaskObjective({ task }: { task: Task }) {
           SMART
         </button>
       </div>
-      <InlineText multiline className="tobj__text" value={task.objective ?? ''} placeholder="What does done look like? (Ctrl+Enter to save)" onSave={(v) => set({ objective: v.trim() || null })} />
+      <InlineText multiline className="tobj__text" value={value ?? ''} placeholder="What does done look like? (Ctrl+Enter to save)" onSave={(v) => onPatch({ objective: v.trim() || null }, 'Edited objective')} />
       {smartOpen && (
         <div className="tsmart">
           {SMART.map((f) => (
@@ -158,7 +194,7 @@ export function TaskObjective({ task }: { task: Task }) {
               className="btn btn--sm btn--primary"
               disabled={!smartSentence(smart)}
               onClick={() => {
-                set({ objective: smartSentence(smart), smart })
+                onPatch({ objective: smartSentence(smart), smart }, 'Set SMART objective')
                 setSmartOpen(false)
               }}
             >
@@ -168,10 +204,11 @@ export function TaskObjective({ task }: { task: Task }) {
         </div>
       )}
       <div className="row wrap tobj__ai">
-        <button className="btn btn--sm" disabled={busy} onClick={suggest} title="Suggest steps, prompts and tips for this objective">
+        <button className="btn btn--sm" disabled={busy} onClick={suggest} title={`Suggest steps, prompts and tips with ${modelName(useModel)}`}>
           {busy ? '✨ Thinking…' : '✨ Suggest steps & prompts'}
         </button>
-        <ModelSelect value={model} onChange={setModel} allowDefault label="Model for suggestions and steps" />
+        <ModelSelect value={model} onChange={(id) => onPatch({ aiModel: id }, 'Changed AI model')} allowDefault label="Default model for suggestions and steps" defaultLabel="Settings default" />
+        <AiUsageLine {...usageIds} />
       </div>
       {err && <p className="warn-text small">{err}</p>}
       {sug && (
@@ -214,10 +251,10 @@ export function TaskObjective({ task }: { task: Task }) {
           )}
           <div className="row wrap">
             <button className="btn btn--sm btn--primary" disabled={!pick.size} onClick={accept}>
-              Build out {[...pick].filter((k) => k !== 'obj').length || ''} step{[...pick].filter((k) => k !== 'obj').length === 1 ? '' : 's'}
+              Build out {n || ''} {n === 1 ? stepsWord.replace(/s$/, '') : stepsWord}
               {pick.has('obj') ? ' + objective' : ''}
             </button>
-            <span className="small dim">Steps with a prompt run on {modelName(useModel)}; you can change each one’s model.</span>
+            <span className="small dim">Steps with a prompt run on {modelName(useModel)} unless you pick another for a step.</span>
             <span className="grow" />
             <button className="btn btn--sm btn--ghost" onClick={() => setSug(null)}>
               Dismiss
@@ -229,8 +266,75 @@ export function TaskObjective({ task }: { task: Task }) {
   )
 }
 
+/** A suggested step as a routine step: one with a prompt runs with AI and writes Markdown. */
+export function toRoutineStep(x: SuggestedStep, model: string | null, fromTask: boolean): RoutineStep {
+  return {
+    id: newId(),
+    title: x.title,
+    ...(x.prompt
+      ? { auto: { inputs: [{ id: newId(), kind: fromTask ? ('taskNotes' as const) : ('text' as const), ...(fromTask ? {} : { text: '' }) }], action: 'summarise' as const, prompt: x.prompt, output: 'md' as const, model } }
+      : {}),
+  }
+}
+
+/** The task's objective. For a routine task, built-out steps go on the routine (they come back each time). */
+export function TaskObjective({ task }: { task: Task }) {
+  const routine = task.routineId ? store.get('routineItems', task.routineId) : undefined
+  return (
+    <ObjectiveBox
+      value={task.objective}
+      smart={task.smart}
+      model={task.aiModel}
+      onPatch={(c, label) => store.patch('tasks', task.id, c, label)}
+      brief={() => taskBrief(task)}
+      usage={{ label: task.title, taskId: task.id, projectId: task.projectId, routineId: task.routineId ?? null }}
+      usageIds={{ taskId: task.id, routineId: task.routineId ?? null }}
+      onSteps={(steps, model, objective) =>
+        store.transact('Built steps with AI', () => {
+          if (objective) store.patch('tasks', task.id, { objective }, 'Set objective')
+          if (!steps.length) return
+          if (routine) store.patch('routineItems', routine.id, { steps: [...(routine.steps ?? []), ...steps.map((x) => toRoutineStep(x, model, true))] }, 'Added routine steps')
+          else store.patch('tasks', task.id, { subtasks: [...task.subtasks, ...steps.map((x) => ({ id: newId(), title: x.title, done: false, ...(x.prompt ? { prompt: x.prompt, model } : {}) }))] }, 'Added steps')
+        })
+      }
+    />
+  )
+}
+
+/** A routine's objective, for a routine with no task. */
+export function RoutineObjective({ item }: { item: RoutineItem }) {
+  const pr = item.projectId ? store.get('projects', item.projectId) : undefined
+  return (
+    <ObjectiveBox
+      value={item.objective}
+      smart={item.smart}
+      model={item.aiModel}
+      onPatch={(c, label) => store.patch('routineItems', item.id, c, label)}
+      brief={() =>
+        [
+          `Routine (${item.cadence}): ${item.title}`,
+          pr ? `Project: ${pr.name}` : '',
+          item.objective?.trim() ? `Objective each time: ${item.objective.trim()}` : '',
+          item.steps?.length ? `Steps so far:\n${item.steps.map((s) => `- ${s.title}`).join('\n')}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
+      }
+      usage={{ label: item.title, routineId: item.id, projectId: item.projectId ?? null }}
+      usageIds={{ routineId: item.id }}
+      onSteps={(steps, model, objective) =>
+        store.transact('Built steps with AI', () => {
+          if (objective) store.patch('routineItems', item.id, { objective }, 'Set objective')
+          if (steps.length) store.patch('routineItems', item.id, { steps: [...(item.steps ?? []), ...steps.map((x) => toRoutineStep(x, model, false))] }, 'Added routine steps')
+        })
+      }
+    />
+  )
+}
+
 // A step's last result stays in this browser only.
 const resultKey = (taskId: string, subId: string) => `nexus.planner.subResult.${taskId}.${subId}`
+const metaKey = (taskId: string, subId: string) => `nexus.planner.subResultMeta.${taskId}.${subId}`
 
 /** The task's steps: tick them off; a step with a prompt can run on its model. */
 export function TaskSteps({ task }: { task: Task }) {
@@ -244,7 +348,7 @@ export function TaskSteps({ task }: { task: Task }) {
   const done = task.subtasks.filter((s) => s.done).length
 
   const run = async (s: Subtask) => {
-    const m = s.model || defaultStepModel()
+    const m = s.model || task.aiModel || defaultStepModel()
     if (!hasKeyFor(m)) return setErr(keyHint(m))
     setBusy(s.id)
     setErr('')
@@ -259,6 +363,7 @@ export function TaskSteps({ task }: { task: Task }) {
         usage: { feature: 'Taskpad step', label: `${task.title} · ${s.title}`, taskId: task.id, projectId: task.projectId },
       })
       localStorage.setItem(resultKey(task.id, s.id), res.text)
+      localStorage.setItem(metaKey(task.id, s.id), `${modelName(m)} · ${new Date().toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`)
       setOpen(s.id)
       bump((n) => n + 1)
     } catch (e) {
@@ -284,7 +389,7 @@ export function TaskSteps({ task }: { task: Task }) {
                 <InlineText value={s.title} onSave={(v) => (v ? patchSub(s.id, { title: v }) : set(task.subtasks.filter((x) => x.id !== s.id), 'Removed step'))} />
                 <span className="grow" />
                 {s.prompt && (
-                  <button className="btn btn--sm" disabled={busy === s.id} onClick={() => run(s)} title={`Run this step’s prompt on ${modelName(s.model || defaultStepModel())}`}>
+                  <button className="btn btn--sm" disabled={busy === s.id} onClick={() => run(s)} title={`Run this step’s prompt on ${modelName(s.model || task.aiModel || defaultStepModel())}`}>
                     {busy === s.id ? '…' : '▶ Run'}
                   </button>
                 )}
@@ -296,22 +401,23 @@ export function TaskSteps({ task }: { task: Task }) {
                 <div className="tstep__more">
                   <textarea rows={3} defaultValue={s.prompt ?? ''} placeholder="What should the AI do for this step?" aria-label="Prompt" onBlur={(e) => e.target.value.trim() !== (s.prompt ?? '') && patchSub(s.id, { prompt: e.target.value.trim() || null }, 'Edited step prompt')} />
                   <div className="row wrap">
-                    <ModelSelect value={s.model} onChange={(id) => patchSub(s.id, { model: id }, 'Changed step model')} allowDefault label="Model for this step" />
-                    {result && (
-                      <button
-                        className="btn btn--sm btn--ghost"
-                        onClick={() => {
-                          set(task.subtasks, 'Kept result')
-                          store.patch('tasks', task.id, { notes: `${task.notes ? `${task.notes}\n\n` : ''}${s.title}:\n${result}` }, 'Added step result to notes')
-                        }}
-                        title="Copy the result into the task notes"
-                      >
-                        ↧ To notes
-                      </button>
-                    )}
+                    <ModelSelect value={s.model} onChange={(id) => patchSub(s.id, { model: id }, 'Changed step model')} allowDefault label="Model for this step" defaultId={task.aiModel} defaultLabel={task.aiModel ? 'Task model' : 'Default'} />
                   </div>
-                  {result && <pre className="tstep__result">{result}</pre>}
                 </div>
+              )}
+              {result && (
+                <ResultAttachment
+                  title={s.title}
+                  text={result}
+                  meta={localStorage.getItem(metaKey(task.id, s.id)) ?? undefined}
+                  defaultOpen={isOpen}
+                  onToNotes={() => store.patch('tasks', task.id, { notes: `${task.notes ? `${task.notes}\n\n` : ''}${s.title}:\n${result}` }, 'Added step result to notes')}
+                  onRemove={() => {
+                    localStorage.removeItem(resultKey(task.id, s.id))
+                    localStorage.removeItem(metaKey(task.id, s.id))
+                    bump((n) => n + 1)
+                  }}
+                />
               )}
             </li>
           )

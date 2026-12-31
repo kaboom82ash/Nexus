@@ -17,7 +17,7 @@ const saveSteps = (item: RoutineItem, steps: RoutineStep[], label: string) => st
  * changes the list itself (for every occurrence): add, rename, reorder,
  * delete, and set what each step holds.
  */
-export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; period: string; readOnly?: boolean }) {
+export function RoutineSteps({ item, period, readOnly, label = 'Steps' }: { item: RoutineItem; period: string; readOnly?: boolean; label?: string }) {
   const p = usePlanner()
   const ch = checkFor(item.id, period)
   const steps = item.steps ?? []
@@ -54,17 +54,10 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
   return (
     <div className={`rsteps ${editing ? 'is-editing' : ''}`}>
       <div className="rsteps__head">
-        <span className="rsteps__title">☑ Steps</span>
-        {prog.of > 0 && (
-          <>
-            <span className="small dim">
-              {prog.done} of {prog.of} done
-            </span>
-            <span className="rsteps__bar" aria-hidden>
-              <span style={{ width: `${(prog.done / prog.of) * 100}%` }} />
-            </span>
-          </>
-        )}
+        <span className="panel-sub rsteps__title">
+          ☑ {label}
+          {prog.of > 0 ? ` · ${prog.done} of ${prog.of} done` : ''}
+        </span>
         {steps.length > 0 && !editing && (
           <span className="pl-seg rsteps__view" role="tablist" aria-label="Show steps as">
             <button role="tab" aria-selected={view === 'list'} className={`pl-seg__btn ${view === 'list' ? 'is-on' : ''}`} onClick={() => setView('list')}>
@@ -82,7 +75,7 @@ export function RoutineSteps({ item, period, readOnly }: { item: RoutineItem; pe
         )}
         {!readOnly && (
           <button className={`btn btn--sm ${editing ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setEditing(!editing)} aria-pressed={editing}>
-            {editing ? 'Done editing' : '✏ Edit steps'}
+            {editing ? 'Done editing' : '✏ Edit'}
           </button>
         )}
       </div>
