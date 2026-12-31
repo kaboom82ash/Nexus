@@ -204,14 +204,44 @@ interface GmailPart {
   parts?: GmailPart[]
 }
 
-export async function getThread(id: string, interactive = false, account?: string): Promise<ThreadSummary> {
+/**
+ * Emails already read this session, kept in memory only (never saved): a
+ * thread is fetched again only when Gmail says it changed (its historyId).
+ */
+const threadMemo = new Map<string, { history: string; t: ThreadSummary }>()
+const THREAD_MEMO_MAX = 600
+function rememberThread(key: string, history: string, t: ThreadSummary) {
+  threadMemo.delete(key)
+  threadMemo.set(key, { history, t })
+  if (threadMemo.size > THREAD_MEMO_MAX) threadMemo.delete(threadMemo.keys().next().value as string)
+}
+
+/** Runs fn over items with at most `limit` running at once, keeping their order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length)
+  let i = 0
+  const worker = async () => {
+    while (i < items.length) {
+      const n = i++
+      out[n] = await fn(items[n])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return out
+}
+
+export async function getThread(id: string, interactive = false, account?: string, history?: string): Promise<ThreadSummary> {
   if (account === PRIMARY) account = undefined
+  const key = `${account ?? PRIMARY}|${id}`
+  const memo = threadMemo.get(key)
+  if (memo && history && memo.history === history) return memo.t
   if (googleMock()) {
     const m = MOCK_THREADS.find((x) => x.id === id.split('~')[0]) ?? MOCK_THREADS[0]
     return { ...m, id, messageCount: 3, ...(account ? { account } : {}) }
   }
   const t = await gfetch<{
     id: string
+    historyId?: string
     messages: {
       id: string
       snippet: string
@@ -245,7 +275,7 @@ export async function getThread(id: string, interactive = false, account?: strin
     }
   }
   for (const m of t.messages) walk(m.payload.parts)
-  return {
+  const summary: ThreadSummary = {
     id: t.id,
     subject: header(first, 'Subject') || '(no subject)',
     from: from.name,
@@ -259,6 +289,8 @@ export async function getThread(id: string, interactive = false, account?: strin
     messageCount: t.messages.length,
     ...(account ? { account } : {}),
   }
+  if (t.historyId) rememberThread(key, t.historyId, summary)
+  return summary
 }
 
 export interface GmailLabel {
@@ -289,10 +321,19 @@ export async function listGmailLabels(interactive = false, inboxes: string[] = [
   }
   const account = inboxes[0] === PRIMARY ? undefined : inboxes[0]
   if (googleMock()) return account ? [...SYSTEM_LABELS, { id: 'L1', name: 'Clients', type: 'user' }, { id: 'LX', name: 'Partners', type: 'user' }, { id: 'LY', name: 'Receipts', type: 'user' }] : MOCK_LABELS
-  const r = await gfetch<{ labels?: { id: string; name: string; type: string }[] }>(SCOPES.gmail, 'https://gmail.googleapis.com/gmail/v1/users/me/labels', interactive, undefined, account)
-  const user = (r.labels ?? []).filter((l) => l.type === 'user').map((l) => ({ id: l.id, name: l.name, type: 'user' as const })).sort((a, b) => a.name.localeCompare(b.name))
-  return [...SYSTEM_LABELS, ...user]
+  const key = account ?? PRIMARY
+  const hit = labelMemo.get(key)
+  if (hit && Date.now() - hit.at < LABEL_MEMO_MS) return hit.p
+  const p = gfetch<{ labels?: { id: string; name: string; type: string }[] }>(SCOPES.gmail, 'https://gmail.googleapis.com/gmail/v1/users/me/labels?fields=labels(id,name,type)', interactive, undefined, account).then((r) => {
+    const user = (r.labels ?? []).filter((l) => l.type === 'user').map((l) => ({ id: l.id, name: l.name, type: 'user' as const })).sort((a, b) => a.name.localeCompare(b.name))
+    return [...SYSTEM_LABELS, ...user]
+  })
+  labelMemo.set(key, { at: Date.now(), p })
+  p.catch(() => labelMemo.get(key)?.p === p && labelMemo.delete(key))
+  return p
 }
+const labelMemo = new Map<string, { at: number; p: Promise<GmailLabel[]> }>()
+const LABEL_MEMO_MS = 10 * 60_000
 
 /** Each inbox's own labels (an inbox that can't be read gets none). */
 export async function listLabelsByInbox(interactive = false, inboxes: string[] = [PRIMARY]): Promise<Record<string, GmailLabel[]>> {
@@ -671,6 +712,8 @@ const MOCK_SAMPLE_DRAFTS = [
 const mockSentDrafts = new Set<string>()
 
 /** The drafts in one inbox, newest first. */
+const draftMemo = new Map<string, MailDraft>()
+
 export async function listDrafts(account: string = PRIMARY, max = 25, interactive = false): Promise<MailDraft[]> {
   if (googleMock()) {
     const pool = account === PRIMARY ? [...MOCK_SAMPLE_DRAFTS, ...mockDrafts.filter((d) => !d.account || d.account === PRIMARY)] : mockDrafts.filter((d) => d.account === account)
@@ -681,8 +724,12 @@ export async function listDrafts(account: string = PRIMARY, max = 25, interactiv
   }
   const acct = account === PRIMARY ? undefined : account
   const list = await gfetch<{ drafts?: { id: string; message: { id: string; threadId: string } }[] }>(SCOPES.gmail, `https://gmail.googleapis.com/gmail/v1/users/me/drafts?maxResults=${max}`, interactive, undefined, acct)
-  const out = await Promise.all(
-    (list.drafts ?? []).map(async (d) => {
+  // An edited draft gets a new message id, so one already read this session
+  // (kept in memory only) is reused until it changes.
+  const out = await mapLimit(list.drafts ?? [], 8, async (d): Promise<MailDraft | null> => {
+      const key = `${account}|${d.id}|${d.message.id}`
+      const memo = draftMemo.get(key)
+      if (memo) return memo
       try {
         const g = await gfetch<{ message: { id: string; threadId: string; snippet?: string; internalDate?: string; payload?: { headers?: { name: string; value: string }[] } } }>(
           SCOPES.gmail,
@@ -705,8 +752,9 @@ export async function listDrafts(account: string = PRIMARY, max = 25, interactiv
       } catch {
         return null
       }
-    }),
-  )
+    })
+  for (const d of out) if (d) draftMemo.set(`${account}|${d.id}|${d.messageId}`, d)
+  if (draftMemo.size > 300) draftMemo.clear()
   return out.filter((d): d is MailDraft => !!d).sort((a, b) => b.date.localeCompare(a.date))
 }
 
@@ -859,14 +907,16 @@ export async function searchThreadsPage(
     const next = from + pageSize < hits.length ? String(from + pageSize) : null
     return { threads: hits.slice(from, from + pageSize), next, estimate: hits.length }
   }
-  const list = await gfetch<{ threads?: { id: string }[]; nextPageToken?: string; resultSizeEstimate?: number }>(
+  const list = await gfetch<{ threads?: { id: string; historyId?: string }[]; nextPageToken?: string; resultSizeEstimate?: number }>(
     SCOPES.gmail,
-    `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=${pageSize}&q=${encodeURIComponent(query)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=${pageSize}&fields=threads(id,historyId),nextPageToken,resultSizeEstimate&q=${encodeURIComponent(query)}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
     interactive,
     undefined,
     account,
   )
-  const threads = await Promise.all((list.threads ?? []).map((t) => getThread(t.id, interactive, account)))
+  // Unchanged emails come from memory; the rest are read 8 at a time, which
+  // stays inside Gmail's per-second limit instead of being slowed by it.
+  const threads = await mapLimit(list.threads ?? [], 8, (t) => getThread(t.id, interactive, account, t.historyId))
   return { threads, next: list.nextPageToken ?? null, estimate: list.resultSizeEstimate ?? threads.length }
 }
 

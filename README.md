@@ -675,6 +675,12 @@ and time (table `scheduled_mail`); the email's text stays in Gmail.
 **🧵 Tracked by project** holds the email chains tagged to projects or linked to
 tasks, and the saved scans.
 
+Speed: an email already read this session is kept in memory (never saved)
+and fetched again only when Gmail says it changed, at most 8 at a time. Labels
+are kept for 10 minutes. Coming back to the page or to a filter shows the last
+list at once ("updating…") while the fresh one loads. With all inboxes shown,
+fewer emails per inbox load first; **Load more** brings the rest.
+
 The sidebar's **Email** item shows how many unread emails your inboxes got in
 the same time window (checked quietly every 5 minutes, counted up to 500 per
 inbox; only the number is kept, in memory). The Dashboard's Email triage shortcut opens the page.

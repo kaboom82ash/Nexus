@@ -308,10 +308,19 @@ function Row({ t, labels, onGone, picked, onPick, showInbox }: { t: ThreadSummar
   )
 }
 
+/**
+ * The last list shown for each search, in memory only, so coming back to the
+ * page or to a filter shows it at once while the fresh one loads.
+ */
+const shownLists = new Map<string, { threads: ThreadSummary[]; next: string | null }>()
+
 function InboxList({ inboxes, hours, cat, label, labels, search }: { inboxes: string[]; hours: number; cat: CatFilter; label: GmailLabel | null; labels: GmailLabel[]; search: string }) {
   const nav = useNav()
-  const [list, setList] = useState<ThreadSummary[] | null>(null)
-  const [next, setNext] = useState<string | null>(null)
+  const catQ0 = cat === 'all' ? '' : MAIL_CATEGORIES.find((c) => c.key === cat)!.query
+  const listKey = [`in:inbox ${sinceTerm(hours)}`, catQ0, label ? labelSearchTerm(label) : '', search].filter(Boolean).join(' ') + '|' + inboxes.join('|')
+  const [list, setList] = useState<ThreadSummary[] | null>(() => shownLists.get(listKey)?.threads ?? null)
+  const [next, setNext] = useState<string | null>(() => shownLists.get(listKey)?.next ?? null)
+  const [refreshing, setRefreshing] = useState(false)
   const [err, setErr] = useState<unknown>(null)
   const [gone, setGone] = useState<Set<string>>(new Set())
   const [read, setRead] = useState<Set<string>>(new Set())
@@ -322,11 +331,15 @@ function InboxList({ inboxes, hours, cat, label, labels, search }: { inboxes: st
   const [n, setN] = useState(0)
   const catQ = cat === 'all' ? '' : MAIL_CATEGORIES.find((c) => c.key === cat)!.query
   const q = [`in:inbox ${sinceTerm(hours)}`, catQ, label ? labelSearchTerm(label) : '', search].filter(Boolean).join(' ')
-  const size = cat === 'all' ? 25 : 15
   const many = inboxes.length > 1
+  // Fewer per inbox when several are mixed: "Load more" brings the rest.
+  const size = many ? Math.max(8, Math.ceil((cat === 'all' ? 24 : 15) / inboxes.length) + 2) : cat === 'all' ? 20 : 15
   useEffect(() => {
     let live = true
-    setList(null)
+    const seen = shownLists.get(listKey)
+    setList(seen?.threads ?? null)
+    setNext(seen?.next ?? null)
+    setRefreshing(!!seen)
     setErr(null)
     setPicked(new Map())
     searchThreadsPage(q, size, undefined, false, inboxes).then(
@@ -335,14 +348,24 @@ function InboxList({ inboxes, hours, cat, label, labels, search }: { inboxes: st
         setList(r.threads)
         setNext(r.next)
         setFailed(r.failed ?? [])
+        setRefreshing(false)
       },
-      (e) => live && setErr(e),
+      (e) => {
+        if (!live) return
+        setRefreshing(false)
+        if (!seen) setErr(e)
+      },
     )
     return () => {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, inboxes.join('|'), n])
+  useEffect(() => {
+    if (!list) return
+    shownLists.set(listKey, { threads: list.filter((t) => !gone.has(t.id)), next })
+    if (shownLists.size > 30) shownLists.delete(shownLists.keys().next().value as string)
+  }, [list, next, gone, listKey])
   const more = async () => {
     if (!next) return
     try {
@@ -426,6 +449,7 @@ function InboxList({ inboxes, hours, cat, label, labels, search }: { inboxes: st
         {shown.length}
         {next ? '+' : ''} in {many ? `${inboxes.length} inboxes` : 'the inbox'} from the last {windowText(hours)}
         {what ? ` · ${what}` : ''}
+        {refreshing && <span className="dim"> · updating…</span>}
         <button className="btn btn--sm btn--ghost" onClick={() => setN(n + 1)} title="Look again">
           🔄
         </button>
