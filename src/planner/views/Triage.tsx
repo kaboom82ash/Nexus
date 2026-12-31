@@ -330,15 +330,18 @@ const WHY_TITLE = {
 } as const
 
 /** The list with kind filters; used on its own page and inside the weekly review. */
-export function TriageList({ compact = false }: { compact?: boolean }) {
-  const { items, loading, mailProblem } = useTriage()
+export function TriageList({ compact = false, noEmail = false }: { compact?: boolean; noEmail?: boolean }) {
+  const t = useTriage()
+  const loading = t.loading
+  const mailProblem = noEmail ? null : t.mailProblem
+  const items = noEmail ? t.items.filter((i) => i.kind !== 'email') : t.items
   const [kind, setKind] = useState<TriageKind | 'all'>('all')
   const [shown, setShown] = useState(compact ? 8 : 30)
   const [inbox, setInbox] = useState('all')
   const extraInboxes = useMailAccounts()
   const inboxOf = (i: TriageItem) => (i.kind === 'email' ? i.thread.account || PRIMARY : undefined)
   const mailGroups = groupByInbox(items.filter((i) => i.kind === 'email'), (i) => inboxOf(i))
-  const split = extraInboxes.length > 0
+  const split = extraInboxes.length > 0 && !noEmail
   const mailCount = (acct: string) => mailGroups.find((g) => g.account === acct)?.items.length ?? 0
   const count = (k: TriageKind) => items.filter((i) => i.kind === k).length
   const byKind = kind === 'all' ? items : items.filter((i) => i.kind === kind)
@@ -358,15 +361,17 @@ export function TriageList({ compact = false }: { compact?: boolean }) {
           <button className={`pl-seg__btn ${kind === 'all' ? 'is-on' : ''}`} onClick={() => setKind('all')}>
             All {items.length}
           </button>
-          {(Object.keys(KIND_LABEL) as TriageKind[]).map((k) => (
+          {(Object.keys(KIND_LABEL) as TriageKind[]).filter((k) => !noEmail || k !== 'email').map((k) => (
             <button key={k} className={`pl-seg__btn ${kind === k ? 'is-on' : ''}`} onClick={() => setKind(k)}>
               {KIND_ICON[k]} {KIND_LABEL[k]} {count(k)}
             </button>
           ))}
         </div>
-        <button className="btn btn--sm btn--ghost" onClick={refreshTriageMail} title="Look at Gmail again">
-          🔄 {loading ? 'Checking…' : 'Refresh'}
-        </button>
+        {!noEmail && (
+          <button className="btn btn--sm btn--ghost" onClick={refreshTriageMail} title="Look at Gmail again">
+            🔄 {loading ? 'Checking…' : 'Refresh'}
+          </button>
+        )}
       </div>
       {split && (kind === 'all' || kind === 'email') && (
         <div className="mtags" role="group" aria-label="Inbox">
@@ -393,7 +398,7 @@ export function TriageList({ compact = false }: { compact?: boolean }) {
       {mailProblem === 'error' && (kind === 'all' || kind === 'email') && <p className="settings__hint">Gmail couldn’t be reached just now. Press Refresh to try again.</p>}
       {list.length === 0 ? (
         <Empty icon="📥" title="Inbox zero">
-          {loading ? 'Still checking Gmail…' : 'Nothing waiting. New email from your project scans, digest updates, notifications and follow-ups land here.'}
+          {noEmail ? 'Nothing waiting: no unread digest updates, notifications or follow-ups.' : loading ? 'Still checking Gmail…' : 'Nothing waiting. New email from your project scans, digest updates, notifications and follow-ups land here.'}
         </Empty>
       ) : (
         sections.map((sec) => {

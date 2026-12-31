@@ -595,6 +595,34 @@ export async function createReplyDraft(ctx: ReplyContext, body: string): Promise
   return r.id
 }
 
+/** What kind of email a thread is, from Gmail's inbox categories. */
+export type MailCategory = 'direct' | 'notifications' | 'newsletters' | 'offers'
+export const MAIL_CATEGORIES: { key: MailCategory; icon: string; label: string; query: string; hint: string }[] = [
+  { key: 'direct', icon: '✉', label: 'Direct', query: 'category:primary', hint: 'Mail to you from people (Gmail Primary)' },
+  { key: 'notifications', icon: '🔔', label: 'Notifications', query: 'category:updates', hint: 'Receipts, alerts and account notices (Gmail Updates)' },
+  { key: 'newsletters', icon: '📰', label: 'Newsletters', query: '{category:forums category:social}', hint: 'Lists, groups and social mail (Gmail Forums and Social)' },
+  { key: 'offers', icon: '🏷', label: 'Special offers', query: 'category:promotions', hint: 'Deals and marketing (Gmail Promotions)' },
+]
+function mailCategoryKey(t: Pick<ThreadSummary, 'labelIds'>): string {
+  const l = t.labelIds ?? []
+  if (l.includes('CATEGORY_PROMOTIONS')) return 'promotions'
+  if (l.includes('CATEGORY_UPDATES')) return 'updates'
+  if (l.includes('CATEGORY_FORUMS')) return 'forums'
+  if (l.includes('CATEGORY_SOCIAL')) return 'social'
+  return 'primary'
+}
+export function mailCategory(t: Pick<ThreadSummary, 'labelIds'>): MailCategory {
+  const k = mailCategoryKey(t)
+  return k === 'promotions' ? 'offers' : k === 'updates' ? 'notifications' : k === 'forums' || k === 'social' ? 'newsletters' : 'direct'
+}
+
+/** Unread conversations in an inbox (Gmail's own count for the Inbox label). */
+export async function inboxUnread(account: string = PRIMARY, interactive = false): Promise<number> {
+  if (googleMock()) return mockInbox().filter((t) => t.labelIds?.includes('UNREAD')).length - (account === PRIMARY ? 0 : 2)
+  const r = await gfetch<{ threadsUnread?: number }>(SCOPES.gmail, 'https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX', interactive, undefined, account === PRIMARY ? undefined : account)
+  return r.threadsUnread ?? 0
+}
+
 /** How a label is written in a Gmail search. */
 export function labelSearchTerm(l: Pick<GmailLabel, 'id' | 'name' | 'type'>): string {
   if (l.type === 'system') return l.id === 'UNREAD' ? 'is:unread' : l.id === 'STARRED' ? 'is:starred' : l.id === 'IMPORTANT' ? 'is:important' : 'in:inbox'
@@ -617,7 +645,7 @@ function mockInbox(): ThreadSummary[] {
       date: new Date(Date.now() - (i + 2) * 86_400_000 * 0.8).toISOString(),
       url: 'https://mail.google.com/',
       attachments: i === 3 ? [{ name: 'invite.ics', mimeType: 'text/calendar' }] : i % 3 === 0 ? [{ name: `File ${i + 1}.pdf`, mimeType: 'application/pdf' }] : [],
-      labelIds: ['INBOX', ...(i % 2 ? ['UNREAD'] : []), ['L1', 'L2', 'L3', 'L4'][i % 4]],
+      labelIds: ['INBOX', ...(i % 2 ? ['UNREAD'] : []), ['L1', 'L2', 'L3', 'L4'][i % 4], ...(i % 5 === 1 ? ['CATEGORY_UPDATES'] : i % 5 === 2 ? ['CATEGORY_PROMOTIONS'] : i % 5 === 3 ? ['CATEGORY_FORUMS'] : ['CATEGORY_PERSONAL'])],
     }
   })
   return [...MOCK_THREADS.map((t, i) => ({ ...t, labelIds: ['INBOX', i === 0 ? 'L3' : 'L1', 'IMPORTANT'] })), ...extra].sort((a, b) => b.date.localeCompare(a.date))
@@ -631,6 +659,8 @@ function mockMatches(t: ThreadSummary, query: string): boolean {
     if (!ids.some((id) => t.labelIds?.includes(id))) return false
   }
   if (q.includes('is:unread') && !t.labelIds?.includes('UNREAD')) return false
+  const cats = [...q.matchAll(/category:(\w+)/g)].map((m) => m[1])
+  if (cats.length && !cats.includes(mailCategoryKey(t))) return false
   if (q.includes('is:starred') && !t.labelIds?.includes('STARRED')) return false
   if (q.includes('has:attachment') && !t.attachments.length) return false
   const nd = q.match(/newer_than:(\d+)d/)

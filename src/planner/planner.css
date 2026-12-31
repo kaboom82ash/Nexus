@@ -10145,3 +10145,39 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .recent__meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent__nodot { width: 10px; }
 .recent__now { padding: 0 6px; }
+
+/* Inbox triage: counts, kind filter, label filter, groups */
+.itri__new { margin-left: 6px; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--ic, var(--accent)); color: #fff; }
+.itri__filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 8px; }
+.itri__filters .pl-seg { flex-wrap: wrap; }
+.itri__labelpick { display: inline-flex; align-items: center; gap: 4px; }
+.itri__labelpick select { max-width: 180px; }
+.itri__group + .itri__group { margin-top: 10px; }
+.itri__ghead { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-dim); margin: 4px 2px 6px; }
+.itri__group--direct .itri__ghead { color: var(--accent); }
+
+/* Unread mail badge on the Email menu item */
+.pnav__badge--mail { background: #0ea5e9; color: #fff; }
+.pnav__railbtn { position: relative; }
+.pnav__railcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #0ea5e9; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; box-shadow: 0 0 6px rgb(14 165 233 / 0.7); pointer-events: none; }
+.email__other { margin-top: 14px; }
+.email__otherbar { width: 100%; text-align: left; }
+.email__sub { margin: 6px 0 8px; }
+
+/* Timeline planning suite */
+.plansuite { margin: 4px 0 14px; }
+.plansuite__tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; }
+.plansuite__tile { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+.plansuite__tile:hover { border-color: var(--accent); }
+.plansuite__tile.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 35%, transparent); }
+.plansuite__icon { font-size: 20px; }
+.plansuite__title { flex: 1; font-weight: 600; }
+.plansuite__panel { margin-top: 10px; padding: 12px 14px; }
+.plansuite__head { display: flex; align-items: center; justify-content: space-between; }
+.plansuite__head h3 { margin: 0; }
+.rev__othersub { margin: 16px 0 6px; font-weight: 700; }
+
+/* Pop a project dashboard out into its own window */
+.pcard__pop { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); background: var(--bg-elev-2); color: var(--text-dim); border-radius: 8px; width: 26px; height: 26px; line-height: 1; cursor: pointer; flex: 0 0 auto; }
+.pcard__pop:hover { color: var(--accent); border-color: var(--accent); }
+.plansuite__tile .rev__count { position: static; }

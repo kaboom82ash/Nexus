@@ -1,3 +1,7 @@
+import { InboxTriage } from '../components/InboxTriage'
+import { TriageList } from './Triage'
+import { useTriage } from '../triage'
+import { useMailCounts } from '../mailCounts'
 import { ByInbox, InboxBadge } from '../components/Inboxes'
 import { MailPreview } from '../components/MailPreview'
 import { ArchiveButton, FromButton, MailToolbar, ReplyButton, RowReply, SelectBox, useMailTools } from '../components/MailTools'
@@ -14,7 +18,10 @@ import { GoogleAuthNeeded, getThread, googleMock, listGmailLabels, listLabelsByI
 import type { Contact, LinkedItem, Project } from '../types'
 
 /**
- * Email, two ways:
+ * Email, in two tabs:
+ *  - Triage: a tab per inbox with what is new (see InboxTriage), then digest
+ *    updates, notifications and follow-ups.
+ *  - Tracked by project, two ways:
  *  - Chains: every email thread tagged to a project or linked to a task, one
  *    card per thread, grouped by project and workstream, with how long it has
  *    been quiet. Refresh reads the latest state from Gmail; Close moves a chain
@@ -24,8 +31,10 @@ import type { Contact, LinkedItem, Project } from '../types'
  * Only links and a few header details are stored; the mail stays in Gmail.
  */
 
-type Tab = 'chains' | 'filters'
+type Tab = 'triage' | 'tracked'
+type Sub = 'chains' | 'filters'
 const TAB_KEY = 'nexus.planner.emailTab'
+const SUB_KEY = 'nexus.planner.emailSub'
 export const MAIL_FILTERS_KEY = 'nexus.planner.mailFilters.v1'
 
 interface SavedFilter {
@@ -581,14 +590,26 @@ function FiltersTab() {
 
 /* ---------- Page ---------- */
 
-export function EmailView() {
+export function EmailView({ initialTab }: { initialTab?: Tab } = {}) {
   const nav = useNav()
   const p = usePlanner()
-  const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'chains')
+  const mailCounts = useMailCounts()
+  const otherCount = useTriage().items.filter((i) => i.kind !== 'email').length
+  const [tab, setTabState] = useState<Tab>(() => {
+    if (initialTab) return initialTab
+    const v = localStorage.getItem(TAB_KEY)
+    return v === 'tracked' || v === 'chains' || v === 'filters' ? 'tracked' : 'triage'
+  })
   const setTab = (t: Tab) => {
     setTabState(t)
     localStorage.setItem(TAB_KEY, t)
   }
+  const [sub, setSubState] = useState<Sub>(() => (localStorage.getItem(SUB_KEY) === 'filters' || localStorage.getItem(TAB_KEY) === 'filters' ? 'filters' : 'chains'))
+  const setSub = (v: Sub) => {
+    setSubState(v)
+    localStorage.setItem(SUB_KEY, v)
+  }
+  const [showOther, setShowOther] = useState(false)
   const [filter, setFilter] = useProjectFilter('inbox')
   const [q, setQ] = useState('')
   const [showClosed, setShowClosed] = useState(false)
@@ -601,7 +622,7 @@ export function EmailView() {
       <div className="view__head">
         <h2>📧 <span className="htext">Email</span></h2>
         <div className="row wrap noprint">
-          {tab === 'chains' && <input className="hub__search" type="search" placeholder="Search subject or sender" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search email chains" />}
+          {tab === 'tracked' && sub === 'chains' && <input className="hub__search" type="search" placeholder="Search subject or sender" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search email chains" />}
           <button className={`btn btn--sm ${contact ? 'btn--primary' : ''}`} onClick={() => setContact(!contact)} aria-expanded={contact}>
             👤 + Contact
           </button>
@@ -625,12 +646,34 @@ export function EmailView() {
           value={tab}
           onChange={setTab}
           options={[
-            { value: 'chains', label: `🧵 Chains by project (${chains.filter((c) => !c.closed).length})` },
-            { value: 'filters', label: '🔎 Saved filters' },
+            { value: 'triage', label: `📥 Triage${mailCounts.total ? ` (${mailCounts.total} new)` : ''}` },
+            { value: 'tracked', label: `🧵 Tracked by project (${chains.filter((c) => !c.closed).length})` },
           ]}
         />
       </div>
-      {tab === 'chains' ? (
+      {tab === 'triage' ? (
+        <>
+          <InboxTriage />
+          <section className="email__other">
+            <button className="hfold__bar email__otherbar" onClick={() => setShowOther(!showOther)} aria-expanded={showOther}>
+              <span>{showOther ? '▾' : '▸'}</span> 📌 Digest updates, notifications and follow-ups <span className="dim">· {otherCount}</span>
+            </button>
+            {showOther && <TriageList noEmail />}
+          </section>
+        </>
+      ) : (
+        <>
+          <div className="noprint email__sub">
+            <div className="pl-seg pl-seg--sm" role="group" aria-label="Show">
+              <button className={`pl-seg__btn ${sub === 'chains' ? 'is-on' : ''}`} onClick={() => setSub('chains')}>
+                🧵 Chains by project
+              </button>
+              <button className={`pl-seg__btn ${sub === 'filters' ? 'is-on' : ''}`} onClick={() => setSub('filters')}>
+                🔎 Saved scans
+              </button>
+            </div>
+          </div>
+          {sub === 'chains' ? (
         <>
           <div className="noprint">
             <ProjectFilterChips value={filter} onChange={setFilter} counts={counts} />
@@ -641,7 +684,9 @@ export function EmailView() {
           <ChainsTab filter={filter} term={q.trim().toLowerCase()} showClosed={showClosed} />
         </>
       ) : (
-        <FiltersTab />
+            <FiltersTab />
+          )}
+        </>
       )}
     </div>
   )

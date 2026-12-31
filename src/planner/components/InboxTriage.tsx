@@ -6,12 +6,16 @@ import {
   createCalendarEvent,
   getInvite,
   hasInvite,
+  MAIL_CATEGORIES,
+  labelSearchTerm,
   listGmailLabels,
+  mailCategory,
   markThreadRead,
   searchThreads,
   searchThreadsPage,
   setThreadLabel,
   type GmailLabel,
+  type MailCategory,
   type MailInvite,
   type ThreadSummary,
 } from '../google'
@@ -24,6 +28,7 @@ import { ReplyComposer } from './MailTools'
 import { QuickContactForm } from '../views/EmailView'
 import { WhereTo } from '../views/Triage'
 import { formatTime } from '../dates'
+import { bumpMailCount, refreshMailCounts, useMailCounts } from '../mailCounts'
 
 /**
  * Dashboard inbox triage: one tab per inbox, the last 7 or 14 days of its inbox,
@@ -33,6 +38,10 @@ import { formatTime } from '../dates'
 
 const TAB_KEY = 'nexus.planner.inboxTab'
 const DAYS_KEY = 'nexus.planner.inboxDays'
+const CAT_KEY = 'nexus.planner.inboxCat'
+const LABEL_KEY = 'nexus.planner.inboxLabel'
+type CatFilter = 'all' | MailCategory
+const CAT_ORDER: MailCategory[] = ['direct', 'notifications', 'newsletters', 'offers']
 type Mode = null | 'preview' | 'tag' | 'contact' | 'link' | 'draft' | 'more' | 'invite'
 
 const errText = (e: unknown) => (e instanceof GoogleAuthNeeded ? 'Google did not allow this. Try again and allow it in the Google window.' : errorText(e))
@@ -177,11 +186,11 @@ function Row({ t, labels, onGone }: { t: ThreadSummary; labels: GmailLabel[]; on
       </div>
       <div className="itri__acts">
         {unread && (
-          <button className="btn btn--sm" title="Mark read in Gmail" onClick={() => act(async () => { await markThreadRead(t.id, t.account); setUnread(false) })}>
+          <button className="btn btn--sm" title="Mark read in Gmail" onClick={() => act(async () => { await markThreadRead(t.id, t.account); setUnread(false); bumpMailCount(t.account || 'primary', -1) })}>
             ✓ Read
           </button>
         )}
-        <button className="btn btn--sm" title="Archive in Gmail (kept in All Mail)" onClick={() => act(async () => { await archiveThread(t.id, t.account); onGone(t.id); nav.toast(`Archived “${t.subject}”`) })}>
+        <button className="btn btn--sm" title="Archive in Gmail (kept in All Mail)" onClick={() => act(async () => { await archiveThread(t.id, t.account); onGone(t.id); if (unread) bumpMailCount(t.account || 'primary', -1); nav.toast(`Archived “${t.subject}”`) })}>
           🗄 Archive
         </button>
         <button className={`btn btn--sm ${mode === 'tag' ? 'is-on' : ''}`} onClick={() => toggle('tag')} title="Tag with this inbox's Gmail labels">
@@ -276,19 +285,20 @@ function Row({ t, labels, onGone }: { t: ThreadSummary; labels: GmailLabel[]; on
   )
 }
 
-function InboxList({ inbox, days }: { inbox: string; days: number }) {
+function InboxList({ inbox, days, cat, label, labels }: { inbox: string; days: number; cat: CatFilter; label: GmailLabel | null; labels: GmailLabel[] }) {
   const [list, setList] = useState<ThreadSummary[] | null>(null)
   const [next, setNext] = useState<string | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [gone, setGone] = useState<Set<string>>(new Set())
   const [n, setN] = useState(0)
-  const labels = useAsync(() => listGmailLabels(false, [inbox]), [inbox]).data ?? []
-  const q = `in:inbox newer_than:${days}d`
+  const catQ = cat === 'all' ? '' : MAIL_CATEGORIES.find((c) => c.key === cat)!.query
+  const q = [`in:inbox newer_than:${days}d`, catQ, label ? labelSearchTerm(label) : ''].filter(Boolean).join(' ')
+  const size = cat === 'all' ? 25 : 15
   useEffect(() => {
     let live = true
     setList(null)
     setErr(null)
-    searchThreadsPage(q, 15, undefined, false, [inbox]).then(
+    searchThreadsPage(q, size, undefined, false, [inbox]).then(
       (r) => {
         if (!live) return
         setList(r.threads)
@@ -303,7 +313,7 @@ function InboxList({ inbox, days }: { inbox: string; days: number }) {
   const more = async () => {
     if (!next) return
     try {
-      const r = await searchThreadsPage(q, 15, next, false, [inbox])
+      const r = await searchThreadsPage(q, size, next, false, [inbox])
       setList((l) => [...(l ?? []), ...r.threads])
       setNext(r.next)
     } catch (e) {
@@ -321,23 +331,41 @@ function InboxList({ inbox, days }: { inbox: string; days: number }) {
     )
   if (!list) return <p className="small dim">Checking {accountLabel(inbox)}…</p>
   const shown = list.filter((t) => !gone.has(t.id))
+  // Everything at once: direct mail first, then notifications, newsletters and offers.
+  const groups =
+    cat === 'all'
+      ? CAT_ORDER.map((k) => ({ k, items: shown.filter((t) => mailCategory(t) === k) })).filter((g) => g.items.length)
+      : [{ k: cat as MailCategory, items: shown }]
+  const what = [cat === 'all' ? '' : MAIL_CATEGORIES.find((c) => c.key === cat)!.label.toLowerCase(), label ? `tagged ${label.name}` : ''].filter(Boolean).join(', ')
   return (
     <>
       <div className="small dim itri__count">
         {shown.length}
-        {next ? '+' : ''} in the inbox from the last {days} days
+        {next ? '+' : ''} in the inbox from the last {days} days{what ? ` · ${what}` : ''}
         <button className="btn btn--sm btn--ghost" onClick={() => setN(n + 1)} title="Look again">
           🔄
         </button>
       </div>
       {shown.length === 0 ? (
-        <p className="small dim">Nothing in this inbox from the last {days} days.</p>
+        <p className="small dim">Nothing here from the last {days} days.</p>
       ) : (
-        <ul className="itri__list">
-          {shown.map((t) => (
-            <Row key={t.id} t={t} labels={labels} onGone={(id) => setGone((s) => new Set(s).add(id))} />
-          ))}
-        </ul>
+        groups.map((g) => {
+          const c = MAIL_CATEGORIES.find((x) => x.key === g.k)!
+          return (
+            <div key={g.k} className={`itri__group itri__group--${g.k}`}>
+              {cat === 'all' && (
+                <div className="itri__ghead" title={c.hint}>
+                  {c.icon} {c.label} <span className="dim">· {g.items.length}</span>
+                </div>
+              )}
+              <ul className="itri__list">
+                {g.items.map((t) => (
+                  <Row key={t.id} t={t} labels={labels} onGone={(id) => setGone((s) => new Set(s).add(id))} />
+                ))}
+              </ul>
+            </div>
+          )
+        })
       )}
       {next && (
         <button className="btn btn--sm" onClick={more}>
@@ -354,10 +382,26 @@ export function InboxTriage() {
   const inboxes = allInboxes()
   const [tab, setTabState] = useState(() => localStorage.getItem(TAB_KEY) ?? inboxes[0])
   const [days, setDaysState] = useState(() => (localStorage.getItem(DAYS_KEY) === '14' ? 14 : 7))
+  const [cat, setCatState] = useState<CatFilter>(() => (localStorage.getItem(CAT_KEY) as CatFilter) || 'all')
+  const [labelId, setLabelId] = useState<string>(() => localStorage.getItem(LABEL_KEY) ?? '')
+  const counts = useMailCounts()
   const cur = inboxes.includes(tab) ? tab : inboxes[0]
+  const labels = useAsync(() => listGmailLabels(false, [cur]), [cur]).data ?? []
+  const userLabels = labels.filter((l) => l.type === 'user')
+  const label = userLabels.find((l) => l.id === labelId) ?? null
+  const setCat = (c: CatFilter) => {
+    localStorage.setItem(CAT_KEY, c)
+    setCatState(c)
+  }
+  const setLabel = (id: string) => {
+    localStorage.setItem(LABEL_KEY, id)
+    setLabelId(id)
+  }
   const setTab = (v: string) => {
     localStorage.setItem(TAB_KEY, v)
     setTabState(v)
+    setLabel('')
+    void refreshMailCounts()
   }
   const setDays = (d: number) => {
     localStorage.setItem(DAYS_KEY, String(d))
@@ -378,6 +422,11 @@ export function InboxTriage() {
               title={a === 'primary' ? 'Main Google sign-in' : a}
             >
               ✉ {accountLabel(a)}
+              {counts.byInbox[a] ? (
+                <span className="itri__new" aria-label={`${counts.byInbox[a]} unread`}>
+                  {counts.byInbox[a]} new
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -389,7 +438,30 @@ export function InboxTriage() {
           ))}
         </div>
       </div>
-      <InboxList key={`${cur}|${days}`} inbox={cur} days={days} />
+      <div className="itri__filters">
+        <div className="pl-seg pl-seg--sm" role="group" aria-label="Kind of email">
+          <button className={`pl-seg__btn ${cat === 'all' ? 'is-on' : ''}`} onClick={() => setCat('all')} title="Everything, direct mail first">
+            All
+          </button>
+          {MAIL_CATEGORIES.map((c) => (
+            <button key={c.key} className={`pl-seg__btn ${cat === c.key ? 'is-on' : ''}`} onClick={() => setCat(c.key)} title={c.hint}>
+              {c.icon} {c.label}
+            </button>
+          ))}
+        </div>
+        <label className="itri__labelpick small">
+          🏷
+          <select value={label ? label.id : ''} onChange={(e) => setLabel(e.target.value)} aria-label="Filter by Gmail label">
+            <option value="">All labels</option>
+            {userLabels.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <InboxList key={`${cur}|${days}|${cat}|${label?.id ?? ''}`} inbox={cur} days={days} cat={cat} label={label} labels={labels} />
     </div>
   )
 }

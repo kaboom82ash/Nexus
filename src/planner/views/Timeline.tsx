@@ -1,3 +1,4 @@
+import { PlanningSuite } from './Review'
 import { useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
 import { blockingPrereqs, compareTasks, moveTask, sortedProjects, workstreamsOf } from '../actions'
@@ -495,12 +496,12 @@ export function Timeline() {
   return (
     <div className="view">
       <div className="view__head">
-        <h2>Timeline</h2>
+        <h2>Timeline &amp; planning</h2>
         <span className="small dim">
-          Every workstream across the coming weeks: bars run from its first planned work to its last deadline. Use “Plan my week”
-          on the Calendar to fill the bars.
+          Plan across every project: what has gone quiet, what is overdue, missed routines and next week’s bookings, then every workstream across the coming weeks (bars run from its first planned work to its last deadline).
         </span>
       </div>
+      <PlanningSuite />
       <Gantt />
     </div>
   )

@@ -1,4 +1,6 @@
-import { InboxTriage } from '../components/InboxTriage'
+import { openPopout } from '../PlannerApp'
+import { isNative } from '../../lib/native'
+import { useMailCounts } from '../mailCounts'
 import { allInboxes } from '../mailAccounts'
 import { ReviewView } from './Review'
 import { NewFromTemplate } from '../components/Templates'
@@ -185,6 +187,27 @@ export function Home() {
               </span>
               {pr.status !== 'active' && <span className="chip">{pr.status}</span>}
               <ProgressRing value={s.total ? s.done / s.total : 0} color={pr.color} />
+              {!isNative && (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  className="pcard__pop"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openPopout('project', pr.id)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    openPopout('project', pr.id)
+                  }}
+                  title={`Open the ${pr.name} dashboard in its own window`}
+                  aria-label={`Open ${pr.name} in a new window`}
+                >
+                  ⧉
+                </span>
+              )}
             </div>
             {pr.goal && <div className="pcard__goal">{pr.goal}</div>}
             <ProgressBar value={s.total ? s.done / s.total : 0} color={pr.color} />
@@ -347,7 +370,6 @@ export function Home() {
           ['review', 'Weekly review', '🗓'],
           ['today', 'Today', '☀️'],
           ['notes', 'Notifications & Assistant', '🔔'],
-          ['inbox', 'Inbox triage', '📥'],
           ['launch', 'Shortcuts', '🚀'],
           ['projects', 'Projects', '📁'],
         ]}
@@ -362,11 +384,6 @@ export function Home() {
       </Fold>
       <Fold id="notes" title="Notifications & Assistant" summary={dueNow ? `${dueNow} up now` : 'nothing up'} graphic={<NoticesSummary />}>
         <HomeNotices />
-      </Fold>
-      <Fold id="inbox" title="Inbox triage" summary={`${allInboxes().length} inbox${allInboxes().length === 1 ? '' : 'es'} · last 7 or 14 days`}>
-        <section className="home-sec" id="home-triage">
-          <InboxTriage />
-        </section>
       </Fold>
       <TimeByProject />
       <Fold id="launch" title="Shortcuts" summary="Add tasks, Today, This week, Master list, Triage, Review…" graphic={<ShortcutsSummary />}>
@@ -610,13 +627,14 @@ function Launchpad() {
   const today = todayStr()
   const open = p.list('tasks').filter((t) => t.status !== 'done')
   const dueNow = open.filter((t) => t.dueDate && t.dueDate <= today).length
+  const mailNew = useMailCounts().total ?? 0
   const week = open.filter((t) => t.thisWeek).length
   const tiles = [
     { icon: '＋', title: 'Add tasks', sub: 'step by step', color: '#6366f1', on: () => nav.quickAdd() },
     { icon: '☀️', title: 'Today', sub: dueNow ? `${dueNow} due or overdue` : 'nothing due', color: '#f59e0b', on: () => nav.go({ name: 'today' }) },
     { icon: '🗓', title: 'This week', sub: week ? `${week} flagged` : 'what’s planned', color: '#a855f7', on: () => nav.go({ name: 'week' }) },
     { icon: '📋', title: 'Master list', sub: `${open.length} open tasks`, color: '#ec4899', on: () => nav.go({ name: 'master' }) },
-    { icon: '📥', title: 'Inbox triage', sub: `${allInboxes().length} inbox${allInboxes().length === 1 ? '' : 'es'}`, color: '#0ea5e9', on: () => scrollToSec('home-triage', 'inbox') },
+    { icon: '📥', title: 'Email triage', sub: mailNew ? `${mailNew} new` : `${allInboxes().length} inbox${allInboxes().length === 1 ? '' : 'es'}`, color: '#0ea5e9', on: () => nav.go({ name: 'inbox' }) },
     { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => scrollToSec('home-review', 'review') },
     { icon: '⏱', title: 'Next 90 minutes', sub: 'ask the assistant', color: '#f59e0b', on: () => {
       unfoldHomeSection('notes')

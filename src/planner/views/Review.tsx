@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { InboxTriage } from '../components/InboxTriage'
+import { useMailCounts } from '../mailCounts'
 import { store, usePlanner } from '../store'
 import { compareUrgency, createTask, isOverdue, logActivity, sortedProjects, toggleDone, workstreamsOf } from '../actions'
 import { addDays, startOfWeek, ymd } from '../dates'
@@ -44,13 +46,111 @@ export function lastReviewAt(): string | null {
 }
 
 const STEPS = [
-  { key: 'quiet', icon: '💤', title: 'Quiet workstreams' },
-  { key: 'due', icon: '⏰', title: 'Overdue & waiting' },
-  { key: 'routines', icon: '🔁', title: 'Missed routines' },
+  { key: 'planning', icon: '🧭', title: 'Plan on the Timeline' },
   { key: 'triage', icon: '📥', title: 'Triage' },
-  { key: 'plan', icon: '🗓', title: 'Book next week' },
   { key: 'status', icon: '📝', title: 'Status notes' },
 ] as const
+
+/** The planning tools on the Timeline page. */
+export const PLAN_TABS = [
+  { key: 'quiet', icon: '💤', title: 'Quiet workstreams', hint: 'Workstreams nobody has touched in 30 days. Give each one a next step for this week, or say it’s fine as it is.' },
+  { key: 'due', icon: '⏰', title: 'Overdue & waiting', hint: 'Finish, move or drop what’s overdue. For things you’re waiting on, set a follow-up date or draft a nudge (Gmail opens a draft; nothing is sent).' },
+  { key: 'routines', icon: '🔁', title: 'Missed routines', hint: 'Routine periods that went by without being done. Mark them done if they happened late, or skip them.' },
+  { key: 'plan', icon: '🗓', title: 'Book next week', hint: '' },
+] as const
+export type PlanTab = (typeof PLAN_TABS)[number]['key']
+export const PLAN_TAB_KEY = 'nexus.planner.planTab'
+
+function planCounts(okWs: Record<string, string>): Record<PlanTab, number | null> {
+  const d = dueTasks()
+  return {
+    quiet: quietWorkstreams(okWs).length,
+    due: d.overdue.length + d.waiting.length,
+    routines: missedRoutines().reduce((s, r) => s + r.missed.length, 0),
+    plan: null,
+  }
+}
+
+/** Open the Timeline page at one of its planning tools. */
+export function openPlanTab(go: (v: { name: 'timeline' }) => void, tab: PlanTab) {
+  localStorage.setItem(PLAN_TAB_KEY, tab)
+  window.dispatchEvent(new Event('nexus:plan-tab'))
+  go({ name: 'timeline' })
+}
+
+/** The planning suite at the top of the Timeline: quiet workstreams, overdue and waiting, missed routines, booking next week. */
+export function PlanningSuite() {
+  usePlanner()
+  const [st, setSt] = useState(readReview)
+  const [tab, setTabState] = useState<PlanTab | null>(() => (localStorage.getItem(PLAN_TAB_KEY) as PlanTab) || null)
+  useEffect(() => {
+    const on = () => setTabState((localStorage.getItem(PLAN_TAB_KEY) as PlanTab) || null)
+    window.addEventListener('nexus:plan-tab', on)
+    return () => window.removeEventListener('nexus:plan-tab', on)
+  }, [])
+  const setTab = (t: PlanTab | null) => {
+    if (t) localStorage.setItem(PLAN_TAB_KEY, t)
+    else localStorage.removeItem(PLAN_TAB_KEY)
+    setTabState(t)
+  }
+  const setOk = (id: string) => {
+    const next = { ...st, okWs: { ...st.okWs, [id]: new Date().toISOString() } }
+    writeReview(next)
+    setSt(next)
+  }
+  const counts = planCounts(st.okWs)
+  const cur = PLAN_TABS.find((t) => t.key === tab)
+  return (
+    <section className="plansuite" aria-label="Planning">
+      <div className="plansuite__tiles" role="tablist">
+        {PLAN_TABS.map((t) => (
+          <button key={t.key} role="tab" aria-selected={tab === t.key} className={`plansuite__tile ${tab === t.key ? 'is-on' : ''}`} onClick={() => setTab(tab === t.key ? null : t.key)}>
+            <span className="plansuite__icon">{t.icon}</span>
+            <span className="plansuite__title">{t.title}</span>
+            {counts[t.key] !== null && <span className={`rev__count ${counts[t.key] ? '' : 'is-zero'}`}>{counts[t.key] || '✓'}</span>}
+          </button>
+        ))}
+      </div>
+      {cur && (
+        <div className="card plansuite__panel">
+          <div className="plansuite__head">
+            <h3>
+              {cur.icon} {cur.title}
+            </h3>
+            <button className="btn btn--sm btn--ghost" onClick={() => setTab(null)} aria-label="Close">
+              ✕
+            </button>
+          </div>
+          {cur.hint && <p className="settings__hint">{cur.hint}</p>}
+          {cur.key === 'quiet' && <QuietStep okWs={st.okWs} setOk={setOk} />}
+          {cur.key === 'due' && <DueStep />}
+          {cur.key === 'routines' && <RoutinesStep />}
+          {cur.key === 'plan' && <PlanStep />}
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** The review's first step: the planning tools' counts, opened on the Timeline. */
+function PlanningStep({ okWs }: { okWs: Record<string, string> }) {
+  const nav = useNav()
+  const counts = planCounts(okWs)
+  return (
+    <div>
+      <p className="settings__hint">Quiet workstreams, overdue and waiting tasks, missed routines and booking next week now live on the Timeline page, beside the plan. Open each one there.</p>
+      <div className="plansuite__tiles">
+        {PLAN_TABS.map((t) => (
+          <button key={t.key} className="plansuite__tile" onClick={() => openPlanTab(nav.go, t.key)}>
+            <span className="plansuite__icon">{t.icon}</span>
+            <span className="plansuite__title">{t.title}</span>
+            {counts[t.key] !== null && <span className={`rev__count ${counts[t.key] ? '' : 'is-zero'}`}>{counts[t.key] || '✓'}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 const WEEK = 7 * 86_400_000
 
@@ -427,6 +527,7 @@ export function ReviewView({ embedded = false }: { embedded?: boolean } = {}) {
   usePlanner()
   const nav = useNav()
   const triage = useTriage()
+  const mailNew = useMailCounts().total
   const [st, setSt] = useState(readReview)
   const update = (s: Partial<ReviewState>) => {
     const next = { ...st, ...s }
@@ -434,17 +535,8 @@ export function ReviewView({ embedded = false }: { embedded?: boolean } = {}) {
     setSt(next)
   }
   const step = Math.min(st.step, STEPS.length)
-  const counts = [
-    quietWorkstreams(st.okWs).length,
-    (() => {
-      const d = dueTasks()
-      return d.overdue.length + d.waiting.length
-    })(),
-    missedRoutines().reduce((s, r) => s + r.missed.length, 0),
-    triage.items.length,
-    null,
-    null,
-  ]
+  const pc = planCounts(st.okWs)
+  const counts = [(pc.quiet ?? 0) + (pc.due ?? 0) + (pc.routines ?? 0), triage.items.filter((i) => i.kind !== 'email').length + (mailNew ?? 0), null]
   const finish = () => update({ lastAt: new Date().toISOString(), step: STEPS.length })
   const go = (n: number) => update({ step: n })
 
@@ -493,27 +585,15 @@ export function ReviewView({ embedded = false }: { embedded?: boolean } = {}) {
               <h3>{STEPS[step].title}</h3>
             </div>
           </div>
-          {step === 0 && (
-            <>
-              <p className="settings__hint">Workstreams nobody has touched in 30 days. Give each one a next step for this week, or say it’s fine as it is.</p>
-              <QuietStep okWs={st.okWs} setOk={(id) => update({ okWs: { ...st.okWs, [id]: new Date().toISOString() } })} />
-            </>
-          )}
+          {step === 0 && <PlanningStep okWs={st.okWs} />}
           {step === 1 && (
             <>
-              <p className="settings__hint">Finish, move or drop what’s overdue. For things you’re waiting on, set a follow-up date or draft a nudge (Gmail opens a draft; nothing is sent).</p>
-              <DueStep />
+              <InboxTriage />
+              <div className="rev__othersub">📌 Digest updates, notifications and follow-ups</div>
+              <TriageList noEmail compact />
             </>
           )}
-          {step === 2 && (
-            <>
-              <p className="settings__hint">Routine periods that went by without being done. Mark them done if they happened late, or skip them.</p>
-              <RoutinesStep />
-            </>
-          )}
-          {step === 3 && <TriageList compact />}
-          {step === 4 && <PlanStep />}
-          {step === 5 && <StatusStep onSaved={finish} />}
+          {step === 2 && <StatusStep onSaved={finish} />}
           <div className="rev__nav">
             <button className="btn btn--ghost" disabled={step === 0} onClick={() => go(step - 1)}>
               ‹ Back

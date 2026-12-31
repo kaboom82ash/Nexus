@@ -9,9 +9,10 @@ import { keepPushRegistered, openNotifications } from './lib/push'
 const PlannerApp = lazy(() => import('./planner/PlannerApp').then((m) => ({ default: m.PlannerApp })))
 
 // "?popout=calendar" opens one planner view on its own, for a second window beside the main one.
-const POPOUTS = ['calendar', 'timeline', 'routines', 'contacts'] as const
+const POPOUTS = ['calendar', 'timeline', 'routines', 'contacts', 'project'] as const
 const popoutParam = new URLSearchParams(location.search).get('popout')
 const popout = POPOUTS.find((v) => v === popoutParam)
+const popoutId = new URLSearchParams(location.search).get('id') ?? undefined
 
 // Tapping a reminder when Nexus was closed opens it at "?open=notifications".
 if (new URLSearchParams(location.search).get('open') === 'notifications') {
@@ -42,7 +43,7 @@ createRoot(rootEl).render(
             </div>
           </header>
           <Suspense fallback={<main className="app__main">Loading…</main>}>
-            <PlannerApp popout={popout} />
+            <PlannerApp popout={popout} popoutId={popoutId} />
           </Suspense>
         </div>
       ) : (

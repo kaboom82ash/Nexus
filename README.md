@@ -151,6 +151,12 @@ this device straight away; the setup steps below are optional.
   event; copied blocks are pinned (✅) so *Plan my week* keeps them, and a
   block moved later shows 🔄 and is updated in place on the next copy.
   Deleting a block does not delete its Google event.
+- **Timeline & planning.** Four planning tools sit at the top of the Timeline
+  page, each with its count: 💤 Quiet workstreams, ⏰ Overdue & waiting, 🔁
+  Missed routines and 🗓 Book next week. Click one to open it above the chart.
+  The weekly review's first step now opens them there; its other steps are
+  Triage (the inbox tabs, then digest, notifications and follow-ups) and
+  Status notes.
 - **Timeline.** A Gantt chart of every project and workstream over 2, 4 or 8
   weeks or a quarter: bars from first planned work to last deadline, progress,
   daily booked hours, slot shading and due markers. Under the day header,
@@ -378,6 +384,8 @@ this device straight away; the setup steps below are optional.
 - **Breadcrumb bar.** A trail under the Nexus header shows where you are
   (Dashboard › area › parent projects › project › workstream › open task);
   click any part to go there.
+- **Pop out a project.** The ⧉ on a Dashboard project card opens that
+  project's dashboard in its own window.
 - **Project card halos.** Each Dashboard project card glows green, yellow or
   red by how recently it was worked on (within 2 weeks, 15 to 30 days, over
   30 days).
@@ -596,11 +604,16 @@ this device straight away; the setup steps below are optional.
 - **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
   Call Back can be added to any dashboard tile.
 
-### Inbox triage (Dashboard)
+### Email page: Triage and Tracked by project
 
-📥 **Inbox triage** on the Dashboard has a tab for each inbox (Main and every
-extra Gmail inbox) and shows what is in that inbox from the **last 7 or 14
-days**. Click an email for a quick preview. Each email has:
+**📧 Email** has two tabs. **📥 Triage** has a tab for each inbox (Main and
+every extra Gmail inbox) showing how many unread emails it has, and what is in
+that inbox from the **last 7 or 14 days**. Filter by kind: **✉ Direct** (mail
+from people, Gmail's Primary), **🔔 Notifications** (Updates), **📰
+Newsletters** (Forums and Social) or **🏷 Special offers** (Promotions). **All**
+shows every kind with direct mail first. The **🏷 label** dropdown shows only
+email with one of that inbox's Gmail labels. Click an email for a quick
+preview. Each email has:
 
 1. **✓ Read** and **🗄 Archive** (changes Gmail; an extra inbox asks Google
    once to allow changes).
@@ -615,8 +628,15 @@ days**. Click an email for a quick preview. Each email has:
 7. **📅 Add to calendar** when the email has a calendar invite: shows the
    event and adds it to your Google Calendar after you confirm.
 
-There is no snooze here. Open routines and the old Triage list are no longer
-on the Dashboard.
+There is no snooze here. Below the inbox, **📌 Digest updates, notifications
+and follow-ups** folds open to the rest of the triage queue.
+
+**🧵 Tracked by project** holds the email chains tagged to projects or linked to
+tasks, and the saved scans.
+
+The sidebar's **Email** item shows how many unread emails your inboxes hold
+(Gmail's own count, checked quietly every 5 minutes; only the number is kept,
+in memory). The Dashboard's Email triage shortcut opens the page.
 
 ### Triage page
 

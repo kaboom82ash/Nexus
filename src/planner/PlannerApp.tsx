@@ -33,11 +33,10 @@ import { dueReminders } from './reminders'
 import { RunningTimerBar } from './components/Timer'
 import { Grip, WsSidePanel, usePane } from './components/Panes'
 import { EmojiAssist, WsIcon } from './components/Emoji'
-import { TriageView } from './views/Triage'
 import { AreaView } from './views/AreaView'
 import { areaGroups, setProjectArea } from './areas'
 import { ReviewView } from './views/Review'
-import { useTriage } from './triage'
+import { useMailCounts } from './mailCounts'
 import { MeetingsView, RecorderPill } from './views/Meetings'
 import { resumePending } from './meetings'
 import { UtilitiesView } from './views/Utilities'
@@ -118,15 +117,16 @@ function SyncPill() {
 const POPOUT_VIEWS = ['calendar', 'timeline', 'routines', 'contacts'] as const
 
 /** Open a view in its own browser window, to sit beside the main one. */
-export function openPopout(name: 'calendar' | 'timeline' | 'routines' | 'contacts') {
-  const url = `${location.pathname}?popout=${name}`
-  const w = window.open(url, `nexus-${name}`, 'popup,width=1100,height=800')
+export type PopoutName = 'calendar' | 'timeline' | 'routines' | 'contacts' | 'project'
+export function openPopout(name: PopoutName, id?: string) {
+  const url = `${location.pathname}?popout=${name}${id ? `&id=${encodeURIComponent(id)}` : ''}`
+  const w = window.open(url, `nexus-${name}${id ? `-${id}` : ''}`, 'popup,width=1100,height=800')
   w?.focus()
 }
 
-export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'routines' | 'contacts' } = {}) {
+export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId?: string } = {}) {
   const p = usePlanner()
-  const [view, setView] = useState<View>(() => (popout ? { name: popout } : loadView()))
+  const [view, setView] = useState<View>(() => (popout === 'project' && popoutId ? { name: 'project', id: popoutId } : popout && popout !== 'project' ? { name: popout } : loadView()))
   const [taskId, setTaskId] = useState<string | null>(() => {
     const id = sessionStorage.getItem('nexus.planner.openTask')
     sessionStorage.removeItem('nexus.planner.openTask')
@@ -292,7 +292,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
       body = <AreaView key={(view as { id: string }).id} id={(view as { id: string }).id} />
       break
     case 'triage':
-      body = <TriageView />
+      body = <EmailView key="triage" initialTab="triage" />
       break
     case 'review':
       body = <ReviewView />
@@ -332,7 +332,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
     v.name === view.name && (!('id' in v) || ('id' in view && v.id === view.id))
   const openTasks = p.list('tasks').filter((t) => t.status !== 'done')
   const dueCount = dueReminders(now).length
-  const triageCount = useTriage().items.length
+  const mailNew = useMailCounts().total ?? 0
   useEffect(() => installVisitTracking(), [])
   const [navOrder, setNavOrder] = useState<string[]>(readNavOrder)
   const [navDrag, setNavDrag] = useState<string | null>(null)
@@ -373,7 +373,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
               >
                 <LineIcon name={it.icon} className="pnav__svg" />
                 {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__raildot" />}
-                {it.view.name === 'home' && triageCount > 0 && <span className="pnav__raildot" />}
+                {it.view.name === 'inbox' && mailNew > 0 && <span className="pnav__railcount" aria-label={`${mailNew} unread emails`}>{mailNew > 99 ? '99+' : mailNew}</span>}
               </button>
             ))}
             <span className="pnav__railsep" />
@@ -409,8 +409,8 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
             </button>
             <button className={`pnav__item ${isActive({ name: 'home' }) ? 'is-on' : ''}`} onClick={() => go({ name: 'home' })}>
               <span className="pnav__icon"><LineIcon name="dashboard" className="pnav__svg" /></span> Dashboard
-              {triageCount > 0 && <span className="pnav__badge pnav__badge--quiet" title={`${triageCount} waiting in Triage`}>📥 {triageCount}</span>}
               {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
+              {!menuOpen && mailNew > 0 && <span className="pnav__badge pnav__badge--mail" title={`${mailNew} unread in your inboxes`}>✉ {mailNew > 99 ? '99+' : mailNew}</span>}
             </button>
           </div>
           {menuOpen && navItems.map((it) => {
@@ -448,6 +448,11 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
                 <button className={`pnav__item ${isActive(it.view) ? 'is-on' : ''}`} onClick={() => go(it.view)}>
                   <span className="pnav__icon"><LineIcon name={it.icon} className="pnav__svg" /></span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
+                  {it.view.name === 'inbox' && mailNew > 0 && (
+                    <span className="pnav__badge pnav__badge--mail" title={`${mailNew} unread in your inboxes`}>
+                      ✉ {mailNew > 99 ? '99+' : mailNew}
+                    </span>
+                  )}
                 </button>
                 {pop && !isNative && (
                   <button
