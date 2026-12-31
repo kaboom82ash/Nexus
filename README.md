@@ -389,9 +389,14 @@ this device straight away; the setup steps below are optional.
 - **Project card halos.** Each Dashboard project card glows green, yellow or
   red by how recently it was worked on (within 2 weeks, 15 to 30 days, over
   30 days).
-- **Recently worked on.** The Today page lists the tasks, workstreams and
-  routines you worked on last (filter by kind); ▶ opens a routine on the Now
+- **Recently worked on.** A Dashboard section lists the tasks, workstreams and
+  routines you worked on last (filter by kind), with the time spent on each
+  (all time and today) and totals for today and this week. Time counts logged
+  work, a running timer and routine work logs. ▶ opens a routine on the Now
   page.
+- **Task timer in the top bar.** While a task's timer runs, the header shows
+  its title (click to open it), the elapsed time, ⏸ to pause and ✓ to finish.
+  With no timer running it offers ▶ to resume the last task in progress.
 - **Automated routines** show a small ⚙ chip with the Claude model that last
   ran one of their steps (or would run it), on Today, Routines, the Now page,
   the routine window and as a ⚙ mark on routine rings.
@@ -1052,10 +1057,57 @@ device signed in to your planner account. It needs Supabase sign-in and the
 - **Remove** disconnects the inbox at Google and takes it off its projects.
   Nicknames and colours are kept per device.
 
-### Utilities: video & podcast research
+### Media & feeds
 
-**Utilities** in the menu holds tools that don't belong to one project. The
-first one, **Video & podcast research**, is a four-step workflow:
+**Media & feeds** in the menu (it was Utilities) has three tabs. The menu shows
+how many new episodes are waiting.
+
+- **New episodes:** what came out on the channels, shows and feeds you follow,
+  grouped by day. Filter by YouTube, Spotify, podcasts or RSS, show New, All or
+  Saved, ☆ to keep one, mark one or all seen, and **Check now**. Sources are
+  checked 15 seconds after the planner opens and then every hour (each source
+  at most every 3 hours). The first check of a new source marks only up to
+  three episodes from the last week as new. The 40 newest per source are kept.
+- **Following:** search YouTube channels, Spotify shows or podcasts and follow
+  them, or paste any RSS or Atom address. **Sync subscriptions** follows the
+  channels your Google account subscribes to on YouTube (it uses the Google
+  sign-in). **Connect Spotify** follows the shows saved in your Spotify library:
+  add the planner's address (for the web app,
+  `https://kaboom82ash.github.io/Nexus/`) as a Redirect URI in your Spotify
+  developer app first; the tab shows the exact address. The Spotify sign-in is
+  kept only in this browser. Each source can be checked, muted or unfollowed;
+  unfollowing keeps the episodes you saved.
+- **Research:** the video & podcast research workflow below.
+
+Followed sources and episodes sync between devices (tables `media_subs` and
+`media_episodes`, migration 0038). Only public titles, links, dates and short
+descriptions are stored. Feeds are read through the `media` Edge Function,
+which accepts only public web addresses.
+
+### Daily digest
+
+**Digest** in the menu lays out a day as a newspaper page: the hours worked,
+tasks done, routines, documents and AI spend; a lead story on the project you
+spent the most time on (with its header image); other work, routines and
+meetings in brief; documents produced (task and routine outputs); emails with
+your newsletters Gmail label (set it under ⚙, default `newsletters`); new
+episodes from your feeds; and at the bottom the weather, the sky (moon phase,
+the Sun's and planets' signs, close line-ups, retrogrades, evening and dawn
+planets, all worked out on the device), and Wikipedia's picture of the day,
+news and on this day.
+
+Each story has **Mark read**, and **Mark all read** covers the page. Step back
+through earlier days with ‹ ›. **Save digest** keeps the day's edition (table
+`digests`, migration 0038); reopen it from the saved digests list. A saved
+digest keeps only the sender, subject and link of a newsletter, never its
+text. With a Claude key, **✨ Write it up** writes the headlines and a
+front-page paragraph from your planner facts only (no email text). Set your
+town for the weather under ⚙; it is kept only in this browser. 🖨 prints the
+page.
+
+### Video & podcast research
+
+The **Research** tab of Media & feeds is a four-step workflow:
 
 1. **Search** YouTube (sort by best match, most viewed, top rated or newest;
    limit by release date and length) or Spotify, or paste a list of links.
