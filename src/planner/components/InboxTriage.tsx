@@ -406,6 +406,7 @@ export function InboxTriage() {
   const setDays = (d: number) => {
     localStorage.setItem(DAYS_KEY, String(d))
     setDaysState(d)
+    void refreshMailCounts()
   }
   return (
     <div className="itri">
@@ -423,7 +424,7 @@ export function InboxTriage() {
             >
               ✉ {accountLabel(a)}
               {counts.byInbox[a] ? (
-                <span className="itri__new" aria-label={`${counts.byInbox[a]} unread`}>
+                <span className="itri__new" aria-label={`${counts.byInbox[a]} unread in the last ${days} days`} title={`Unread in the last ${days} days`}>
                   {counts.byInbox[a]} new
                 </span>
               ) : null}

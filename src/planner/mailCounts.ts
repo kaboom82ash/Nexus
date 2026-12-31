@@ -2,8 +2,12 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { inboxUnread } from './google'
 import { allInboxes } from './mailAccounts'
 
+/** The days the Email page's triage looks back (its Last 7 / Last 14 days switch). */
+export const MAIL_DAYS_KEY = 'nexus.planner.inboxDays'
+export const mailDays = () => (localStorage.getItem(MAIL_DAYS_KEY) === '14' ? 14 : 7)
+
 /**
- * Unread counts per inbox, read quietly (no sign-in pop-up) and shared by the
+ * Unread counts per inbox from the last 7 or 14 days, read quietly (no sign-in pop-up) and shared by the
  * Email page's inbox tabs and the sidebar's Email badge. Only numbers are kept,
  * in memory.
  */
@@ -18,7 +22,8 @@ export function refreshMailCounts(): Promise<void> {
   if (running) return running
   running = (async () => {
     const inboxes = allInboxes()
-    const parts = await Promise.allSettled(inboxes.map((a) => inboxUnread(a)))
+    const days = mailDays()
+    const parts = await Promise.allSettled(inboxes.map((a) => inboxUnread(a, days)))
     const next: Record<string, number> = {}
     parts.forEach((r, i) => {
       if (r.status === 'fulfilled') next[inboxes[i]] = Math.max(0, r.value)
@@ -39,7 +44,7 @@ export function bumpMailCount(inbox: string, by: number) {
   listeners.forEach((f) => f())
 }
 
-export function useMailCounts(): { byInbox: Record<string, number>; total: number | null } {
+export function useMailCounts(): { byInbox: Record<string, number>; total: number | null; days: number } {
   const snap = useSyncExternalStore(
     (fn) => {
       listeners.add(fn)
@@ -53,5 +58,5 @@ export function useMailCounts(): { byInbox: Record<string, number>; total: numbe
     return () => clearInterval(id)
   }, [])
   const vals = Object.values(snap)
-  return { byInbox: snap, total: vals.length ? vals.reduce((s, n) => s + n, 0) : null }
+  return { byInbox: snap, total: vals.length ? vals.reduce((s, n) => s + n, 0) : null, days: mailDays() }
 }

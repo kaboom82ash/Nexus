@@ -332,7 +332,8 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
     v.name === view.name && (!('id' in v) || ('id' in view && v.id === view.id))
   const openTasks = p.list('tasks').filter((t) => t.status !== 'done')
   const dueCount = dueReminders(now).length
-  const mailNew = useMailCounts().total ?? 0
+  const mailCounts = useMailCounts()
+  const mailNew = mailCounts.total ?? 0
   useEffect(() => installVisitTracking(), [])
   const [navOrder, setNavOrder] = useState<string[]>(readNavOrder)
   const [navDrag, setNavDrag] = useState<string | null>(null)
@@ -373,7 +374,7 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
               >
                 <LineIcon name={it.icon} className="pnav__svg" />
                 {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__raildot" />}
-                {it.view.name === 'inbox' && mailNew > 0 && <span className="pnav__railcount" aria-label={`${mailNew} unread emails`}>{mailNew > 99 ? '99+' : mailNew}</span>}
+                {it.view.name === 'inbox' && mailNew > 0 && <span className="pnav__railcount" aria-label={`${mailNew} unread emails from the last ${mailCounts.days} days`}>{mailNew > 99 ? '99+' : mailNew}</span>}
               </button>
             ))}
             <span className="pnav__railsep" />
@@ -410,7 +411,7 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
             <button className={`pnav__item ${isActive({ name: 'home' }) ? 'is-on' : ''}`} onClick={() => go({ name: 'home' })}>
               <span className="pnav__icon"><LineIcon name="dashboard" className="pnav__svg" /></span> Dashboard
               {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
-              {!menuOpen && mailNew > 0 && <span className="pnav__badge pnav__badge--mail" title={`${mailNew} unread in your inboxes`}>✉ {mailNew > 99 ? '99+' : mailNew}</span>}
+              {!menuOpen && mailNew > 0 && <span className="pnav__badge pnav__badge--mail" title={`${mailNew} unread in your inboxes from the last ${mailCounts.days} days`}>✉ {mailNew > 99 ? '99+' : mailNew}</span>}
             </button>
           </div>
           {menuOpen && navItems.map((it) => {
@@ -449,7 +450,7 @@ export function PlannerApp({ popout, popoutId }: { popout?: PopoutName; popoutId
                   <span className="pnav__icon"><LineIcon name={it.icon} className="pnav__svg" /></span> {it.label}
                   {it.view.name === 'notifications' && dueCount > 0 && <span className="pnav__badge">{dueCount}</span>}
                   {it.view.name === 'inbox' && mailNew > 0 && (
-                    <span className="pnav__badge pnav__badge--mail" title={`${mailNew} unread in your inboxes`}>
+                    <span className="pnav__badge pnav__badge--mail" title={`${mailNew} unread in your inboxes from the last ${mailCounts.days} days`}>
                       ✉ {mailNew > 99 ? '99+' : mailNew}
                     </span>
                   )}

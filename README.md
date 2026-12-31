@@ -607,8 +607,8 @@ this device straight away; the setup steps below are optional.
 ### Email page: Triage and Tracked by project
 
 **📧 Email** has two tabs. **📥 Triage** has a tab for each inbox (Main and
-every extra Gmail inbox) showing how many unread emails it has, and what is in
-that inbox from the **last 7 or 14 days**. Filter by kind: **✉ Direct** (mail
+every extra Gmail inbox) showing how many unread emails it got in the **last 7
+or 14 days** (whichever is picked), and what is in that inbox from those days. Filter by kind: **✉ Direct** (mail
 from people, Gmail's Primary), **🔔 Notifications** (Updates), **📰
 Newsletters** (Forums and Social) or **🏷 Special offers** (Promotions). **All**
 shows every kind with direct mail first. The **🏷 label** dropdown shows only
@@ -634,9 +634,9 @@ and follow-ups** folds open to the rest of the triage queue.
 **🧵 Tracked by project** holds the email chains tagged to projects or linked to
 tasks, and the saved scans.
 
-The sidebar's **Email** item shows how many unread emails your inboxes hold
-(Gmail's own count, checked quietly every 5 minutes; only the number is kept,
-in memory). The Dashboard's Email triage shortcut opens the page.
+The sidebar's **Email** item shows how many unread emails your inboxes got in
+the same 7 or 14 days (checked quietly every 5 minutes, counted up to 500 per
+inbox; only the number is kept, in memory). The Dashboard's Email triage shortcut opens the page.
 
 ### Triage page
 

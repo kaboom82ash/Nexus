@@ -616,11 +616,18 @@ export function mailCategory(t: Pick<ThreadSummary, 'labelIds'>): MailCategory {
   return k === 'promotions' ? 'offers' : k === 'updates' ? 'notifications' : k === 'forums' || k === 'social' ? 'newsletters' : 'direct'
 }
 
-/** Unread conversations in an inbox (Gmail's own count for the Inbox label). */
-export async function inboxUnread(account: string = PRIMARY, interactive = false): Promise<number> {
-  if (googleMock()) return mockInbox().filter((t) => t.labelIds?.includes('UNREAD')).length - (account === PRIMARY ? 0 : 2)
-  const r = await gfetch<{ threadsUnread?: number }>(SCOPES.gmail, 'https://gmail.googleapis.com/gmail/v1/users/me/labels/INBOX', interactive, undefined, account === PRIMARY ? undefined : account)
-  return r.threadsUnread ?? 0
+/** Unread conversations in an inbox from the last few days (counted up to 500). */
+export async function inboxUnread(account: string = PRIMARY, days = 7, interactive = false): Promise<number> {
+  const q = `in:inbox is:unread newer_than:${days}d`
+  if (googleMock()) return mockInbox().filter((t) => mockMatches(t, q)).length - (account === PRIMARY ? 0 : 1)
+  const r = await gfetch<{ threads?: { id: string }[] }>(
+    SCOPES.gmail,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads?maxResults=500&fields=threads/id&q=${encodeURIComponent(q)}`,
+    interactive,
+    undefined,
+    account === PRIMARY ? undefined : account,
+  )
+  return r.threads?.length ?? 0
 }
 
 /** How a label is written in a Gmail search. */
