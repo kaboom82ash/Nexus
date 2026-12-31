@@ -1,4 +1,5 @@
-import { TriageList } from './Triage'
+import { InboxTriage } from '../components/InboxTriage'
+import { allInboxes } from '../mailAccounts'
 import { ReviewView } from './Review'
 import { NewFromTemplate } from '../components/Templates'
 import { routineHours } from '../routines'
@@ -8,7 +9,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { dueReminders } from '../reminders'
 import { store, usePlanner } from '../store'
 import { PROJECT_MIME, childProjects, createProject, descendants, projectStats, setProjectParent, sortedProjects, workstreamsOf } from '../actions'
-import { CardOpenRoutines, OpenRoutinesCard } from '../components/OpenRoutines'
+import { CardOpenRoutines } from '../components/OpenRoutines'
 import type { Project } from '../types'
 import { formatHours, formatTime, todayStr } from '../dates'
 import { projectWeekLoad } from '../scheduleOps'
@@ -22,7 +23,6 @@ import { TimeByProject } from '../components/TimeByProject'
 import { wsColor } from '../components/WsStyle'
 import { WsMailIcon } from '../components/WsMail'
 import { WsIcon } from '../components/Emoji'
-import { useTriage } from '../triage'
 import { areaGroups, createArea, hoursByArea, setProjectArea } from '../areas'
 import { lastReviewAt } from './Review'
 
@@ -35,7 +35,7 @@ function reviewSub(): string {
 }
 import { HomeNotices } from '../components/Notifications'
 import { DayCard } from '../components/DayFlow'
-import { NoticesSummary, ProjectsSummary, ReviewSummary, RoutinesSummary, ShortcutsSummary, TodaySummary, TriageSummary } from '../components/HomeSummaries'
+import { NoticesSummary, ProjectsSummary, ReviewSummary, ShortcutsSummary, TodaySummary } from '../components/HomeSummaries'
 
 function nextSession(projectId: string): Date | null {
   const now = Date.now()
@@ -131,7 +131,6 @@ export function Home() {
   const [dropId, setDropId] = useState<string | null>(null)
   const toast = nav.toast
   const dueNow = dueReminders(new Date()).length
-  const triageCount = useTriage().items.length
   const visible = sortedProjects().filter((x) => showPaused || x.status === 'active')
   const visibleIds = new Set(visible.map((x) => x.id))
   // Sub-projects live inside their parent's card; only roots get a card of their own.
@@ -154,7 +153,7 @@ export function Home() {
         return (
           <button
             key={pr.id}
-            className={`pcard ${dragId === pr.id ? 'is-dragging' : ''} ${dropId === pr.id ? 'is-drop' : ''}`}
+            className={`pcard pcard--halo-${projectFreshness(pr.id).light} ${dragId === pr.id ? 'is-dragging' : ''} ${dropId === pr.id ? 'is-drop' : ''}`}
             style={{ borderTopColor: pr.color }}
             onClick={() => nav.go({ name: 'project', id: pr.id })}
             draggable
@@ -348,10 +347,9 @@ export function Home() {
           ['review', 'Weekly review', '🗓'],
           ['today', 'Today', '☀️'],
           ['notes', 'Notifications & Assistant', '🔔'],
+          ['inbox', 'Inbox triage', '📥'],
           ['launch', 'Shortcuts', '🚀'],
           ['projects', 'Projects', '📁'],
-          ['routines', 'Open routines', '🔁'],
-          ['triage', triageCount ? `Triage ${triageCount}` : 'Triage', '📥'],
         ]}
       />
       <Fold id="review" title="Weekly review" summary={reviewSub()} graphic={<ReviewSummary />}>
@@ -364,6 +362,11 @@ export function Home() {
       </Fold>
       <Fold id="notes" title="Notifications & Assistant" summary={dueNow ? `${dueNow} up now` : 'nothing up'} graphic={<NoticesSummary />}>
         <HomeNotices />
+      </Fold>
+      <Fold id="inbox" title="Inbox triage" summary={`${allInboxes().length} inbox${allInboxes().length === 1 ? '' : 'es'} · last 7 or 14 days`}>
+        <section className="home-sec" id="home-triage">
+          <InboxTriage />
+        </section>
       </Fold>
       <TimeByProject />
       <Fold id="launch" title="Shortcuts" summary="Add tasks, Today, This week, Master list, Triage, Review…" graphic={<ShortcutsSummary />}>
@@ -469,20 +472,6 @@ export function Home() {
           })}
         </>
       )}
-      </Fold>
-      <Fold id="routines" title="Open routines" graphic={<RoutinesSummary />}>
-        <div className="home-below">
-          <OpenRoutinesCard personalOnly />
-        </div>
-      </Fold>
-      <Fold id="triage" title="Triage" summary={triageCount ? `${triageCount} waiting` : 'all clear'} graphic={<TriageSummary />}>
-      <section className="home-sec" id="home-triage">
-        <div className="home-sec__head">
-          <h3>📥 Triage</h3>
-          <span className="small dim">New email, digest updates, notifications and follow-ups. Make a task, tag, snooze or dismiss.</span>
-        </div>
-        <TriageList />
-      </section>
       </Fold>
     </div>
   )
@@ -619,7 +608,6 @@ function Launchpad() {
   const p = usePlanner()
   const nav = useNav()
   const today = todayStr()
-  const triageCount = useTriage().items.length
   const open = p.list('tasks').filter((t) => t.status !== 'done')
   const dueNow = open.filter((t) => t.dueDate && t.dueDate <= today).length
   const week = open.filter((t) => t.thisWeek).length
@@ -628,7 +616,7 @@ function Launchpad() {
     { icon: '☀️', title: 'Today', sub: dueNow ? `${dueNow} due or overdue` : 'nothing due', color: '#f59e0b', on: () => nav.go({ name: 'today' }) },
     { icon: '🗓', title: 'This week', sub: week ? `${week} flagged` : 'what’s planned', color: '#a855f7', on: () => nav.go({ name: 'week' }) },
     { icon: '📋', title: 'Master list', sub: `${open.length} open tasks`, color: '#ec4899', on: () => nav.go({ name: 'master' }) },
-    { icon: '📥', title: 'Triage', sub: triageCount ? `${triageCount} waiting` : 'all clear', color: '#0ea5e9', on: () => scrollToSec('home-triage', 'triage') },
+    { icon: '📥', title: 'Inbox triage', sub: `${allInboxes().length} inbox${allInboxes().length === 1 ? '' : 'es'}`, color: '#0ea5e9', on: () => scrollToSec('home-triage', 'inbox') },
     { icon: '🧭', title: 'Weekly review', sub: reviewSub(), color: '#14b8a6', on: () => scrollToSec('home-review', 'review') },
     { icon: '⏱', title: 'Next 90 minutes', sub: 'ask the assistant', color: '#f59e0b', on: () => {
       unfoldHomeSection('notes')

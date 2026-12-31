@@ -6,6 +6,13 @@
  */
 
 const KEY = 'nexus.planner.anthropicKey'
+/** A model id as people read it: "claude-<family>-<major>-<minor>" becomes "<Family> <major>.<minor>". */
+export function modelLabel(id: string): string {
+  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-|$)/)
+  if (!m) return id
+  return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}`
+}
+
 export const CLAUDE_MODEL = 'claude-opus-5-5'
 
 export function getClaudeKey(): string {

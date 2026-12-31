@@ -1,3 +1,4 @@
+import { AutoBadge } from '../components/AutoBadge'
 import { AddRoutineFromTemplate } from '../components/Templates'
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react'
 import { store, newId, usePlanner } from '../store'
@@ -84,6 +85,7 @@ function RoutineCell({
                 +{prog.missed}
               </span>
             )}
+            <AutoBadge item={i} />
             {i.estimateHours ? <span className="ritem__hrs">{formatHours(i.estimateHours)}</span> : null}
             {i.outputKind === 'document' && <span title="Produces a document">📄</span>}
             {i.outputKind === 'task' && <span title="Produces a task">☑</span>}

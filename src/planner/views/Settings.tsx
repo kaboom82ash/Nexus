@@ -433,12 +433,23 @@ function InboxesCard() {
         Add other Gmail accounts (work, side business…) and choose which projects read each one. Each inbox is allowed read-only once in a
         Google window; the planner’s server keeps it signed in (encrypted, like the main sign-in), so it works on all your devices. A project’s
         email tile, header, task email search and triage then search every inbox it’s linked to; emails show which inbox they came from.
-        Projects with no inbox chosen use the main one.
+        Every inbox, the main one included, is assigned to the projects that should read it; a project with none assigned shows no email.
       </p>
       <div className="inboxacct">
         <span className="inboxacct__dot" style={{ background: accountColor(PRIMARY) }} />
         <b>Main</b>
-        <span className="small dim">The Google account you signed in with above</span>
+        <span className="small dim grow">The Google account you signed in with above</span>
+        <div className="inboxacct__projects">
+          <span className="small dim">Projects:</span>
+          {projects.map((pr) => {
+            const on = inboxesFor(pr.id).includes(PRIMARY)
+            return (
+              <button key={pr.id} className={`mtag ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={() => linkProject(pr.id, PRIMARY, !on)}>
+                {pr.icon} {pr.name}
+              </button>
+            )
+          })}
+        </div>
       </div>
       {list.map((a) => {
         const linked = projects.filter((pr) => inboxesFor(pr.id).includes(a.email))

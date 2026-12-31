@@ -1,3 +1,4 @@
+import { Breadcrumbs } from './components/Breadcrumbs'
 import { installVisitTracking } from './siteMap'
 import { BottomBar } from './components/BottomBar'
 import { NotificationAlert } from './components/NotificationAlert'
@@ -408,7 +409,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
             </button>
             <button className={`pnav__item ${isActive({ name: 'home' }) ? 'is-on' : ''}`} onClick={() => go({ name: 'home' })}>
               <span className="pnav__icon"><LineIcon name="dashboard" className="pnav__svg" /></span> Dashboard
-              {triageCount > 0 && <span className="pnav__badge pnav__badge--quiet" title={`${triageCount} waiting in Triage (bottom of the Dashboard)`}>📥 {triageCount}</span>}
+              {triageCount > 0 && <span className="pnav__badge pnav__badge--quiet" title={`${triageCount} waiting in Triage`}>📥 {triageCount}</span>}
               {!menuOpen && dueCount > 0 && <span className="pnav__badge" title={`${dueCount} notification${dueCount > 1 ? 's' : ''} up`}>🔔 {dueCount}</span>}
             </button>
           </div>
@@ -633,6 +634,7 @@ export function PlannerApp({ popout }: { popout?: 'calendar' | 'timeline' | 'rou
         )}
         {navOpen && <button className="pnav__scrim" onClick={() => setNavOpen(false)} aria-label="Close the menu" />}
         <main className="pmain">
+          {!popout && <Breadcrumbs />}
           <RunningTimerBar />
           <RecorderPill />
           <EmojiAssist />

@@ -1,3 +1,4 @@
+import { AutoBadge } from '../components/AutoBadge'
 import { useEffect, useState, type ReactNode } from 'react'
 import { store, usePlanner } from '../store'
 import { compareTasks, startTask, taskRoutinePeriod, toggleDone } from '../actions'
@@ -200,7 +201,7 @@ export function NowView() {
             {period && ` · ${periodKeyLabel(period)}`}
           </div>
           <h2>
-            {titleOf(cur)}
+            {titleOf(cur)} {routine && <AutoBadge item={routine} />}
             {task && (
               <button className="icon-btn" title="Open the task" onClick={() => nav.openTask(task.id)}>
                 ↗

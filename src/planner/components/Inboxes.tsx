@@ -2,9 +2,9 @@ import { usePlanner } from '../store'
 import { PRIMARY, accountColor, accountLabel, groupByInbox, inboxesFor, linkProject, useMailAccounts } from '../mailAccounts'
 
 /** Which inbox a thread came from; shown only once there is more than one inbox. */
-export function InboxBadge({ account }: { account?: string }) {
+export function InboxBadge({ account, always }: { account?: string; always?: boolean }) {
   const list = useMailAccounts()
-  if (!list.length) return null
+  if (!list.length && !always) return null
   const color = accountColor(account)
   return (
     <span className="inboxbadge" style={{ color, borderColor: color }} title={account ?? 'Main Google sign-in'}>
@@ -13,12 +13,10 @@ export function InboxBadge({ account }: { account?: string }) {
   )
 }
 
-/** Toggle which inboxes a project's email comes from. Hidden with only the main inbox unless `always`. */
-export function ProjectInboxes({ projectId, always }: { projectId: string; always?: boolean }) {
+/** Toggle which inboxes a project's email comes from. Every inbox, the main one too, must be assigned. */
+export function ProjectInboxes({ projectId }: { projectId: string; always?: boolean }) {
   usePlanner()
   const list = useMailAccounts()
-  if (!list.length)
-    return always ? <span className="small dim">Only your main Google inbox is connected. Add more inboxes in Settings → Email inboxes.</span> : null
   const on = inboxesFor(projectId)
   const all = [PRIMARY, ...list.map((a) => a.email)]
   return (
@@ -40,6 +38,7 @@ export function ProjectInboxes({ projectId, always }: { projectId: string; alway
           </button>
         )
       })}
+      {on.length === 0 && <span className="small dim">None assigned: this project shows no email until you pick an inbox.</span>}
     </div>
   )
 }
@@ -47,11 +46,11 @@ export function ProjectInboxes({ projectId, always }: { projectId: string; alway
 /** Which inboxes a project reads, as badges (change them in the header's setup). */
 export function InboxSummary({ projectId }: { projectId: string }) {
   usePlanner()
-  const list = useMailAccounts()
-  if (!list.length) return null
+  useMailAccounts()
+  const ids = inboxesFor(projectId)
   return (
     <div className="small dim inboxsum">
-      Inboxes: {inboxesFor(projectId).map((id) => <InboxBadge key={id} account={id} />)} <span>· change in the project header’s Style &amp; setup</span>
+      Inboxes: {ids.length ? ids.map((id) => <InboxBadge key={id} account={id} always />) : <b>none assigned</b>} <span>· change in the project header’s Style &amp; setup</span>
     </div>
   )
 }

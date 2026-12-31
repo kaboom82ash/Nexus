@@ -1,3 +1,4 @@
+import { AutoBadge } from './AutoBadge'
 import { createPortal } from 'react-dom'
 import { SaveRoutineTemplate } from './Templates'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -276,7 +277,7 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
           </span>
           <div>
             <h3>
-              <InlineText value={item.title} onSave={(v) => v && patch({ title: v }, 'Renamed routine')} />
+              <InlineText value={item.title} onSave={(v) => v && patch({ title: v }, 'Renamed routine')} /> <AutoBadge item={item} />
             </h3>
             <div className="small dim">
               {project ? `${project.icon} ${project.name}` : 'Personal'} · {item.cadence} · {prog.done}/{prog.of} done recently

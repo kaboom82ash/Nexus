@@ -1,3 +1,5 @@
+import { routineAutomation } from './AutoBadge'
+import { modelLabel } from '../claude'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { newId, store, usePlanner } from '../store'
@@ -16,12 +18,13 @@ export function RoutineRing({ item, color, size = 46, onClick, readOnly }: { ite
   const c = 2 * Math.PI * r
   const v = of ? done / of : 0
   const sp = item.steps?.length ? stepProgress(item, checkFor(item.id, periodKey(item.cadence))) : null
+  const auto = routineAutomation(item)
   return (
     <span
       role={readOnly ? undefined : 'button'}
       tabIndex={readOnly ? undefined : 0}
       className={`rring rring--${item.cadence} ${current ? 'is-now' : 'is-todo'} ${state === 'doing' ? 'is-doing' : ''}`}
-      title={`${item.title} · ${CAD_NAME[item.cadence]} · ${current ? 'done this period' : 'needs doing'}\n${done} of ${of} done (${RING_WINDOW_LABEL[item.cadence]})${missed ? `\n${missed} earlier one${missed > 1 ? 's' : ''} still open` : ''}${sp ? `\nSteps this period: ${sp.done} of ${sp.of}` : ''}${item.estimateHours ? `\n${item.estimateHours}h each time` : ''}\n${onClick ? 'Click to open' : current ? 'Done this period, click to undo' : 'Click to tick for this period'}`}
+      title={`${item.title} · ${CAD_NAME[item.cadence]} · ${current ? 'done this period' : 'needs doing'}\n${done} of ${of} done (${RING_WINDOW_LABEL[item.cadence]})${missed ? `\n${missed} earlier one${missed > 1 ? 's' : ''} still open` : ''}${sp ? `\nSteps this period: ${sp.done} of ${sp.of}` : ''}${item.estimateHours ? `\n${item.estimateHours}h each time` : ''}${auto ? `\n⚙ Automated with Claude (${modelLabel(auto.model)})` : ''}\n${onClick ? 'Click to open' : current ? 'Done this period, click to undo' : 'Click to tick for this period'}`}
       aria-label={`${CAD_NAME[item.cadence]} routine ${item.title}: ${current ? 'done' : 'needs doing'} this period, ${done} of ${of} done`}
       onClick={(e) => {
         if (readOnly) return
@@ -59,6 +62,11 @@ export function RoutineRing({ item, color, size = 46, onClick, readOnly }: { ite
         {current ? '✓' : '!'}
       </span>
       {missed > 0 && <span className="rring__missed">+{missed}</span>}
+      {auto && (
+        <span className="rring__auto" aria-label={`Automated with Claude (${modelLabel(auto.model)})`}>
+          ⚙
+        </span>
+      )}
       <span className="rring__label">
         {item.prompt ? '✨ ' : ''}
         {item.title}

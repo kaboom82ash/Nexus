@@ -4,6 +4,7 @@ import { blockingPrereqs, compareTasks, moveTask, sortedProjects, workstreamsOf 
 import { DOW_SHORT, addDays, formatDate, formatHours, parseYmd, startOfDay, startOfWeek, ymd } from '../dates'
 import { ProjectDot, Segmented, useNav } from '../ui'
 import { PlotDialog } from '../components/PlotDialog'
+import { TimelineLoadRows, WorkProjection } from '../components/TimelineLoad'
 import type { Project, RoutineSession, ScheduledBlock, Task, Workstream } from '../types'
 
 const DAY = 86_400_000
@@ -308,10 +309,17 @@ export function Gantt({
   }
 
   const pct = (i: number) => `${(Math.max(0, Math.min(days, i)) / days) * 100}%`
+  const keep = (t: Task) => {
+    if (workstreamId) return t.workstreamId === workstreamId
+    if (projectIds) return projectIds.includes(t.projectId)
+    if (projectId) return t.projectId === projectId
+    return store.get('projects', t.projectId)?.status === 'active'
+  }
   const head = Array.from({ length: days }, (_, i) => addDays(rangeStart, i))
 
   return (
     <div className="gantt-wrap">
+      <WorkProjection keep={keep} />
       <div className="row gantt-ctl">
         <button className="btn btn--sm" onClick={() => setOffset(offset - weeks)} aria-label="Earlier">
           ←
@@ -364,6 +372,7 @@ export function Gantt({
             ))}
           </div>
         </div>
+        <TimelineLoadRows rangeStart={rangeStart} days={days} weeks={weeks} keep={keep} />
         {rows.length === 0 && <p className="settings__hint gantt__empty">No workstreams yet.</p>}
         {rows.map((r) => (
           <div

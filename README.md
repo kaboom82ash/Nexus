@@ -153,7 +153,16 @@ this device straight away; the setup steps below are optional.
   Deleting a block does not delete its Google event.
 - **Timeline.** A Gantt chart of every project and workstream over 2, 4 or 8
   weeks or a quarter: bars from first planned work to last deadline, progress,
-  daily booked hours, slot shading and due markers. Each project dashboard and
+  daily booked hours, slot shading and due markers. Under the day header,
+  **Hours / day** totals booked work plus a projection of open task hours not
+  booked yet (spread over the workdays up to each due date) against an 8-hour
+  day: green up to 6 h, yellow up to 8 h, red over 8 h. **Deadlines** puts a
+  red dot on each day something is due (a number when several are); hover it
+  for each task's project, workstream, estimate, steps and related
+  workstreams, and click to open the task. A **Projection** line above sums
+  open work (booked, not booked with due dates, with no due date), the next two
+  weeks' load against capacity, and when the open work would be done at 8 h a
+  workday. Each project dashboard and
   workstream page has its own. **Click a day** on a row to plot work from
   what's still open: fill the day with a workstream's unplanned tasks, carry
   on over the next work days, or tick single tasks (already planned ones are
@@ -189,9 +198,7 @@ this device straight away; the setup steps below are optional.
   *Add sessions to Google Calendar* (asks first) creates them as recurring
   events.
 - **Home.** Shortcut buttons (Add tasks, Today, This week, Master list, Plan
-  my week, Timeline), the project cards, then **Open routines** (everything not
-  done this period or missed earlier, with a one-click tick), this week's
-  calendar and the timeline.
+  my week, Timeline), Inbox triage and the project cards.
 - **Sub-projects.** Drag a project onto another, in the sidebar or on Home, to
   put it inside. On Home a sub-project shows as a chip in its parent's card;
   drag a chip to the bar that appears at the bottom to make it top level
@@ -368,9 +375,21 @@ this device straight away; the setup steps below are optional.
 - **Folding parents in the sidebar.** Clicking a parent project whose page is
   already open folds its sub-projects into it (a +N badge shows how many);
   click it again to show them. Remembered on this device.
+- **Breadcrumb bar.** A trail under the Nexus header shows where you are
+  (Dashboard › area › parent projects › project › workstream › open task);
+  click any part to go there.
+- **Project card halos.** Each Dashboard project card glows green, yellow or
+  red by how recently it was worked on (within 2 weeks, 15 to 30 days, over
+  30 days).
+- **Recently worked on.** The Today page lists the tasks, workstreams and
+  routines you worked on last (filter by kind); ▶ opens a routine on the Now
+  page.
+- **Automated routines** show a small ⚙ chip with the Claude model that last
+  ran one of their steps (or would run it), on Today, Routines, the Now page,
+  the routine window and as a ⚙ mark on routine rings.
 - **Foldable Dashboard sections.** Every section on the Dashboard (Today,
-  Notifications & Assistant, Shortcuts, Get set up, Projects, Open routines,
-  Triage, Weekly review) folds from the line above it to a one-line summary.
+  Notifications & Assistant, Inbox triage, Shortcuts, Get set up, Projects,
+  Weekly review) folds from the line above it to a one-line summary.
   Where time went keeps its own fold. Shortcut tiles unfold the section they
   jump to.
 - **Email page.** **📧 Email** has two tabs.
@@ -577,10 +596,31 @@ this device straight away; the setup steps below are optional.
 - **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
   Call Back can be added to any dashboard tile.
 
-### Triage
+### Inbox triage (Dashboard)
 
-📥 **Triage** sits near the bottom of the Dashboard (the Triage tile jumps to
-it) and is one list of everything new that needs a decision:
+📥 **Inbox triage** on the Dashboard has a tab for each inbox (Main and every
+extra Gmail inbox) and shows what is in that inbox from the **last 7 or 14
+days**. Click an email for a quick preview. Each email has:
+
+1. **✓ Read** and **🗄 Archive** (changes Gmail; an extra inbox asks Google
+   once to allow changes).
+2. **🏷 Tag** with that inbox's own Gmail labels (tap again to take one off).
+3. **👤 Contact** to save the sender to Contacts.
+4. **🔗 Workstream** to link the email to a project's workstream (✨ Suggest
+   asks Claude). It then shows on that workstream's Email tile. Only a link
+   record is kept.
+5. **✍ Draft with AI**: Claude reads the thread and drafts a reply you can
+   edit, rewrite and save as a Gmail draft. Nothing is sent.
+6. **🔍 Find more**: the latest emails from the same sender in a quick list.
+7. **📅 Add to calendar** when the email has a calendar invite: shows the
+   event and adds it to your Google Calendar after you confirm.
+
+There is no snooze here. Open routines and the old Triage list are no longer
+on the Dashboard.
+
+### Triage page
+
+The **Triage** page is one list of everything new that needs a decision:
 
 - **Email** from the last 14 days, from **every connected inbox** whether or
   not a project uses it, that isn't tagged to a project or linked to a task
@@ -726,8 +766,9 @@ device signed in to your planner account. It needs Supabase sign-in and the
 `GOOGLE_CLIENT_SECRET` secret already used by "Keep me signed in".
 
 - Give each inbox a nickname and tick the projects that should read it, or
-  use the **Inboxes** chips on a project's Email tile. A project with no inbox
-  chosen reads the main one; untick Main to read only the extra inbox.
+  use the **Inboxes** chips in a project's Style & setup. The main inbox is
+  like any other: tick the projects that should read it. A project with no
+  inbox assigned shows no email.
 - A project's Email tile, header summary, task email search, workstream mail
   icons and triage search all the inboxes that project reads. Quick add and the
   Email page's saved filters search every inbox (with an Inbox picker).

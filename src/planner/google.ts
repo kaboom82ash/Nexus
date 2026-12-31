@@ -151,6 +151,7 @@ const MOCK_THREADS: ThreadSummary[] = [
 
 /** Gmail search across one or more inboxes (default: the main one), newest first. */
 export async function searchThreads(query: string, max = 8, interactive = false, inboxes: string[] = [PRIMARY]): Promise<ThreadSummary[]> {
+  if (!inboxes.length) return []
   if (inboxes.length > 1) {
     const parts = await Promise.allSettled(inboxes.map((a) => searchThreads(query, max, interactive, [a])))
     const ok = parts.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
@@ -277,6 +278,7 @@ const MOCK_LABELS: GmailLabel[] = [...SYSTEM_LABELS, { id: 'L1', name: 'Clients'
 
 /** Your Gmail labels (tags), with the main system ones first. */
 export async function listGmailLabels(interactive = false, inboxes: string[] = [PRIMARY]): Promise<GmailLabel[]> {
+  if (!inboxes.length) return []
   if (inboxes.length > 1) {
     // Labels are matched by name in searches, so merge them by name.
     const parts = await Promise.allSettled(inboxes.map((a) => listGmailLabels(interactive, [a])))
@@ -294,6 +296,7 @@ export async function listGmailLabels(interactive = false, inboxes: string[] = [
 
 /** Each inbox's own labels (an inbox that can't be read gets none). */
 export async function listLabelsByInbox(interactive = false, inboxes: string[] = [PRIMARY]): Promise<Record<string, GmailLabel[]>> {
+  if (!inboxes.length) return {}
   const parts = await Promise.allSettled(inboxes.map((a) => listGmailLabels(interactive, [a])))
   if (parts.every((r) => r.status === 'rejected')) throw (parts[0] as PromiseRejectedResult).reason
   return Object.fromEntries(inboxes.map((a, i) => [a, parts[i].status === 'fulfilled' ? (parts[i] as PromiseFulfilledResult<GmailLabel[]>).value : []]))
@@ -347,6 +350,116 @@ export async function archiveThread(threadId: string, account?: string): Promise
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ removeLabelIds: ['INBOX'] }) },
     account && account !== PRIMARY ? account : undefined,
   )
+}
+
+/** Sample tags added or taken off in this session, by thread. */
+const mockTags = new Map<string, Set<string>>()
+export const mockTagsOf = (threadId: string) => [...(mockTags.get(threadId) ?? [])]
+
+/** Add or take off one Gmail label (tag) on a thread. */
+export async function setThreadLabel(threadId: string, labelId: string, on: boolean, account?: string): Promise<void> {
+  if (googleMock()) {
+    const s = mockTags.get(threadId) ?? new Set<string>()
+    if (on) s.add(labelId)
+    else s.delete(labelId)
+    mockTags.set(threadId, s)
+    return
+  }
+  const id = threadId.split('~')[0]
+  await gfetch<unknown>(
+    SCOPES.gmailModify,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}/modify`,
+    true,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(on ? { addLabelIds: [labelId] } : { removeLabelIds: [labelId] }) },
+    account && account !== PRIMARY ? account : undefined,
+  )
+}
+
+/** A calendar invite found in an email. */
+export interface MailInvite {
+  title: string
+  start: Date
+  end: Date
+  allDay: boolean
+  location: string
+  organizer: string
+}
+
+/** True when an email looks like it carries a calendar invite. */
+export const hasInvite = (t: ThreadSummary) => t.attachments.some((a) => a.mimeType === 'text/calendar' || a.mimeType === 'application/ics' || /\.ics$/i.test(a.name))
+
+function icsDate(v: string, params: string): { d: Date; allDay: boolean } | null {
+  const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/)
+  if (!m) return null
+  const [, y, mo, da, h, mi, se, z] = m
+  if (!h || /VALUE=DATE(?!-)/.test(params)) return { d: new Date(+y, +mo - 1, +da), allDay: true }
+  // UTC when it ends in Z; otherwise taken as this computer's time (time zones named by TZID are rare in invites sent to you).
+  return { d: z ? new Date(Date.UTC(+y, +mo - 1, +da, +h, +mi, +(se ?? 0))) : new Date(+y, +mo - 1, +da, +h, +mi, +(se ?? 0)), allDay: false }
+}
+
+/** Read the first event from iCalendar text. */
+export function parseIcs(text: string): MailInvite | null {
+  const lines = text.replace(/\r?\n[ \t]/g, '').split(/\r?\n/)
+  const start = lines.findIndex((l) => l.trim() === 'BEGIN:VEVENT')
+  if (start < 0) return null
+  const get = (key: string) => {
+    for (let i = start; i < lines.length && lines[i].trim() !== 'END:VEVENT'; i++) {
+      const l = lines[i]
+      const colon = l.indexOf(':')
+      if (colon < 0) continue
+      const head = l.slice(0, colon)
+      const [name, ...params] = head.split(';')
+      if (name.toUpperCase() === key) return { value: l.slice(colon + 1).trim(), params: params.join(';') }
+    }
+    return null
+  }
+  const unesc = (s: string) => s.replace(/\\n/gi, ' ').replace(/\\([,;\\])/g, '$1')
+  const ds = get('DTSTART')
+  const s = ds && icsDate(ds.value, ds.params)
+  if (!s) return null
+  const de = get('DTEND')
+  const e = de && icsDate(de.value, de.params)
+  const end = e?.d ?? new Date(s.d.getTime() + (s.allDay ? 86_400_000 : 3_600_000))
+  return {
+    title: unesc(get('SUMMARY')?.value ?? '(no title)'),
+    start: s.d,
+    end,
+    allDay: s.allDay,
+    location: unesc(get('LOCATION')?.value ?? ''),
+    organizer: (get('ORGANIZER')?.value ?? '').replace(/^mailto:/i, ''),
+  }
+}
+
+/** The calendar invite in an email, if it has one. Only read when asked; nothing is kept. */
+export async function getInvite(threadId: string, account?: string): Promise<MailInvite | null> {
+  if (account === PRIMARY) account = undefined
+  const id = threadId.split('~')[0]
+  if (googleMock()) {
+    const d = new Date()
+    d.setDate(d.getDate() + 2)
+    d.setHours(14, 0, 0, 0)
+    return { title: 'Design review', start: d, end: new Date(d.getTime() + 3_600_000), allDay: false, location: 'Video call', organizer: 'priya@example.com' }
+  }
+  type P = FullPart & { filename?: string; body?: { data?: string; attachmentId?: string } }
+  const t = await gfetch<{ messages: { id: string; payload: P }[] }>(SCOPES.gmail, `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}?format=full`, true, undefined, account)
+  for (const m of [...t.messages].reverse()) {
+    const found: P[] = []
+    const walk = (p: P) => {
+      if (p.mimeType === 'text/calendar' || p.mimeType === 'application/ics' || /\.ics$/i.test(p.filename ?? '')) found.push(p)
+      for (const c of (p.parts ?? []) as P[]) walk(c)
+    }
+    walk(m.payload)
+    for (const p of found) {
+      let data = p.body?.data
+      if (!data && p.body?.attachmentId) {
+        const a = await gfetch<{ data: string }>(SCOPES.gmail, `https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}/attachments/${p.body.attachmentId}`, true, undefined, account)
+        data = a.data
+      }
+      const inv = data ? parseIcs(b64urlDecode(data)) : null
+      if (inv) return inv
+    }
+  }
+  return null
 }
 
 /** What a reply needs from a thread: who to answer, the headers to thread it, and the messages as text. */
@@ -503,7 +616,7 @@ function mockInbox(): ThreadSummary[] {
       snippet: `Sample message ${i + 1} about ${topics[i % topics.length].toLowerCase()}.`,
       date: new Date(Date.now() - (i + 2) * 86_400_000 * 0.8).toISOString(),
       url: 'https://mail.google.com/',
-      attachments: i % 3 === 0 ? [{ name: `File ${i + 1}.pdf`, mimeType: 'application/pdf' }] : [],
+      attachments: i === 3 ? [{ name: 'invite.ics', mimeType: 'text/calendar' }] : i % 3 === 0 ? [{ name: `File ${i + 1}.pdf`, mimeType: 'application/pdf' }] : [],
       labelIds: ['INBOX', ...(i % 2 ? ['UNREAD'] : []), ['L1', 'L2', 'L3', 'L4'][i % 4]],
     }
   })
@@ -543,6 +656,7 @@ export async function searchThreadsPage(
   /** Extra search words for particular inboxes, e.g. their own tag filters. */
   extraFor: Record<string, string> = {},
 ): Promise<{ threads: ThreadSummary[]; next: string | null; estimate: number; failed?: { account: string; message: string }[] }> {
+  if (!inboxes.length) return { threads: [], next: null, estimate: 0 }
   if (inboxes.length === 1 && extraFor[inboxes[0]]) query = [query, extraFor[inboxes[0]]].filter(Boolean).join(' ')
   if (inboxes.length > 1) {
     const places: Record<string, string | null> = pageToken ? JSON.parse(pageToken) : Object.fromEntries(inboxes.map((a) => [a, '']))

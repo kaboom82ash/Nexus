@@ -47,7 +47,7 @@ function titleOf(it: TriageItem): string {
 }
 
 /** Choose a project and workstream (or a new one). */
-function WhereTo({ projectId, workstreamId, onPick, onCancel, action, withWs = true, title, email }: {
+export function WhereTo({ projectId, workstreamId, onPick, onCancel, action, withWs = true, title, email }: {
   projectId: string | null
   workstreamId?: string | null
   onPick: (projectId: string, workstreamId: string | null, title: string) => void

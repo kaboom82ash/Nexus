@@ -136,7 +136,7 @@ export function WorkstreamView({ id }: { id: string }) {
     setLayout(l)
     localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...l, v: 4 }))
   }
-  const linkedMail = p.list('links').filter((l) => l.kind === 'email' && l.taskId && taskIds.has(l.taskId))
+  const linkedMail = p.list('links').filter((l) => l.kind === 'email' && ((l.taskId && taskIds.has(l.taskId)) || (!l.taskId && (l.meta as { workstreamId?: string } | null)?.workstreamId === id)))
   const fresh = wsFreshCount(id)
   const rel = wsRelations(id)
   const counts: Partial<Record<WsTile, { count: number; alert?: boolean; countLabel: string }>> = {
@@ -197,7 +197,7 @@ export function WorkstreamView({ id }: { id: string }) {
           <>
             {linkedMail.length > 0 && (
               <div className="pmail__sec">
-                <div className="pmail__head">🔗 Linked to tasks</div>
+                <div className="pmail__head">🔗 Linked emails</div>
                 <ByInbox items={linkedMail} inboxOf={(l) => (l.meta as { account?: string } | null)?.account} render={(part) => part.map((l) => {
                   const t = p.get('tasks', l.taskId)
                   const meta = (l.meta ?? {}) as { from?: string; date?: string; account?: string }

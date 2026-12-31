@@ -71,11 +71,14 @@ export function renameAccount(email: string, label: string) {
   set(accounts.map((a) => (a.email === email ? { ...a, label } : a)))
 }
 
-/** The inboxes a project reads: its own choice, else the main one. Unknown inboxes are skipped. */
+/**
+ * The inboxes a project reads: only the ones assigned to it. The main inbox is
+ * like any other and must be assigned too; none assigned means no email.
+ * Unknown inboxes are skipped.
+ */
 export function inboxesFor(projectId: string | null | undefined): string[] {
   const pr = projectId ? store.get('projects', projectId) : undefined
-  const chosen = (pr?.mailAccounts ?? []).filter((x) => x === PRIMARY || accounts.some((a) => a.email === x))
-  return chosen.length ? chosen : [PRIMARY]
+  return (pr?.mailAccounts ?? []).filter((x) => x === PRIMARY || accounts.some((a) => a.email === x))
 }
 /** Every inbox: for the Email page and global searches. */
 export const allInboxes = () => [PRIMARY, ...accounts.map((a) => a.email)]
@@ -83,11 +86,9 @@ export const allInboxes = () => [PRIMARY, ...accounts.map((a) => a.email)]
 export function linkProject(projectId: string, inbox: string, on: boolean) {
   const pr = store.get('projects', projectId)
   if (!pr) return
-  let cur = pr.mailAccounts?.length ? [...pr.mailAccounts] : [PRIMARY]
+  let cur = [...(pr.mailAccounts ?? [])]
   cur = on ? [...new Set([...cur, inbox])] : cur.filter((x) => x !== inbox)
-  if (!cur.length) cur = [PRIMARY]
-  const isDefault = cur.length === 1 && cur[0] === PRIMARY
-  store.patch('projects', projectId, { mailAccounts: isDefault ? null : cur }, on ? 'Linked an inbox' : 'Unlinked an inbox')
+  store.patch('projects', projectId, { mailAccounts: cur.length ? cur : null }, on ? 'Linked an inbox' : 'Unlinked an inbox')
 }
 
 // ---- server ------------------------------------------------------------------

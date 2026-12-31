@@ -815,31 +815,16 @@ export function ProjectDashboard({ id }: { id: string }) {
   )
 }
 
-/** Breadcrumb to the parent projects, a "put inside" picker and chips for sub-projects. */
+/** A "put inside" picker and chips for sub-projects (the trail is in the bar under the header). */
 function ProjectCrumbs({ id }: { id: string }) {
   const p = usePlanner()
   const nav = useNav()
   const project = p.get('projects', id)
   if (!project) return null
-  const chain: Project[] = []
-  for (let cur = project.parentId ? p.get('projects', project.parentId) : undefined, g = 0; cur && g < 50; cur = cur.parentId ? p.get('projects', cur.parentId) : undefined, g++) chain.unshift(cur)
   const kids = childProjects(id)
   const options = projectTree().filter((x) => x.project.id !== id && !isWithin(x.project.id, id))
   return (
     <div className="pcrumbs">
-      <button className="pcrumbs__link" onClick={() => nav.go({ name: 'home' })}>
-        🏠 Projects
-      </button>
-      {chain.map((c) => (
-        <span key={c.id}>
-          <span className="dim"> › </span>
-          <button className="pcrumbs__link" onClick={() => nav.go({ name: 'project', id: c.id })}>
-            {c.icon} {c.name}
-          </button>
-        </span>
-      ))}
-      <span className="dim"> › </span>
-      <b>{project.name}</b>
       <label className="pcrumbs__parent small dim" title="Put this project inside another one (you can also drag it in the sidebar or on Home)">
         Inside{' '}
         <select

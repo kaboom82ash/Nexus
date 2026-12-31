@@ -419,6 +419,8 @@ export interface StepRun {
   error?: string | null
   read?: string[] | null
   outputName?: string | null
+  /** The Claude model that ran it. */
+  model?: string | null
 }
 
 export interface StepState {
