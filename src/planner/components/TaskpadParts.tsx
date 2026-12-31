@@ -73,6 +73,21 @@ function taskBrief(task: Task): string {
     .join('\n')
 }
 
+/** Steps can carry AI prompts and run: the task's own choice, else on when a step already has a prompt. */
+export const automationOn = (task: Task) => task.automate ?? task.subtasks.some((s) => !!s.prompt)
+
+/** How many notifications Recent notifications shows for a task, routine or project. */
+export function recentNotificationCount({ taskId, routineId, projectId }: { taskId?: string | null; routineId?: string | null; projectId: string | null }) {
+  const now = Date.now()
+  return Math.min(
+    8,
+    store
+      .list('reminders')
+      .filter((r) => (taskId && r.taskId === taskId) || (routineId && r.routineId === routineId) || (projectId && r.projectId === projectId))
+      .filter((r) => Math.abs(new Date(r.doneAt ?? r.at).getTime() - now) < 14 * 86400000).length,
+  )
+}
+
 /** AI calls made for this task or routine: count, tokens and estimated cost. */
 export function AiUsageLine({ taskId, routineId }: { taskId?: string | null; routineId?: string | null }) {
   const p = usePlanner()
@@ -294,7 +309,13 @@ export function TaskObjective({ task }: { task: Task }) {
           if (objective) store.patch('tasks', task.id, { objective }, 'Set objective')
           if (!steps.length) return
           if (routine) store.patch('routineItems', routine.id, { steps: [...(routine.steps ?? []), ...steps.map((x) => toRoutineStep(x, model, true))] }, 'Added routine steps')
-          else store.patch('tasks', task.id, { subtasks: [...task.subtasks, ...steps.map((x) => ({ id: newId(), title: x.title, done: false, ...(x.prompt ? { prompt: x.prompt, model } : {}) }))] }, 'Added steps')
+          else
+            store.patch(
+              'tasks',
+              task.id,
+              { subtasks: [...task.subtasks, ...steps.map((x) => ({ id: newId(), title: x.title, done: false, ...(x.prompt ? { prompt: x.prompt, model } : {}) }))], ...(steps.some((x) => x.prompt) ? { automate: true } : {}) },
+              'Added steps',
+            )
         })
       }
     />
@@ -346,6 +367,7 @@ export function TaskSteps({ task }: { task: Task }) {
   const set = (subtasks: Subtask[], label = 'Updated steps') => store.patch('tasks', task.id, { subtasks }, label)
   const patchSub = (id: string, c: Partial<Subtask>, label?: string) => set(task.subtasks.map((x) => (x.id === id ? { ...x, ...c } : x)), label)
   const done = task.subtasks.filter((s) => s.done).length
+  const auto = automationOn(task)
 
   const run = async (s: Subtask) => {
     const m = s.model || task.aiModel || defaultStepModel()
@@ -375,8 +397,13 @@ export function TaskSteps({ task }: { task: Task }) {
 
   return (
     <section className="tpad__sec" aria-label="Steps">
-      <div className="panel-sub">
+      <div className="panel-sub tsteps__head">
         ☑ Steps {task.subtasks.length > 0 && <span className="small dim">· {done} of {task.subtasks.length} done</span>}
+        <span className="grow" />
+        <label className="tauto" title={auto ? 'Automation on: steps can carry an AI prompt and run' : 'Automation off: steps are a plain checklist'}>
+          <input type="checkbox" role="switch" checked={auto} onChange={() => store.patch('tasks', task.id, { automate: !auto }, auto ? 'Turned automation off' : 'Turned automation on')} />
+          <span>⚙ Automation</span>
+        </label>
       </div>
       <ol className="tsteps">
         {task.subtasks.map((s) => {
@@ -388,16 +415,16 @@ export function TaskSteps({ task }: { task: Task }) {
                 <input type="checkbox" checked={s.done} onChange={() => patchSub(s.id, { done: !s.done }, s.done ? 'Unticked' : 'Ticked')} aria-label={`Done: ${s.title}`} />
                 <InlineText value={s.title} onSave={(v) => (v ? patchSub(s.id, { title: v }) : set(task.subtasks.filter((x) => x.id !== s.id), 'Removed step'))} />
                 <span className="grow" />
-                {s.prompt && (
+                {auto && s.prompt && (
                   <button className="btn btn--sm" disabled={busy === s.id} onClick={() => run(s)} title={`Run this step’s prompt on ${modelName(s.model || task.aiModel || defaultStepModel())}`}>
                     {busy === s.id ? '…' : '▶ Run'}
                   </button>
                 )}
-                <button className={`icon-btn ${s.prompt ? 'is-on' : ''}`} onClick={() => setOpen(isOpen ? null : s.id)} title={s.prompt ? 'Prompt and result' : 'Add an AI prompt to this step'} aria-expanded={isOpen}>
+                {auto && <button className={`icon-btn ${s.prompt ? 'is-on' : ''}`} onClick={() => setOpen(isOpen ? null : s.id)} title={s.prompt ? 'Prompt and result' : 'Add an AI prompt to this step'} aria-expanded={isOpen}>
                   ✨
-                </button>
+                </button>}
               </div>
-              {isOpen && (
+              {auto && isOpen && (
                 <div className="tstep__more">
                   <textarea rows={3} defaultValue={s.prompt ?? ''} placeholder="What should the AI do for this step?" aria-label="Prompt" onBlur={(e) => e.target.value.trim() !== (s.prompt ?? '') && patchSub(s.id, { prompt: e.target.value.trim() || null }, 'Edited step prompt')} />
                   <div className="row wrap">
@@ -405,7 +432,7 @@ export function TaskSteps({ task }: { task: Task }) {
                   </div>
                 </div>
               )}
-              {result && (
+              {auto && result && (
                 <ResultAttachment
                   title={s.title}
                   text={result}

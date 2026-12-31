@@ -10556,3 +10556,21 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 @media (max-width: 900px) { .rhead__cols { grid-template-columns: 1fr; } }
 .tpanel:not(.tpanel--page) .rhead__cols { grid-template-columns: 1fr; }
 .rhead .pl-seg { flex-wrap: wrap; height: auto; border-radius: 14px; }
+/* Taskpad section tabs: icon, label, count. */
+.ptabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 4px; border-radius: 14px; border: 1px solid var(--border); background: var(--bg-elev); position: sticky; top: 0; z-index: 2; }
+.ptab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 10px; border: 0; background: none; color: var(--text-dim); font: inherit; font-size: 13px; cursor: pointer; }
+.ptab:hover { background: var(--bg-elev-2); color: var(--text); }
+.ptab.is-on { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--text); font-weight: 600; }
+.ptab__icon { font-size: 16px; line-height: 1; }
+.ptab__count { min-width: 18px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; text-align: center; background: var(--accent); color: #fff; }
+.ptab--warn .ptab__icon { filter: drop-shadow(0 0 4px var(--warn, #f59e0b)); }
+.tpad--pane .ptab__label { display: none; }
+.tpad--pane .ptab { padding: 7px 9px; }
+.tpad--pane .ptab__count { position: absolute; top: -5px; right: -5px; min-width: 16px; padding: 0 4px; font-size: 10px; line-height: 16px; }
+.ptabs__body { display: flex; flex-direction: column; gap: 12px; min-height: 120px; }
+.tsteps__head { display: flex; align-items: center; gap: 6px; }
+.tauto { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; text-transform: none; letter-spacing: 0; cursor: pointer; color: var(--text-dim); }
+.tauto input { accent-color: var(--accent); }
+.slotp__best { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border)); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.slotp__best.is-on { border-color: var(--ok); }
+.slotp__bestlabel { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: var(--accent); }

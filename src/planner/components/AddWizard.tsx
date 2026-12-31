@@ -6,7 +6,7 @@ import { createProject, createTask, createWorkstream, sortedProjects, startTask,
 import { formatDate, formatHours, parseHumanDate } from '../dates'
 import type { Priority, Recurrence } from '../types'
 import { SlotPlanner } from './SlotPlanner'
-import { bookSlot, slotLabel, type SlotSuggestion } from '../slots'
+import { bookSlot, scheduleBest, slotLabel, type SlotSuggestion } from '../slots'
 import { useNav } from '../ui'
 import { WsRoutineRing } from './RoutineRings'
 import { wsColor } from './WsStyle'
@@ -114,7 +114,7 @@ export function AddWizard({
     if (objective.trim()) store.patch('tasks', task.id, { objective: objective.trim() }, 'Set objective')
     let when = slot ? slotLabel(slot) : ''
     if (slot) bookSlot(task.id, slot)
-    else if (then === 'schedule') when = scheduleSoon(task.id) ?? 'no free time in the next 3 weeks'
+    else if (then === 'schedule') when = scheduleBest(task.id) ?? scheduleSoon(task.id) ?? 'no free time in the next 3 weeks'
     localStorage.setItem(LAST_KEY, JSON.stringify({ estimate, priority }))
     if (then === 'work') {
       startTask(store.get('tasks', task.id) ?? task)

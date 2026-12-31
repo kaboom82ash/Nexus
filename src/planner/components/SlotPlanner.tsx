@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { usePlanner } from '../store'
 import { addDays, formatHours, startOfDay, startOfWeek, ymd } from '../dates'
 import { weekEvents } from '../scheduleOps'
-import { daySlots, fourWeekLoad, slotLabel, suggestSlots, type SlotSuggestion } from '../slots'
+import { bestSlot, daySlots, fourWeekLoad, slotLabel, suggestSlots, type SlotSuggestion } from '../slots'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const timeRange = (s: SlotSuggestion) => {
@@ -58,6 +58,7 @@ export function SlotPlanner({
   const fromDate = from ? startOfDay(new Date(`${from}T00:00`)) : undefined
   const { planned, free } = suggestSlots({ projectId, workstreamId, hours, taskId })
   const dayOpen = fromDate ? daySlots({ projectId, workstreamId, hours, taskId, day: fromDate }) : []
+  const best = bestSlot(planned, free, dueDate)
   const pickedDay = value ? ymd(new Date(value.start)) : null
   const suggestDays = new Set(fromDate ? [] : [...planned, ...free].map((s) => ymd(new Date(s.start))))
 
@@ -167,9 +168,20 @@ export function SlotPlanner({
           </>
         ) : (
           <>
-            <div className="slotp__slabel">Suggested slots <span className="dim">· click a day for all its open times</span></div>
+            {best && (
+              <div className={`slotp__best ${value && value.start === best.slot.start ? 'is-on' : ''}`}>
+                <span className="slotp__bestlabel">★ Suggested</span>
+                <b>{slotLabel(best.slot)}</b>
+                <span className="small dim">{best.why}</span>
+                <span className="grow" />
+                <button type="button" className="btn btn--sm btn--primary" onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(value && value.start === best.slot.start ? null : best.slot)}>
+                  {value && value.start === best.slot.start ? '✓ Picked' : 'Book this'}
+                </button>
+              </div>
+            )}
+            <div className="slotp__slabel">Time blocks <span className="dim">· click a day for all its open times</span></div>
             <div className="slotp__chips">
-              {planned.length ? planned.map(chip) : <span className="small dim">No workstream time slot set; showing open time below.</span>}
+              {planned.length ? planned.map(chip) : <span className="small dim">No workstream or project time block set; showing open time below.</span>}
             </div>
             <div className="slotp__slabel">Next free time</div>
             <div className="slotp__chips">{free.length ? free.map(chip) : <span className="small dim">No free time in work hours over the next 4 weeks.</span>}</div>

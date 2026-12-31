@@ -184,3 +184,33 @@ export function daySlots(opts: { projectId: string; workstreamId: string; hours:
   })
   return out.sort((a, b) => a.start - b.start)
 }
+
+/**
+ * The one time to suggest first: a slot in the workstream's or project's own
+ * time block (that lands by the due date, if there is one); else the free slot
+ * nearest before the due date; else the next free slot.
+ */
+export function bestSlot(planned: SlotSuggestion[], free: SlotSuggestion[], dueDate?: string | null): { slot: SlotSuggestion; why: string } | null {
+  const dueEnd = dueDate ? new Date(`${dueDate}T23:59:59`).getTime() : null
+  const byDue = (x: SlotSuggestion) => dueEnd === null || x.start <= dueEnd
+  const block = planned.find(byDue)
+  if (block) return { slot: block, why: block.kind === 'ws' ? 'in this workstream’s time block' : 'in this project’s time block' }
+  if (dueEnd !== null) {
+    const beforeDue = free.filter(byDue)
+    if (beforeDue.length) return { slot: beforeDue[0], why: `the next open time before it’s due (${dueDate})` }
+  }
+  const next = free[0] ?? planned[0]
+  if (next) return { slot: next, why: dueEnd !== null && next.start > dueEnd ? `the next available session (after the due date: no open time before it)` : 'the next available session' }
+  return null
+}
+
+/** Book a task at its suggested time (see bestSlot). Returns that time's label, or null when nothing is open. */
+export function scheduleBest(taskId: string): string | null {
+  const task = store.get('tasks', taskId)
+  if (!task || task.status === 'done') return null
+  const { planned, free } = suggestSlots({ projectId: task.projectId, workstreamId: task.workstreamId, hours: task.estimateHours || 0.5, taskId })
+  const best = bestSlot(planned, free, task.dueDate)
+  if (!best) return null
+  bookSlot(taskId, best.slot)
+  return `${slotLabel(best.slot)}, ${best.why}`
+}

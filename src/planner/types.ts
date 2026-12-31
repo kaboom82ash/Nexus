@@ -205,6 +205,8 @@ export interface Task extends Base {
   smart?: SmartParts | null
   /** The AI model this task's suggestions and steps use unless a step picks its own. */
   aiModel?: string | null
+  /** Steps can carry AI prompts and run. Unset: on when a step already has a prompt. */
+  automate?: boolean | null
 }
 
 export interface Contact extends Base {

@@ -638,8 +638,21 @@ the **Taskpad** (work mode):
 - The model picked beside ✨ is the task's default: suggestions and every step
   use it unless a step picks its own. Next to it, **🪙** shows the AI calls,
   tokens and estimated cost for this task (and its routine).
-- Then **⚙ Details** (project, status, priority, dates), **Steps**, **Notes**,
-  **Plan & reminders** and **Output**.
+- Under the objective, the sections are **tabs**, each an icon with its count
+  when there is one: ☑ Steps (done of total), ⚙ Details, ✎ Notes, 🗓 Plan
+  (sessions booked plus open reminders), 📤 Output, 🔁 Routine (times to do,
+  for a repeating task), 🧭 Context and 🔔 Recent notifications (in the narrow
+  pane; the wide page keeps them alongside) and 🕘 History (hours logged). The
+  last tab you used stays picked.
+- **⚙ Automation** on the Steps tab: off, steps are a plain checklist; on,
+  each step can carry an AI prompt with ▶ Run, its model and its result. It
+  starts on for a task whose steps already have prompts, and building out
+  suggested steps with prompts turns it on.
+- **Plan** suggests one time first: a slot in the workstream's or project's
+  own time block (landing by the due date, if there is one); if none, the
+  next open time before the due date; otherwise the next available session.
+  **🗓 Book the suggested time** books it, and **🗓 Schedule** on a new task
+  does the same.
 - A step's result shows as an attachment: a file card (name, size, model, time)
   that opens into a formatted view, with download as Markdown or Word, copy,
   copy into the notes, and remove. Automated routine steps show their last
