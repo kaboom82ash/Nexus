@@ -630,6 +630,8 @@ export interface MediaSub extends Base {
   checkedAt?: string | null
   latestAt?: string | null
   muted: boolean
+  /** YouTube subscriber count when known (Spotify, podcasts and feeds don't share one). */
+  subscribers?: number | null
   /** The project (and optionally workstream or task) this source is for. */
   projectId?: string | null
   workstreamId?: string | null

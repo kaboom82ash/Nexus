@@ -10433,3 +10433,4 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .mf__chip:hover, .mf__chip:focus-visible { border-color: var(--accent); }
 .mf__assignrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
 .mf__assignrow select { max-width: 220px; }
+.mf__subs-n { display: block; color: var(--text-dim); font-weight: 600; letter-spacing: .01em; }

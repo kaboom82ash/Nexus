@@ -13,6 +13,8 @@ import {
   refreshSub,
   searchSources,
   assignSub,
+  isSavedHolder,
+  subscriberText,
   setMuted,
   subLinks,
   spotifyConnect,
@@ -124,6 +126,21 @@ function matchesLink(s: MediaSub | undefined, f: LinkFilter): boolean {
   if (f.task === 'none') return !task
   if (f.task !== 'all' && task?.id !== f.task) return false
   return true
+}
+
+/** The subscriber count of the channel an episode came from, when known. */
+function epSubs(e: MediaEpisode): string {
+  const s = store.get('mediaSubs', e.subId)
+  if (s && !isSavedHolder(s)) return subscriberText(s.subscribers)
+  // A liked video from a channel you also follow.
+  const ch = store.list('mediaSubs').find((x) => x.kind === e.kind && !isSavedHolder(x) && x.title === e.channel)
+  return subscriberText(ch?.subscribers)
+}
+
+function syncText(r: { followed: number; saved: number }, what: string, savedWhat: string): string {
+  const parts = [r.followed ? `following ${r.followed} more ${what}${r.followed === 1 ? '' : 's'}` : `already following all your ${what}s`, r.saved ? `${r.saved} ${savedWhat}${r.saved === 1 ? '' : 's'} added to ★ Saved` : '']
+  const t = parts.filter(Boolean).join(', ')
+  return t.charAt(0).toUpperCase() + t.slice(1)
 }
 
 /** "Project › Workstream › Task", or '' when unassigned. */
@@ -366,6 +383,7 @@ export function NewEpisodes() {
                     <span className="mf__eptitle">{e.title || '(untitled)'}</span>
                     <span className="mf__epmeta small dim">
                       {KIND_ICON[e.kind]} {e.channel}
+                      {epSubs(e) ? ` · ${epSubs(e)}` : ''}
                       {linkText(p.get('mediaSubs', e.subId)) ? ` · ${linkText(p.get('mediaSubs', e.subId))}` : ''}
                       {e.durationSec ? ` · ${fmtLen(e.durationSec)}` : ''}
                       {e.published ? ` · ${agoText(e.published)}` : ''}
@@ -421,29 +439,29 @@ export function Following() {
         <div className="mf__syncrow">
           <span>
             <b>▶ YouTube</b>
-            <span className="small dim"> follows every channel your Google account subscribes to</span>
+            <span className="small dim"> follows every channel your Google account subscribes to, with subscriber counts, and brings in your liked videos as ★ saved</span>
           </span>
           <button className="btn btn--sm" disabled={!!busy} onClick={() => run('Syncing YouTube…', async (i) => {
-            const n = await syncYouTube(i || true)
+            const r = await syncYouTube(i || true)
             await refreshAll()
-            return n ? `Following ${n} more channel${n === 1 ? '' : 's'}` : 'Already following all your subscriptions'
+            return syncText(r, 'channel', 'liked video')
           })}>
-            Sync subscriptions
+            Sync subscriptions &amp; likes
           </button>
         </div>
         <div className="mf__syncrow">
           <span>
             <b>🎧 Spotify</b>
-            <span className="small dim">{sp ? ' connected in this browser: follows the shows saved in your library' : ' sign in to follow the shows saved in your library'}</span>
+            <span className="small dim">{sp ? ' connected in this browser: follows the shows saved in your library and brings in your saved episodes as ★ saved' : ' sign in to follow the shows saved in your library and bring in your saved episodes'}</span>
           </span>
           {sp ? (
             <span className="row">
               <button className="btn btn--sm" disabled={!!busy} onClick={() => run('Syncing Spotify…', async () => {
-                const n = await syncSpotify()
+                const r = await syncSpotify()
                 await refreshAll()
-                return n ? `Following ${n} more show${n === 1 ? '' : 's'}` : 'Already following all your saved shows'
+                return syncText(r, 'show', 'saved episode') + (r.reconnect ? '. To bring in saved episodes too, disconnect and connect Spotify again.' : '')
               })}>
-                Sync shows
+                Sync shows &amp; saved
               </button>
               <button className="btn btn--sm btn--ghost" onClick={() => { spotifyDisconnect(); setFound([...found]) }}>
                 Disconnect
@@ -487,12 +505,13 @@ export function Following() {
         {found.length > 0 && (
           <ul className="mf__found">
             {found.map((c) => {
-              const on = subs.some((s) => s.kind === c.kind && s.sourceId === c.sourceId)
+              const on = all.some((s) => s.kind === c.kind && s.sourceId === c.sourceId)
               return (
                 <li key={c.kind + c.sourceId} className="mf__cand">
                   <Thumb src={c.thumb} kind={c.kind} />
                   <span className="mf__epbody">
                     <span className="mf__eptitle">{c.title}</span>
+                    {subscriberText(c.subscribers) && <span className="mf__subs-n small">{subscriberText(c.subscribers)}</span>}
                     <span className="small dim">{c.sub}</span>
                   </span>
                   <button className={`btn btn--sm ${on ? '' : 'btn--primary'}`} disabled={on} onClick={() => run(`Following ${c.title}…`, async () => {
@@ -543,24 +562,35 @@ export function Following() {
                     {s.url ? <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}
                     {n > 0 && <span className="mf__count">{n} new</span>}
                   </span>
-                  <span className="small dim">
-                    {KIND_LABEL[s.kind]}
-                    {s.syncedFrom ? ` · synced from ${KIND_LABEL[s.syncedFrom as MediaKind] ?? s.syncedFrom}` : ''}
-                    {s.latestAt ? ` · latest ${agoText(s.latestAt)}` : ''}
-                    {s.checkedAt ? ` · checked ${agoText(s.checkedAt)}` : ' · not checked yet'}
-                  </span>
+                  {subscriberText(s.subscribers) && <span className="mf__subs-n small">{subscriberText(s.subscribers)}</span>}
+                  {isSavedHolder(s) ? (
+                    <span className="small dim">
+                      {s.kind === 'youtube' ? 'Videos you liked on YouTube' : 'Episodes you saved on Spotify'} · {p.list('mediaEpisodes').filter((e) => e.subId === s.id).length} under ★ Saved in New episodes
+                    </span>
+                  ) : (
+                    <span className="small dim">
+                      {KIND_LABEL[s.kind]}
+                      {s.syncedFrom ? ` · synced from ${KIND_LABEL[s.syncedFrom as MediaKind] ?? s.syncedFrom}` : ''}
+                      {s.latestAt ? ` · latest ${agoText(s.latestAt)}` : ''}
+                      {s.checkedAt ? ` · checked ${agoText(s.checkedAt)}` : ' · not checked yet'}
+                    </span>
+                  )}
                   <AssignPicker sub={s} />
                 </span>
                 <span className="mf__epacts">
-                  <button className="mf__icon" title="Check now" aria-label={`Check ${s.title} now`} onClick={() => run(`Checking ${s.title}…`, async () => {
-                    const a = await refreshSub(store.get('mediaSubs', s.id) ?? s)
-                    return a ? `${a} new` : 'Nothing new'
-                  })}>
-                    ↻
-                  </button>
-                  <button className="mf__icon" title={s.muted ? 'Muted: click to unmute' : 'Mute: keep following, hide from New'} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={() => setMuted(s.id, !s.muted)}>
-                    {s.muted ? '🔕' : '🔔'}
-                  </button>
+                  {!isSavedHolder(s) && (
+                    <button className="mf__icon" title="Check now" aria-label={`Check ${s.title} now`} onClick={() => run(`Checking ${s.title}…`, async () => {
+                      const a = await refreshSub(store.get('mediaSubs', s.id) ?? s)
+                      return a ? `${a} new` : 'Nothing new'
+                    })}>
+                      ↻
+                    </button>
+                  )}
+                  {!isSavedHolder(s) && (
+                    <button className="mf__icon" title={s.muted ? 'Muted: click to unmute' : 'Mute: keep following, hide from New'} aria-label={s.muted ? 'Unmute' : 'Mute'} onClick={() => setMuted(s.id, !s.muted)}>
+                      {s.muted ? '🔕' : '🔔'}
+                    </button>
+                  )}
                   <button className="mf__icon" title="Unfollow" aria-label={`Unfollow ${s.title}`} onClick={() => confirm(`Unfollow “${s.title}”?`) && unsubscribe(s.id)}>
                     ✕
                   </button>

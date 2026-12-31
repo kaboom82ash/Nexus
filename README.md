@@ -1077,6 +1077,17 @@ how many new episodes are waiting.
   developer app first; the tab shows the exact address. The Spotify sign-in is
   kept only in this browser. Each source can be checked, muted or unfollowed;
   unfollowing keeps the episodes you saved.
+- **Likes and saved episodes:** **Sync subscriptions & likes** also brings in up
+  to 200 videos you liked on YouTube, and **Sync shows & saved** up to 200
+  episodes saved to Your Episodes on Spotify. They arrive under ★ Saved
+  (already marked seen), held by a "Liked on YouTube" or "Saved on Spotify"
+  entry in Following, which can be assigned to a project like any source.
+  YouTube doesn't share Watch Later through its API. A Spotify connection made
+  before this change needs Disconnect and Connect again for saved episodes.
+- **Subscriber counts:** YouTube channel tiles, search results and episodes
+  show the channel's subscriber count (YouTube rounds it; hidden counts show
+  nothing). Counts refresh on every YouTube sync (migration 0040). Spotify,
+  podcasts and RSS don't publish a follower count.
 - **Research:** the video & podcast research workflow below.
 
 **Projects:** each followed source has an **＋ Assign to project** chip. Pick a

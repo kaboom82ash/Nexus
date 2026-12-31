@@ -1375,12 +1375,93 @@ export interface YtChannel {
   title: string
   thumb: string
   description: string
+  /** Subscriber count (YouTube rounds it); null when the channel hides it. */
+  subscribers?: number | null
 }
 
 const MOCK_CHANNELS: YtChannel[] = [
-  { id: 'UCmock000000000000000001', title: 'Launch School', thumb: '', description: 'Sample channel about launches.' },
-  { id: 'UCmock000000000000000002', title: 'Growth Lab', thumb: '', description: 'Sample channel about growth.' },
+  { id: 'UCmock000000000000000001', title: 'Launch School', thumb: '', description: 'Sample channel about launches.', subscribers: 1_240_000 },
+  { id: 'UCmock000000000000000002', title: 'Growth Lab', thumb: '', description: 'Sample channel about growth.', subscribers: 48_300 },
 ]
+
+/** Subscriber counts for channels, 50 at a time (null when hidden). */
+export async function youtubeChannelStats(ids: string[], interactive = false): Promise<Map<string, number | null>> {
+  const out = new Map<string, number | null>()
+  if (googleMock()) {
+    for (const id of ids) out.set(id, MOCK_CHANNELS.find((c) => c.id === id)?.subscribers ?? 12_500)
+    return out
+  }
+  for (let i = 0; i < ids.length; i += 50) {
+    const url = new URL('https://www.googleapis.com/youtube/v3/channels')
+    url.searchParams.set('part', 'statistics')
+    url.searchParams.set('id', ids.slice(i, i + 50).join(','))
+    url.searchParams.set('maxResults', '50')
+    const d = await gfetch<{ items?: { id: string; statistics?: { subscriberCount?: string; hiddenSubscriberCount?: boolean } }[] }>(SCOPES.youtube, url.toString(), interactive)
+    for (const c of d.items ?? []) out.set(c.id, c.statistics?.hiddenSubscriberCount || c.statistics?.subscriberCount == null ? null : Number(c.statistics.subscriberCount))
+  }
+  return out
+}
+
+async function withStats(list: YtChannel[], interactive: boolean): Promise<YtChannel[]> {
+  if (!list.length) return list
+  try {
+    const stats = await youtubeChannelStats(list.map((c) => c.id), interactive)
+    return list.map((c) => ({ ...c, subscribers: stats.has(c.id) ? stats.get(c.id)! : null }))
+  } catch {
+    return list
+  }
+}
+
+export interface YtLiked {
+  id: string
+  title: string
+  channel: string
+  channelId: string
+  thumb: string
+  published: string
+  durationSec: number
+  description: string
+}
+
+const isoSeconds = (d: string) => {
+  const m = d.match(/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/)
+  return m ? +(m[1] ?? 0) * 86400 + +(m[2] ?? 0) * 3600 + +(m[3] ?? 0) * 60 + +(m[4] ?? 0) : 0
+}
+
+/** Videos the signed-in account has liked on YouTube, newest like first (up to `max`). */
+export async function youtubeLikedVideos(max = 200, interactive = false): Promise<YtLiked[]> {
+  if (googleMock())
+    return [
+      { id: 'mockLike01', title: 'How to plan a launch week', channel: 'Launch School', channelId: MOCK_CHANNELS[0].id, thumb: '', published: new Date(Date.now() - 20 * 86400_000).toISOString(), durationSec: 1260, description: 'Sample liked video.' },
+      { id: 'mockLike02', title: 'Pricing experiments that worked', channel: 'Growth Lab', channelId: MOCK_CHANNELS[1].id, thumb: '', published: new Date(Date.now() - 45 * 86400_000).toISOString(), durationSec: 840, description: 'Sample liked video.' },
+    ]
+  const out: YtLiked[] = []
+  let pageToken: string | undefined
+  do {
+    const url = new URL('https://www.googleapis.com/youtube/v3/videos')
+    url.searchParams.set('part', 'snippet,contentDetails')
+    url.searchParams.set('myRating', 'like')
+    url.searchParams.set('maxResults', '50')
+    if (pageToken) url.searchParams.set('pageToken', pageToken)
+    const d = await gfetch<{
+      items?: { id: string; snippet: { title: string; channelTitle: string; channelId: string; publishedAt: string; description: string; thumbnails?: Record<string, { url: string }> }; contentDetails?: { duration?: string } }[]
+      nextPageToken?: string
+    }>(SCOPES.youtube, url.toString(), interactive)
+    for (const v of d.items ?? [])
+      out.push({
+        id: v.id,
+        title: v.snippet.title,
+        channel: v.snippet.channelTitle,
+        channelId: v.snippet.channelId,
+        thumb: v.snippet.thumbnails?.medium?.url ?? v.snippet.thumbnails?.default?.url ?? '',
+        published: v.snippet.publishedAt,
+        durationSec: isoSeconds(v.contentDetails?.duration ?? ''),
+        description: v.snippet.description.slice(0, 400),
+      })
+    pageToken = d.nextPageToken
+  } while (pageToken && out.length < max)
+  return out.slice(0, max)
+}
 
 /** Channels matching a search. */
 export async function youtubeChannelSearch(q: string, interactive = false): Promise<YtChannel[]> {
@@ -1391,9 +1472,10 @@ export async function youtubeChannelSearch(q: string, interactive = false): Prom
   url.searchParams.set('maxResults', '12')
   url.searchParams.set('q', q)
   const d = await gfetch<{ items?: { id: { channelId?: string }; snippet: { title: string; description: string; thumbnails?: Record<string, { url: string }> } }[] }>(SCOPES.youtube, url.toString(), interactive)
-  return (d.items ?? [])
-    .filter((i) => i.id.channelId)
-    .map((i) => ({ id: i.id.channelId!, title: i.snippet.title, description: i.snippet.description, thumb: i.snippet.thumbnails?.default?.url ?? '' }))
+  return withStats(
+    (d.items ?? []).filter((i) => i.id.channelId).map((i) => ({ id: i.id.channelId!, title: i.snippet.title, description: i.snippet.description, thumb: i.snippet.thumbnails?.default?.url ?? '' })),
+    interactive,
+  )
 }
 
 /** The channels the signed-in Google account subscribes to on YouTube (up to 500). */
@@ -1416,7 +1498,7 @@ export async function youtubeMySubscriptions(interactive = false): Promise<YtCha
     for (const i of d.items ?? []) out.push({ id: i.snippet.resourceId.channelId, title: i.snippet.title, description: i.snippet.description, thumb: i.snippet.thumbnails?.default?.url ?? '' })
     pageToken = d.nextPageToken
   } while (pageToken && out.length < 500)
-  return out
+  return withStats(out, interactive)
 }
 
 // ---- Newsletter pictures --------------------------------------------------------------

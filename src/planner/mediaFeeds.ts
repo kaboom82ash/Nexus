@@ -10,7 +10,7 @@
  * (that sign-in stays in this browser).
  */
 import { newId, store } from './store'
-import { googleMock, youtubeChannelSearch, youtubeMySubscriptions, type YtChannel } from './google'
+import { googleMock, youtubeChannelSearch, youtubeChannelStats, youtubeLikedVideos, youtubeMySubscriptions, type YtChannel } from './google'
 import { searchSpotify, server, spotifyShowEpisodes, type MediaItem, type SpotifyShow } from './media'
 import type { MediaEpisode, MediaKind, MediaSub } from './types'
 
@@ -31,7 +31,17 @@ export function findSub(kind: MediaKind, sourceId: string) {
 }
 
 /** Follow a channel, show or feed (no duplicates). Returns the subscription. */
-export function subscribe(kind: MediaKind, sourceId: string, info: { title: string; thumb?: string; url?: string; syncedFrom?: string }): MediaSub {
+/** The holder for videos and episodes you liked or saved on YouTube or Spotify (not a feed to check). */
+export const SAVED_SOURCE = 'saved'
+export const isSavedHolder = (s: Pick<MediaSub, 'sourceId'> | undefined) => s?.sourceId === SAVED_SOURCE
+
+/** "1.2M subscribers", or '' when unknown. */
+export function subscriberText(n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n)) return ''
+  return `${new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n)} subscriber${n === 1 ? '' : 's'}`
+}
+
+export function subscribe(kind: MediaKind, sourceId: string, info: { title: string; thumb?: string; url?: string; syncedFrom?: string; subscribers?: number | null }): MediaSub {
   const have = findSub(kind, sourceId)
   if (have) return have
   const s: MediaSub = {
@@ -46,6 +56,7 @@ export function subscribe(kind: MediaKind, sourceId: string, info: { title: stri
     checkedAt: null,
     latestAt: null,
     muted: false,
+    subscribers: info.subscribers ?? null,
     createdAt: now(),
   }
   store.put('mediaSubs', s)
@@ -132,6 +143,7 @@ export async function readFeed(url: string): Promise<FeedResult> {
 const fromMedia = (m: MediaItem): FoundItem => ({ id: m.id, title: m.title, url: m.url, thumb: m.thumb, published: m.published, durationSec: m.durationSec, blurb: m.description.slice(0, 400), channel: m.channel })
 
 async function readSub(s: MediaSub): Promise<FoundItem[]> {
+  if (isSavedHolder(s)) return []
   if (googleMock()) return mockItems(s).items
   if (s.kind === 'youtube') return (await readFeed(ytFeed(s.sourceId))).items
   if (s.kind === 'spotify') {
@@ -197,7 +209,7 @@ let refreshing: Promise<{ added: number; failed: string[] }> | null = null
 export function refreshAll(all = false, onStep?: (done: number, total: number) => void): Promise<{ added: number; failed: string[] }> {
   if (refreshing) return refreshing
   refreshing = (async () => {
-    const list = subs().filter((s) => !s.muted && (all || !s.checkedAt || Date.now() - Date.parse(s.checkedAt) > STALE_MS))
+    const list = subs().filter((s) => !s.muted && !isSavedHolder(s) && (all || !s.checkedAt || Date.now() - Date.parse(s.checkedAt) > STALE_MS))
     let added = 0
     const failed: string[] = []
     for (let i = 0; i < list.length; i++) {
@@ -225,6 +237,7 @@ export interface Candidate {
   sub: string
   thumb: string
   url: string
+  subscribers?: number | null
 }
 
 export async function searchSources(kind: MediaKind, q: string, interactive = false): Promise<Candidate[]> {
@@ -242,25 +255,103 @@ export async function searchSources(kind: MediaKind, q: string, interactive = fa
   return [{ kind: 'rss', sourceId: url, title: f.title || url, sub: `${f.items.length} recent item${f.items.length === 1 ? '' : 's'}`, thumb: f.thumb, url: f.link || url }]
 }
 
-const ytCand = (c: YtChannel): Candidate => ({ kind: 'youtube', sourceId: c.id, title: c.title, sub: c.description.slice(0, 90), thumb: c.thumb, url: `https://www.youtube.com/channel/${c.id}` })
+const ytCand = (c: YtChannel): Candidate => ({ kind: 'youtube', sourceId: c.id, title: c.title, sub: c.description.slice(0, 90), thumb: c.thumb, url: `https://www.youtube.com/channel/${c.id}`, subscribers: c.subscribers ?? null })
 const spCand = (s: SpotifyShow): Candidate => ({ kind: 'spotify', sourceId: s.id, title: s.title, sub: `${s.publisher}${s.episodes ? ` · ${s.episodes} episodes` : ''}`, thumb: s.thumb, url: s.url })
 
 export function follow(c: Candidate, syncedFrom?: string) {
-  return subscribe(c.kind, c.sourceId, { title: c.title, thumb: c.thumb, url: c.url, syncedFrom })
+  return subscribe(c.kind, c.sourceId, { title: c.title, thumb: c.thumb, url: c.url, syncedFrom, subscribers: c.subscribers })
 }
 
-/** Follow every channel the Google account subscribes to. Returns how many were new. */
-export async function syncYouTube(interactive = true): Promise<number> {
-  const list = await youtubeMySubscriptions(interactive)
+interface SavedItem {
+  id: string
+  title: string
+  channel: string
+  url: string
+  thumb: string
+  published: string | null
+  durationSec: number
+  blurb: string
+}
+
+/** Put liked or saved items in as saved (★), already seen. Returns how many were new. */
+function importSaved(kind: MediaKind, holderTitle: string, url: string, items: SavedItem[]): number {
+  if (!items.length) return 0
+  const holder = findSub(kind, SAVED_SOURCE) ?? subscribe(kind, SAVED_SOURCE, { title: holderTitle, url, syncedFrom: 'saved' })
+  const byItem = new Map(store.list('mediaEpisodes').filter((e) => e.kind === kind).map((e) => [e.itemId, e]))
   let n = 0
+  for (const it of items) {
+    const have = byItem.get(it.id)
+    if (have) {
+      if (!have.saved) store.log('mediaEpisodes', { ...have, saved: true, updatedAt: now() })
+      continue
+    }
+    store.log('mediaEpisodes', {
+      id: newId(),
+      updatedAt: now(),
+      subId: holder.id,
+      kind,
+      itemId: it.id,
+      title: it.title,
+      channel: it.channel,
+      url: it.url,
+      thumb: it.thumb,
+      published: it.published,
+      durationSec: it.durationSec,
+      blurb: it.blurb,
+      foundAt: now(),
+      readAt: now(),
+      saved: true,
+    })
+    n++
+  }
+  return n
+}
+
+/** Refresh subscriber counts for every followed YouTube channel. */
+async function refreshYouTubeCounts(interactive: boolean) {
+  const yt = store.list('mediaSubs').filter((s) => s.kind === 'youtube' && !isSavedHolder(s))
+  if (!yt.length) return
+  const stats = await youtubeChannelStats(
+    yt.map((s) => s.sourceId),
+    interactive,
+  )
+  for (const s of yt) {
+    if (!stats.has(s.sourceId)) continue
+    const n = stats.get(s.sourceId) ?? null
+    if (n !== (s.subscribers ?? null)) store.log('mediaSubs', { ...s, subscribers: n, updatedAt: now() })
+  }
+}
+
+/**
+ * Follow every channel the Google account subscribes to, refresh subscriber
+ * counts, and bring in liked videos as saved. Returns what was new.
+ */
+export async function syncYouTube(interactive = true): Promise<{ followed: number; saved: number }> {
+  const list = await youtubeMySubscriptions(interactive)
+  let followed = 0
   store.transact('Synced YouTube subscriptions', () => {
     for (const c of list) {
       if (findSub('youtube', c.id)) continue
       follow(ytCand(c), 'youtube')
-      n++
+      followed++
     }
   })
-  return n
+  try {
+    await refreshYouTubeCounts(interactive)
+  } catch {
+    /* counts stay as they were */
+  }
+  const liked = await youtubeLikedVideos(200, interactive)
+  let saved = 0
+  store.transact('Imported liked YouTube videos', () => {
+    saved = importSaved(
+      'youtube',
+      'Liked on YouTube',
+      'https://www.youtube.com/playlist?list=LL',
+      liked.map((v) => ({ id: v.id, title: v.title, channel: v.channel, url: `https://www.youtube.com/watch?v=${v.id}`, thumb: v.thumb, published: isoOrNull(v.published), durationSec: v.durationSec, blurb: v.description })),
+    )
+  })
+  return { followed, saved }
 }
 
 // ---- Spotify sign-in (PKCE, in this browser) -----------------------------------------------
@@ -311,7 +402,7 @@ export async function spotifyConnect() {
   u.searchParams.set('redirect_uri', spotifyRedirect())
   u.searchParams.set('code_challenge_method', 'S256')
   u.searchParams.set('code_challenge', challenge)
-  u.searchParams.set('scope', 'user-library-read')
+  u.searchParams.set('scope', 'user-library-read user-read-playback-position')
   u.searchParams.set('state', state)
   location.assign(u.toString())
 }
@@ -389,12 +480,18 @@ async function spotifyUserEpisodes(showId: string, tok: string): Promise<MediaIt
     }))
 }
 
-/** Follow every show saved in the connected Spotify account. Returns how many were new. */
-export async function syncSpotify(): Promise<number> {
+/** Follow every show saved in the connected Spotify account, and bring in saved episodes as saved. */
+export async function syncSpotify(): Promise<{ followed: number; saved: number; reconnect?: boolean }> {
   if (googleMock()) {
     const have = findSub('spotify', 'show1')
-    if (!have) subscribe('spotify', 'show1', { title: 'The Founder Hour', syncedFrom: 'spotify' })
-    return have ? 0 : 1
+    let saved = 0
+    store.transact('Synced Spotify shows', () => {
+      if (!have) subscribe('spotify', 'show1', { title: 'The Founder Hour', syncedFrom: 'spotify' })
+      saved = importSaved('spotify', 'Saved on Spotify', 'https://open.spotify.com/collection/your-episodes', [
+        { id: 'spSaved1', title: 'Building in public', channel: 'The Founder Hour', url: 'https://open.spotify.com/episode/spSaved1', thumb: '', published: new Date(Date.now() - 12 * 86400_000).toISOString(), durationSec: 2700, blurb: 'Sample saved episode.' },
+      ])
+    })
+    return { followed: have ? 0 : 1, saved }
   }
   const tok = await spotifyToken()
   if (!tok) throw new Error('Connect Spotify first.')
@@ -405,13 +502,43 @@ export async function syncSpotify(): Promise<number> {
     shows.push(...(d.items ?? []).map((i) => i.show).filter(Boolean))
     next = d.next ? d.next.replace('https://api.spotify.com/v1', '') : null
   }
-  let n = 0
+  // Episodes saved to "Your Episodes".
+  const eps: (SpEp & { show?: { name?: string } })[] = []
+  let reconnect = false
+  try {
+    let nextEp: string | null = '/me/episodes?limit=50'
+    while (nextEp && eps.length < 200) {
+      const d: { items?: { episode: (typeof eps)[number] | null }[]; next?: string | null } = await spGet(nextEp, tok)
+      eps.push(...(d.items ?? []).map((i) => i.episode).filter((e): e is (typeof eps)[number] => !!e))
+      nextEp = d.next ? d.next.replace('https://api.spotify.com/v1', '') : null
+    }
+  } catch {
+    // Connections made before saved episodes were added lack that permission.
+    reconnect = true
+  }
+  let followed = 0
+  let saved = 0
   store.transact('Synced Spotify shows', () => {
     for (const s of shows) {
       if (findSub('spotify', s.id)) continue
       subscribe('spotify', s.id, { title: s.name, thumb: s.images?.[1]?.url ?? s.images?.[0]?.url ?? '', url: s.external_urls?.spotify ?? '', syncedFrom: 'spotify' })
-      n++
+      followed++
     }
+    saved = importSaved(
+      'spotify',
+      'Saved on Spotify',
+      'https://open.spotify.com/collection/your-episodes',
+      eps.map((e) => ({
+        id: e.id,
+        title: e.name,
+        channel: e.show?.name ?? '',
+        url: e.external_urls?.spotify ?? `https://open.spotify.com/episode/${e.id}`,
+        thumb: e.images?.[1]?.url ?? e.images?.[0]?.url ?? '',
+        published: isoOrNull(e.release_date ?? ''),
+        durationSec: Math.round((e.duration_ms ?? 0) / 1000),
+        blurb: (e.description ?? '').slice(0, 400),
+      })),
+    )
   })
-  return n
+  return { followed, saved, reconnect }
 }
