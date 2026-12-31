@@ -630,6 +630,10 @@ export interface MediaSub extends Base {
   checkedAt?: string | null
   latestAt?: string | null
   muted: boolean
+  /** The project (and optionally workstream or task) this source is for. */
+  projectId?: string | null
+  workstreamId?: string | null
+  taskId?: string | null
   createdAt: string
 }
 

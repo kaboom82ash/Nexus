@@ -1079,6 +1079,16 @@ how many new episodes are waiting.
   unfollowing keeps the episodes you saved.
 - **Research:** the video & podcast research workflow below.
 
+**Projects:** each followed source has an **＋ Assign to project** chip. Pick a
+project, then optionally a workstream and a task (picking a task fills in its
+workstream). Both tabs filter by project, then workstream and task, or show
+only unassigned sources. Following sorts by source and name, latest episode,
+most new, recently followed or project. New episodes sorts newest or oldest
+first (grouped by day), by channel or show, or by project (grouped by
+project, workstream and task), and each episode shows its project. Filters
+and sort orders are kept in this browser. Deleting a project, workstream or
+task leaves its sources followed, just unassigned (migration 0039).
+
 Followed sources and episodes sync between devices (tables `media_subs` and
 `media_episodes`, migration 0038). Only public titles, links, dates and short
 descriptions are stored. Feeds are read through the `media` Edge Function,

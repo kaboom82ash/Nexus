@@ -10424,3 +10424,12 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
   .digestview .np__tools, .digestview .np__setup, .digestview .np__status, .np__mark { display: none !important; }
   .np { box-shadow: none; background: #fff; max-width: none; }
 }
+
+/* Media & feeds: project / workstream / task links */
+.mf__linkfilter { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mf__assign { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.mf__chip { background: none; border: 1px dashed var(--border); border-radius: 999px; padding: 1px 9px; font-size: .75rem; color: var(--text-dim); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mf__chip.is-set { border-style: solid; border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.mf__chip:hover, .mf__chip:focus-visible { border-color: var(--accent); }
+.mf__assignrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+.mf__assignrow select { max-width: 220px; }

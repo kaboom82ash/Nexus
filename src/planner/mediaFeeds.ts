@@ -62,6 +62,19 @@ export function unsubscribe(id: string) {
   })
 }
 
+/** Assign a followed source to a project, workstream or task (null clears). */
+export function assignSub(id: string, a: { projectId: string | null; workstreamId: string | null; taskId: string | null }) {
+  store.patch('mediaSubs', id, a, a.projectId ? 'Assigned a feed' : 'Unassigned a feed')
+}
+
+/** The project, workstream and task a source is assigned to, skipping any that were removed. */
+export function subLinks(s: MediaSub | undefined) {
+  const project = s?.projectId ? store.get('projects', s.projectId) : undefined
+  const workstream = project && s?.workstreamId ? store.get('workstreams', s.workstreamId) : undefined
+  const task = project && s?.taskId ? store.get('tasks', s.taskId) : undefined
+  return { project, workstream, task }
+}
+
 export const setMuted = (id: string, muted: boolean) => store.patch('mediaSubs', id, { muted })
 export const toggleSaved = (e: MediaEpisode) => store.patch('mediaEpisodes', e.id, { saved: !e.saved })
 

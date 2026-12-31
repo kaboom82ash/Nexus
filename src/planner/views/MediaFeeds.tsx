@@ -12,7 +12,9 @@ import {
   refreshAll,
   refreshSub,
   searchSources,
+  assignSub,
   setMuted,
+  subLinks,
   spotifyConnect,
   spotifyConnected,
   spotifyDisconnect,
@@ -23,9 +25,12 @@ import {
   unsubscribe,
   type Candidate,
 } from '../mediaFeeds'
-import type { MediaEpisode, MediaKind } from '../types'
+import { sortedProjects, workstreamsOf } from '../actions'
+import type { MediaEpisode, MediaKind, MediaSub } from '../types'
 
 type KindFilter = 'all' | MediaKind
+type EpSort = 'newest' | 'oldest' | 'source' | 'project'
+type SubSort = 'name' | 'latest' | 'unseen' | 'added' | 'project'
 const KINDS: MediaKind[] = ['youtube', 'spotify', 'podcast', 'rss']
 
 function Thumb({ src, kind }: { src: string; kind: MediaKind }) {
@@ -80,10 +85,182 @@ function useGuard() {
   return { run, line, busy }
 }
 
+
+// ---- Project / workstream / task links --------------------------------------------
+
+/** 'all', 'none' (unassigned) or an id. */
+interface LinkFilter {
+  project: string
+  workstream: string
+  task: string
+}
+const NO_FILTER: LinkFilter = { project: 'all', workstream: 'all', task: 'all' }
+
+/** A filter kept in this browser, per tab. */
+function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw ? { ...initial, ...JSON.parse(raw) } : initial
+    } catch {
+      return initial
+    }
+  })
+  return [
+    v,
+    (n: T) => {
+      setV(n)
+      localStorage.setItem(key, JSON.stringify(n))
+    },
+  ]
+}
+
+function matchesLink(s: MediaSub | undefined, f: LinkFilter): boolean {
+  const { project, workstream, task } = subLinks(s)
+  if (f.project === 'none') return !project
+  if (f.project !== 'all' && project?.id !== f.project) return false
+  if (f.workstream === 'none') return !workstream
+  if (f.workstream !== 'all' && workstream?.id !== f.workstream) return false
+  if (f.task === 'none') return !task
+  if (f.task !== 'all' && task?.id !== f.task) return false
+  return true
+}
+
+/** "Project › Workstream › Task", or '' when unassigned. */
+function linkText(s: MediaSub | undefined): string {
+  const { project, workstream, task } = subLinks(s)
+  if (!project) return ''
+  return [`${project.icon ?? ''} ${project.name}`.trim(), workstream?.name, task?.title].filter(Boolean).join(' › ')
+}
+
+/** Sort key for "by project": project name, then workstream, then task; unassigned last. */
+function linkKey(s: MediaSub | undefined): string {
+  const { project, workstream, task } = subLinks(s)
+  return project ? [project.name, workstream?.name ?? '', task?.title ?? ''].join('\u0001').toLowerCase() : '\uffff'
+}
+
+const openTasks = (projectId: string, workstreamId: string | null) =>
+  store
+    .list('tasks')
+    .filter((t) => t.projectId === projectId && t.status !== 'done' && (!workstreamId || t.workstreamId === workstreamId))
+    .sort((a, b) => a.title.localeCompare(b.title))
+
+/** Project, workstream and task selects for filtering. */
+function LinkFilterBar({ f, onChange, subs }: { f: LinkFilter; onChange: (f: LinkFilter) => void; subs: MediaSub[] }) {
+  const used = new Set(subs.map((s) => subLinks(s).project?.id).filter(Boolean))
+  const projects = sortedProjects().filter((pr) => used.has(pr.id) || pr.id === f.project)
+  const pid = f.project !== 'all' && f.project !== 'none' ? f.project : null
+  const usedWs = new Set(subs.map((s) => subLinks(s).workstream?.id).filter(Boolean))
+  const usedTasks = new Set(subs.map((s) => subLinks(s).task?.id).filter(Boolean))
+  const ws = pid ? workstreamsOf(pid).filter((w) => usedWs.has(w.id) || w.id === f.workstream) : []
+  const tasks = pid ? store.list('tasks').filter((t) => t.projectId === pid && (usedTasks.has(t.id) || t.id === f.task) && (f.workstream === 'all' || f.workstream === 'none' || t.workstreamId === f.workstream)) : []
+  return (
+    <span className="mf__linkfilter">
+      <select className="input input--sm" value={f.project} onChange={(e) => onChange({ project: e.target.value, workstream: 'all', task: 'all' })} aria-label="Filter by project">
+        <option value="all">All projects</option>
+        <option value="none">Not assigned</option>
+        {projects.map((pr) => (
+          <option key={pr.id} value={pr.id}>
+            {pr.icon} {pr.name}
+          </option>
+        ))}
+      </select>
+      {pid && (ws.length > 0 || f.workstream !== 'all') && (
+        <select className="input input--sm" value={f.workstream} onChange={(e) => onChange({ ...f, workstream: e.target.value, task: 'all' })} aria-label="Filter by workstream">
+          <option value="all">All workstreams</option>
+          <option value="none">No workstream</option>
+          {ws.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {pid && (tasks.length > 0 || f.task !== 'all') && (
+        <select className="input input--sm" value={f.task} onChange={(e) => onChange({ ...f, task: e.target.value })} aria-label="Filter by task">
+          <option value="all">All tasks</option>
+          <option value="none">No task</option>
+          {tasks.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.title}
+            </option>
+          ))}
+        </select>
+      )}
+      {(f.project !== 'all') && (
+        <button className="linkbtn small" onClick={() => onChange(NO_FILTER)}>
+          Clear
+        </button>
+      )}
+    </span>
+  )
+}
+
+/** The link chip on a followed source, which opens selects to change it. */
+function AssignPicker({ sub }: { sub: MediaSub }) {
+  const [open, setOpen] = useState(false)
+  const { project, workstream, task } = subLinks(sub)
+  const text = linkText(sub)
+  const set = (projectId: string | null, workstreamId: string | null, taskId: string | null) => assignSub(sub.id, { projectId, workstreamId, taskId })
+  return (
+    <span className="mf__assign">
+      <button className={`mf__chip ${text ? 'is-set' : ''}`} onClick={() => setOpen(!open)} aria-expanded={open} title="Assign to a project, workstream or task">
+        {text || '＋ Assign to project'}
+      </button>
+      {open && (
+        <span className="mf__assignrow">
+          <select className="input input--sm" value={project?.id ?? ''} onChange={(e) => set(e.target.value || null, null, null)} aria-label="Project">
+            <option value="">No project</option>
+            {sortedProjects().map((pr) => (
+              <option key={pr.id} value={pr.id}>
+                {pr.icon} {pr.name}
+              </option>
+            ))}
+          </select>
+          {project && (
+            <select className="input input--sm" value={workstream?.id ?? ''} onChange={(e) => set(project.id, e.target.value || null, null)} aria-label="Workstream">
+              <option value="">No workstream</option>
+              {workstreamsOf(project.id).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {project && (
+            <select
+              className="input input--sm"
+              value={task?.id ?? ''}
+              onChange={(e) => {
+                const t = e.target.value ? store.get('tasks', e.target.value) : undefined
+                set(project.id, t?.workstreamId ?? workstream?.id ?? null, t?.id ?? null)
+              }}
+              aria-label="Task"
+            >
+              <option value="">No task</option>
+              {task && task.status === 'done' && <option value={task.id}>{task.title} (done)</option>}
+              {openTasks(project.id, workstream?.id ?? null).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+            </select>
+          )}
+          <button className="btn btn--sm" onClick={() => setOpen(false)}>
+            Done
+          </button>
+        </span>
+      )}
+    </span>
+  )
+}
+
 export function NewEpisodes() {
   const p = usePlanner()
   const [kind, setKind] = useState<KindFilter>('all')
   const [show, setShow] = useState<'new' | 'all' | 'saved'>('new')
+  const [link, setLink] = useStored<LinkFilter>('nexus.planner.mediaEpFilter', NO_FILTER)
+  const [sort, setSort] = useStored<{ by: EpSort }>('nexus.planner.mediaEpSort', { by: 'newest' })
   const { run, line, busy } = useGuard()
   const subs = p.list('mediaSubs')
   useEffect(() => {
@@ -100,12 +277,19 @@ export function NewEpisodes() {
         const s = p.get('mediaSubs', e.subId)
         if (s?.muted && show !== 'saved') return false
         if (kind !== 'all' && e.kind !== kind) return false
+        if (!matchesLink(s, link)) return false
         if (show === 'new') return !e.readAt
         if (show === 'saved') return e.saved
         return true
       })
-      .sort((a, b) => (b.published ?? b.foundAt).localeCompare(a.published ?? a.foundAt))
-  }, [p, kind, show])
+      .sort((a, b) => {
+        const when = (b.published ?? b.foundAt).localeCompare(a.published ?? a.foundAt)
+        if (sort.by === 'oldest') return -when
+        if (sort.by === 'source') return a.channel.localeCompare(b.channel) || when
+        if (sort.by === 'project') return linkKey(p.get('mediaSubs', a.subId)).localeCompare(linkKey(p.get('mediaSubs', b.subId))) || when
+        return when
+      })
+  }, [p, kind, show, link, sort.by])
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: 0 }
     for (const e of p.list('mediaEpisodes')) {
@@ -117,7 +301,8 @@ export function NewEpisodes() {
   }, [p])
   const groups: [string, MediaEpisode[]][] = []
   for (const e of list.slice(0, 200)) {
-    const g = dayLabel(e.published ?? e.foundAt)
+    const g =
+      sort.by === 'source' ? `${KIND_ICON[e.kind]} ${e.channel || 'Unknown'}` : sort.by === 'project' ? linkText(p.get('mediaSubs', e.subId)) || 'Not assigned' : dayLabel(e.published ?? e.foundAt)
     const last = groups.at(-1)
     if (last && last[0] === g) last[1].push(e)
     else groups.push([g, [e]])
@@ -147,6 +332,13 @@ export function NewEpisodes() {
             </button>
           ))}
         </div>
+        <LinkFilterBar f={link} onChange={setLink} subs={subs} />
+        <select className="input input--sm" value={sort.by} onChange={(e) => setSort({ by: e.target.value as EpSort })} aria-label="Sort episodes">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="source">By channel or show</option>
+          <option value="project">By project</option>
+        </select>
         <span className="grow" />
         {show === 'new' && list.length > 0 && (
           <button className="btn btn--sm" onClick={() => markRead(list.map((e) => e.id))}>
@@ -174,6 +366,7 @@ export function NewEpisodes() {
                     <span className="mf__eptitle">{e.title || '(untitled)'}</span>
                     <span className="mf__epmeta small dim">
                       {KIND_ICON[e.kind]} {e.channel}
+                      {linkText(p.get('mediaSubs', e.subId)) ? ` · ${linkText(p.get('mediaSubs', e.subId))}` : ''}
                       {e.durationSec ? ` · ${fmtLen(e.durationSec)}` : ''}
                       {e.published ? ` · ${agoText(e.published)}` : ''}
                     </span>
@@ -203,8 +396,22 @@ export function Following() {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<Candidate[]>([])
   const { run, line, busy } = useGuard()
-  const subs = p.list('mediaSubs').sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title))
-  const unseen = (id: string) => p.list('mediaEpisodes').filter((e) => e.subId === id && !e.readAt).length
+  const all = p.list('mediaSubs')
+  const [link, setLink] = useStored<LinkFilter>('nexus.planner.mediaSubFilter', NO_FILTER)
+  const [opts, setOpts] = useStored<{ by: SubSort; kind: KindFilter }>('nexus.planner.mediaSubSort', { by: 'name', kind: 'all' })
+  const unseenMap = new Map<string, number>()
+  for (const e of p.list('mediaEpisodes')) if (!e.readAt) unseenMap.set(e.subId, (unseenMap.get(e.subId) ?? 0) + 1)
+  const unseen = (id: string) => unseenMap.get(id) ?? 0
+  const subs = all
+    .filter((s) => (opts.kind === 'all' || s.kind === opts.kind) && matchesLink(s, link))
+    .sort((a, b) => {
+      const name = a.title.localeCompare(b.title)
+      if (opts.by === 'latest') return (b.latestAt ?? '').localeCompare(a.latestAt ?? '') || name
+      if (opts.by === 'unseen') return unseen(b.id) - unseen(a.id) || name
+      if (opts.by === 'added') return b.createdAt.localeCompare(a.createdAt) || name
+      if (opts.by === 'project') return linkKey(a).localeCompare(linkKey(b)) || name
+      return a.kind.localeCompare(b.kind) || name
+    })
   const search = () => run('Searching…', async (i) => setFound(await searchSources(kind, q, i)))
   const sp = spotifyConnected()
   return (
@@ -302,8 +509,29 @@ export function Following() {
       </section>
 
       <section className="card">
-        <h3>Following · {subs.length}</h3>
-        {subs.length === 0 && <p className="dim small">Nothing yet.</p>}
+        <h3>Following · {subs.length === all.length ? all.length : `${subs.length} of ${all.length}`}</h3>
+        {all.length > 0 && (
+          <div className="mf__bar">
+            <select className="input input--sm" value={opts.kind} onChange={(e) => setOpts({ ...opts, kind: e.target.value as KindFilter })} aria-label="Filter by source">
+              <option value="all">All sources</option>
+              {KINDS.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_ICON[k]} {KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+            <LinkFilterBar f={link} onChange={setLink} subs={all} />
+            <select className="input input--sm" value={opts.by} onChange={(e) => setOpts({ ...opts, by: e.target.value as SubSort })} aria-label="Sort">
+              <option value="name">By source, then name</option>
+              <option value="latest">Latest episode first</option>
+              <option value="unseen">Most new first</option>
+              <option value="added">Recently followed</option>
+              <option value="project">By project</option>
+            </select>
+          </div>
+        )}
+        {all.length === 0 && <p className="dim small">Nothing yet.</p>}
+        {all.length > 0 && subs.length === 0 && <p className="dim small">Nothing matches these filters.</p>}
         <ul className="mf__subs">
           {subs.map((s) => {
             const n = unseen(s.id)
@@ -321,6 +549,7 @@ export function Following() {
                     {s.latestAt ? ` · latest ${agoText(s.latestAt)}` : ''}
                     {s.checkedAt ? ` · checked ${agoText(s.checkedAt)}` : ' · not checked yet'}
                   </span>
+                  <AssignPicker sub={s} />
                 </span>
                 <span className="mf__epacts">
                   <button className="mf__icon" title="Check now" aria-label={`Check ${s.title} now`} onClick={() => run(`Checking ${s.title}…`, async () => {
