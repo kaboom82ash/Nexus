@@ -1,5 +1,4 @@
 import { ByInbox, InboxBadge, ProjectInboxes } from '../components/Inboxes'
-import { WsMeetings } from './Meetings'
 import { WorkTimeSummary } from '../components/WorkTime'
 import { useState } from 'react'
 import { store, usePlanner } from '../store'
@@ -10,39 +9,34 @@ import { TaskRow } from '../components/TaskRow'
 import { SessionEditor } from './Routines'
 import { Gantt } from './Timeline'
 import { Card, Empty, InlineText, ProgressBar, ProjectDot, Segmented, useNav } from '../ui'
-import { Bookmarks } from '../components/Bookmarks'
 import { BlockedBadge, WsLinks } from '../components/WsLinks'
 import { WsMailIcon, useMailVersion, wsFreshCount, wsMailQuery } from '../components/WsMail'
 import { ProjectMailSearch } from '../components/ProjectMailSearch'
 import { WorkLog, workLogEntries } from '../components/WorkLog'
 import { useTileDrag } from '../components/TileDrag'
 import { Quicklinks } from '../components/ProjectHeader'
-import { References, referenceCount } from '../components/References'
+import { SECTION_COLORS, SECTION_ICONS, SECTION_KEYS, SECTION_NAMES, SectionBody, sectionCount } from '../components/ScopeSections'
 import { WsColorPicker, wsColor } from '../components/WsStyle'
 import { WsRoutineRings } from '../components/RoutineRings'
-import { WsFiles } from '../components/WsFiles'
 import { WsTimeline, wsDeliverables } from '../components/WsTimeline'
 import { blockingPrereqs, wsRelations } from '../actions'
 import { WsIconButton } from '../components/Emoji'
 
-const WS_TILES = ['slots', 'timeline', 'tasks', 'worklog', 'meetings', 'emails', 'references', 'links', 'files', 'bookmarks'] as const
+const WS_TILES = ['slots', 'timeline', 'tasks', 'worklog', 'emails', 'meetings', 'bookmarks', 'files', 'contacts', 'media', 'links'] as const
 type WsTile = (typeof WS_TILES)[number]
 const WS_NAMES: Record<WsTile, string> = {
   tasks: 'Tasks',
   timeline: 'Timeline: recent activity & deliverables',
   worklog: 'Work log',
   emails: 'Email',
-  files: 'Files & folders',
   slots: 'Work time: where its tasks go',
   links: 'Linked workstreams',
-  bookmarks: 'Bookmarks & web',
-  references: 'References: files, web, notes',
-  meetings: 'Meetings: notes and to-dos',
+  ...SECTION_NAMES,
 }
-const WS_ICONS: Record<WsTile, string> = { timeline: '🕘', tasks: '✅', worklog: '📝', emails: '📧', files: '📂', slots: '⏰', links: '🧩', bookmarks: '🔖', references: '📚', meetings: '🎙' }
+const WS_ICONS: Record<WsTile, string> = { timeline: '🕘', tasks: '✅', worklog: '📝', emails: '📧', slots: '⏰', links: '🧩', ...SECTION_ICONS }
 /** Each tile's icon colour (the icon sits on a tinted round badge). */
-const WS_ICON_COLORS: Record<WsTile, string> = { timeline: '#ec4899', tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', files: '#f97316', slots: '#a855f7', links: '#ec4899', bookmarks: '#06b6d4', references: '#f97316', meetings: '#ef4444' }
-const WS_SPAN: Record<WsTile, 2 | 4> = { timeline: 4, tasks: 2, worklog: 2, emails: 4, files: 2, slots: 4, links: 2, bookmarks: 2, references: 4, meetings: 4 }
+const WS_ICON_COLORS: Record<WsTile, string> = { timeline: '#ec4899', tasks: '#22c55e', worklog: '#f59e0b', emails: '#3b82f6', slots: '#a855f7', links: '#ec4899', ...SECTION_COLORS }
+const WS_SPAN: Record<WsTile, 2 | 4> = { timeline: 4, tasks: 2, worklog: 2, emails: 4, slots: 4, links: 2, meetings: 2, bookmarks: 2, files: 2, contacts: 2, media: 2 }
 const WS_LAYOUT_KEY = 'nexus.planner.wsLayout.v1'
 interface WsLayout {
   order: WsTile[]
@@ -72,12 +66,14 @@ function loadWsLayout(): WsLayout {
         hidden = hidden.filter((k) => k !== 'timeline')
         collapsed = collapsed.filter((k) => k !== 'timeline')
       }
-      if ((raw.v ?? 1) < 4) {
-        // v4: one References tile takes the place of Files and Bookmarks.
-        order = order.filter((k) => k !== 'references')
-        const at = order.indexOf('files')
-        order.splice(at >= 0 ? at : order.length, 0, 'references')
-        hidden = [...new Set([...hidden.filter((k) => k !== 'references'), 'files', 'bookmarks'] as WsTile[])]
+      if ((raw.v ?? 1) < 5) {
+        // v5: the same five sections as tasks and projects (Meetings, Bookmarks, Files,
+        // Contacts, Media & feeds) replace the References tile, shown after Email.
+        const sec: WsTile[] = ['meetings', 'bookmarks', 'files', 'contacts', 'media']
+        order = order.filter((k) => !sec.includes(k))
+        const at = order.indexOf('emails')
+        order.splice(at >= 0 ? at + 1 : order.length, 0, ...sec)
+        hidden = hidden.filter((k) => !sec.includes(k))
       }
       for (const k of WS_TILES) if (!order.includes(k)) order.push(k)
       return { order, hidden, collapsed, span: raw.span ?? {} }
@@ -85,7 +81,7 @@ function loadWsLayout(): WsLayout {
   } catch {
     /* fall through */
   }
-  return { order: [...WS_TILES], hidden: ['links', 'files', 'bookmarks'], collapsed: [], span: {} }
+  return { order: [...WS_TILES], hidden: ['links'], collapsed: [], span: {} }
 }
 
 /**
@@ -107,7 +103,7 @@ export function WorkstreamView({ id }: { id: string }) {
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
     setLayout(next)
-    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...next, v: 4 }))
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...next, v: 5 }))
   })
   const ws = p.get('workstreams', id)
   const pr = ws && p.get('projects', ws.projectId)
@@ -134,11 +130,12 @@ export function WorkstreamView({ id }: { id: string }) {
 
   const saveLayout = (l: WsLayout) => {
     setLayout(l)
-    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...l, v: 4 }))
+    localStorage.setItem(WS_LAYOUT_KEY, JSON.stringify({ ...l, v: 5 }))
   }
   const linkedMail = p.list('links').filter((l) => l.kind === 'email' && ((l.taskId && taskIds.has(l.taskId)) || (!l.taskId && (l.meta as { workstreamId?: string } | null)?.workstreamId === id)))
   const fresh = wsFreshCount(id)
   const rel = wsRelations(id)
+  const wsScope = { projectIds: [ws.projectId], workstreamId: id }
   const counts: Partial<Record<WsTile, { count: number; alert?: boolean; countLabel: string }>> = {
     tasks: { count: open.length, countLabel: 'open' },
     timeline: { count: wsDeliverables(id).length, countLabel: 'deliverables' },
@@ -146,15 +143,7 @@ export function WorkstreamView({ id }: { id: string }) {
     emails: fresh ? { count: fresh, alert: true, countLabel: 'new' } : { count: linkedMail.length, countLabel: 'linked' },
     slots: { count: p.list('routineSessions').filter((x) => x.workstreamId === id).length, countLabel: 'set' },
     links: { count: rel.prereqs.length + rel.posts.length + rel.related.length, alert: blockingPrereqs(id).length > 0, countLabel: 'linked' },
-    bookmarks: { count: p.list('bookmarks').filter((b) => b.workstreamId === id).length, countLabel: 'saved' },
-    meetings: { count: p.list('meetings').filter((m) => m.workstreamId === id).length, countLabel: 'meetings' },
-    references: { count: referenceCount({ projectIds: [ws.projectId], workstreamId: id }), countLabel: 'saved' },
-    files: {
-      count:
-        p.list('links').filter((l) => !l.taskId && l.meta.workstreamId === id && (l.kind === 'file' || l.kind === 'url')).length +
-        p.list('links').filter((l) => l.taskId && taskIds.has(l.taskId) && l.kind === 'file').length,
-      countLabel: 'linked',
-    },
+    ...Object.fromEntries(SECTION_KEYS.map((k) => [k, { count: sectionCount(k, wsScope), countLabel: k === 'contacts' ? 'people' : k === 'media' ? 'linked' : 'saved' }])),
   }
   const extras = (k: WsTile) =>
     k === 'tasks' ? (
@@ -234,14 +223,12 @@ export function WorkstreamView({ id }: { id: string }) {
         )
       case 'links':
         return <WsLinks wsId={id} />
-      case 'bookmarks':
-        return <Bookmarks projectId={pr.id} workstreamId={id} />
-      case 'files':
-        return <WsFiles ws={ws} />
-      case 'references':
-        return <References scope={{ projectIds: [ws.projectId], workstreamId: id }} />
       case 'meetings':
-        return <WsMeetings projectId={pr.id} workstreamId={id} />
+      case 'bookmarks':
+      case 'files':
+      case 'contacts':
+      case 'media':
+        return <SectionBody k={k} scope={wsScope} />
     }
   }
 

@@ -619,6 +619,32 @@ this device straight away; the setup steps below are optional.
 - **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
   Call Back can be added to any dashboard tile.
 
+### The same five sections everywhere
+
+Every task, workstream, project and parent project has the same five
+sections, in the same order, with the same icons and colours: **🎙 Meetings**,
+**🔖 Bookmarks**, **📁 Files**, **👤 Contacts** and **🎬 Media & feeds**. On a
+project or workstream page they are tiles (drag, resize or hide them like any
+tile); on a task they sit in the panel's Context links, each folding open with
+its count. A parent project rolls up its sub-projects in each section.
+
+- **Meetings:** meetings recorded or added for that task, workstream or project,
+  with a button to record or add one there.
+- **Bookmarks:** web pages, plus OneNote, Evernote and Otter links (Ask Claude
+  and digests work as before). A task also shows its workstream's and project's
+  pinned pages.
+- **Files:** files and folders, project folders, and documents tasks produced.
+- **Contacts:** people on the tasks there, with how many open tasks each has. On
+  a task you add or remove people directly.
+- **Media & feeds:** followed channels, shows and feeds assigned there (with
+  subscriber counts and new episodes), the latest episodes, video and podcast
+  notes, a picker to assign another followed source, and a link to Media & feeds
+  filtered to this place.
+
+The old combined References tile is still under ＋ Add a tile on a project.
+Existing layouts move to the new sections once, right after Email (workstream)
+or Inbox (project).
+
 ### Email page: Triage, Drafts, Scheduled and Tracked by project
 
 **📧 Email** has four tabs.

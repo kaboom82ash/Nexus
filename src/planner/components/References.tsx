@@ -10,6 +10,7 @@ import { ProjectFiles } from './ProjectFiles'
 import { DigestToggle } from './ProjectFeed'
 import { WebPromptDialog, host, normalizeUrl } from './Bookmarks'
 import { NOTE_APPS, NOTE_LABEL, detectNoteApp, isNoteLink, safeNoteUrl, type NoteApp } from './NoteLinks'
+import { isMediaLink } from '../media'
 import type { Bookmark, LinkedItem } from '../types'
 
 /**
@@ -21,7 +22,7 @@ import type { Bookmark, LinkedItem } from '../types'
  */
 
 export type RefScope = { projectIds: string[]; workstreamId?: string; taskId?: string }
-type RefType = 'file' | 'web' | 'note'
+export type RefType = 'file' | 'web' | 'note'
 type Filter = 'all' | 'pinned' | RefType
 interface RefItem {
   key: string
@@ -45,7 +46,7 @@ function linkType(l: LinkedItem): RefType | null {
 }
 
 /** Everything in scope, newest first (pinned items first). */
-export function referencesFor(scope: RefScope): RefItem[] {
+export function referencesFor(scope: RefScope, only?: RefType[]): RefItem[] {
   const ids = new Set(scope.projectIds)
   const tasks = store.list('tasks')
   const task = scope.taskId ? store.get('tasks', scope.taskId) : undefined
@@ -63,6 +64,8 @@ export function referencesFor(scope: RefScope): RefItem[] {
   for (const l of store.list('links')) {
     const type = linkType(l)
     if (!type) continue
+    // A section limited to some types leaves out the others, and videos and podcasts (Media & feeds has those).
+    if (only && (!only.includes(type) || isMediaLink(l))) continue
     const lws = (l.taskId ? tasks.find((t) => t.id === l.taskId)?.workstreamId : (l.meta.workstreamId as string | undefined)) ?? null
     let inScope = false
     let inherited = false
@@ -78,7 +81,7 @@ export function referencesFor(scope: RefScope): RefItem[] {
     if (!inScope) continue
     out.push({ key: `l:${l.id}`, type, title: l.title, at: l.updatedAt, pinned: !!l.pinned, where: inherited ? (l.meta.workstreamId ? 'From its workstream' : 'From its project') : whereOf(l.projectId, lws, l.taskId), inherited, link: l })
   }
-  for (const b of store.list('bookmarks')) {
+  for (const b of only && !only.includes('web') ? [] : store.list('bookmarks')) {
     let inScope = false
     let inherited = false
     if (scope.taskId) {
@@ -129,11 +132,15 @@ function BookmarkRow({ b, onRun, removable }: { b: Bookmark; onRun: () => void; 
 
 type Adding = null | 'file' | 'web' | 'note' | 'folders'
 
-export function References({ scope, title }: { scope: RefScope; title?: ReactNode }) {
+export function References({ scope, title, only }: { scope: RefScope; title?: ReactNode; /** Only these types (a Files or Bookmarks section). */ only?: RefType[] }) {
   usePlanner()
   const nav = useNav()
-  const key = `nexus.planner.refFilter.${scope.taskId ? 'task' : scope.workstreamId ? 'ws' : 'project'}`
-  const [filter, setFilterState] = useState<Filter>(() => (localStorage.getItem(key) as Filter) || 'all')
+  const types: RefType[] = only ?? ['file', 'web', 'note']
+  const key = `nexus.planner.refFilter.${scope.taskId ? 'task' : scope.workstreamId ? 'ws' : 'project'}${only ? `.${only.join('-')}` : ''}`
+  const [filter, setFilterState] = useState<Filter>(() => {
+    const f = (localStorage.getItem(key) as Filter) || 'all'
+    return f === 'all' || f === 'pinned' || types.includes(f) ? f : 'all'
+  })
   const setFilter = (f: Filter) => {
     setFilterState(f)
     localStorage.setItem(key, f)
@@ -146,7 +153,7 @@ export function References({ scope, title }: { scope: RefScope; title?: ReactNod
   const ws = scope.workstreamId ? store.get('workstreams', scope.workstreamId) : undefined
   const projectId = task?.projectId ?? ws?.projectId ?? scope.projectIds[0]
 
-  const items = referencesFor(scope)
+  const items = referencesFor(scope, only)
   const counts: Record<Filter, number> = { all: items.length, pinned: items.filter((i) => i.pinned).length, file: 0, web: 0, note: 0 }
   for (const i of items) counts[i.type]++
   const term = q.trim().toLowerCase()
@@ -154,7 +161,7 @@ export function References({ scope, title }: { scope: RefScope; title?: ReactNod
     .filter((i) => filter === 'all' || (filter === 'pinned' ? i.pinned : i.type === filter))
     .filter((i) => !term || `${i.title} ${i.link?.url ?? ''} ${i.bookmark?.url ?? ''} ${i.where}`.toLowerCase().includes(term))
   const limited = all ? shown : shown.slice(0, 12)
-  const docs = task ? [] : tasksWithDocs(store.list('tasks').filter((t) => (ws ? t.workstreamId === ws.id : scope.projectIds.includes(t.projectId))))
+  const docs = task || !types.includes('file') ? [] : tasksWithDocs(store.list('tasks').filter((t) => (ws ? t.workstreamId === ws.id : scope.projectIds.includes(t.projectId))))
   const folderCount = store.list('fileSources').filter((s) => scope.projectIds.includes(s.projectId)).length
 
   /** Save a picked file, folder, link or note at this scope. */
@@ -182,7 +189,7 @@ export function References({ scope, title }: { scope: RefScope; title?: ReactNod
       {title}
       <div className="refs__bar">
         <div className="chips refs__filters" role="group" aria-label="Show">
-          {(['all', 'pinned', 'file', 'web', 'note'] as Filter[]).map((f) =>
+          {(['all', 'pinned', ...(types.length > 1 ? types : [])] as Filter[]).map((f) =>
             f !== 'all' && !counts[f] && filter !== f ? null : (
               <button key={f} className={`chip chip--btn ${filter === f ? 'is-on' : ''}`} aria-pressed={filter === f} onClick={() => setFilter(f)}>
                 {TYPE_LABEL[f]} <span className="dim">{counts[f]}</span>
@@ -194,7 +201,13 @@ export function References({ scope, title }: { scope: RefScope; title?: ReactNod
       </div>
       {shown.length === 0 && !(docs.length && !items.length) && (
         <p className="settings__hint">
-          {items.length ? 'Nothing matches.' : 'Nothing here yet. Add a file or folder, a web page, or a OneNote, Evernote or Otter link below.'}
+          {items.length
+            ? 'Nothing matches.'
+            : only && !only.includes('web')
+              ? 'No files yet. Link a file or folder below.'
+              : only && !only.includes('file')
+                ? 'No bookmarks yet. Add a web page, or a OneNote, Evernote or Otter link below.'
+                : 'Nothing here yet. Add a file or folder, a web page, or a OneNote, Evernote or Otter link below.'}
         </p>
       )}
       {!task && (filter === 'all' || filter === 'file') && !term && (
@@ -244,12 +257,14 @@ export function References({ scope, title }: { scope: RefScope; title?: ReactNod
             ['note', '📓 Note or recording'],
             ...(!task ? [['folders', `📂 Project folders${folderCount ? ` (${folderCount})` : ''}`]] : []),
           ] as [Adding, string][]
-        ).map(([k, label]) => (
+        )
+          .filter(([k]) => types.includes((k === 'folders' ? 'file' : k) as RefType))
+          .map(([k, label]) => (
           <button key={k} className={`btn btn--sm ${adding === k ? 'btn--primary' : ''}`} aria-expanded={adding === k} onClick={() => setAdding(adding === k ? null : k)}>
             {label}
           </button>
         ))}
-        {!task && (
+        {!task && types.includes('web') && (
           <button className="btn btn--sm" onClick={() => setRun({ projectId, workstreamId: ws?.id })} title="Ask Claude to read these pages or search the web">
             ✨ Ask Claude
           </button>

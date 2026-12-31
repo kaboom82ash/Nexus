@@ -1,8 +1,6 @@
 import { inboxesFor } from '../mailAccounts'
 import { InboxBadge } from './Inboxes'
-import { MediaSummaries } from './MediaSummaries'
 import { ReplyComposer } from './MailTools'
-import { TaskMeetings } from '../views/Meetings'
 import { useState } from 'react'
 import { store, newId, usePlanner } from '../store'
 import {
@@ -47,7 +45,8 @@ import { CADENCE_LABEL } from '../types'
 import { wsColor } from './WsStyle'
 import { wsTitle } from './Emoji'
 import { TimerButton, stopTimerUI } from './Timer'
-import { References, referencesFor } from './References'
+import { referencesFor } from './References'
+import { ScopeSections } from './ScopeSections'
 import { InlineText, ProgressBar, Segmented, errorText, useAsync, useNav } from '../ui'
 import { fileIcon, openLocal, openLocalFileRef } from '../files'
 import { FolderPeek } from './LinkFile'
@@ -359,29 +358,16 @@ function TaskContext({ task }: { task: Task }) {
   const blocks = p.list('blocks').filter((b) => b.taskId === task.id && b.end >= new Date().toISOString()).sort((a, b) => a.start.localeCompare(b.start))
   const mediaCount = p.list('links').filter((l) => l.taskId === task.id && isMediaLink(l)).length
   const meetingCount = p.list('meetings').filter((m) => m.taskId === task.id).length
-  const total = own.length + mails.length + people.length + before.length + after.length
+  const total = own.length + mails.length + people.length + before.length + after.length + mediaCount + meetingCount
   return (
     <section className="tctx" aria-label="Context links">
       <div className="panel-sub tctx__title">
         🧭 Context links {total > 0 && <span className="tsec__badge">{total}</span>}
         {blocked > 0 && <span className="warn-text small"> · ⛔ waiting on {blocked}</span>}
       </div>
-      <CtxPart id="refs" icon="📚" label="Files, pages, notes & media" count={own.length + mediaCount + meetingCount} preview={own.map((r) => r.title)} defaultOpen>
-        <MiniTabs
-          id="refs"
-          tabs={[
-            { key: 'refs', label: `📚 Files, pages & notes${own.length ? ` ${own.length}` : ''}`, body: () => <References scope={{ projectIds: [task.projectId], taskId: task.id }} /> },
-            ...(p.settings.meetingsOn === false ? [] : [{ key: 'meetings', label: `🎙 Meetings${meetingCount ? ` ${meetingCount}` : ''}`, body: () => <TaskMeetings taskId={task.id} embedded /> }]),
-            { key: 'media', label: `🎬 Videos & podcasts${mediaCount ? ` ${mediaCount}` : ''}`, body: () => <MediaSummaries taskId={task.id} embedded /> },
-          ]}
-        />
-        <TaskAttachments task={task} />
-      </CtxPart>
+      <ScopeSections scope={{ projectIds: [task.projectId], taskId: task.id }} />
       <CtxPart id="emails" icon="✉️" label="Emails" count={mails.length} preview={mails.map((l) => l.title)} defaultOpen={mails.length > 0}>
         <EmailsTab task={task} />
-      </CtxPart>
-      <CtxPart id="people" icon="👤" label="People" count={people.length} preview={people.map((c) => c!.name)} defaultOpen={people.length > 0}>
-        <ContactsTab task={task} />
       </CtxPart>
       <CtxPart
         id="deps"
@@ -408,7 +394,7 @@ function TaskContext({ task }: { task: Task }) {
   )
 }
 
-function ContactsTab({ task }: { task: Task }) {
+export function ContactsTab({ task }: { task: Task }) {
   const p = usePlanner()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')

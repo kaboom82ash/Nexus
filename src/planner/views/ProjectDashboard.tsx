@@ -11,9 +11,8 @@ import { Board } from '../components/Board'
 import { RoutineRings } from '../components/RoutineRings'
 import { projectFreshness } from '../freshness'
 import { TaskRow } from '../components/TaskRow'
-import { ProjectFiles } from '../components/ProjectFiles'
-import { Bookmarks } from '../components/Bookmarks'
 import { ProjectFeed } from '../components/ProjectFeed'
+import { SECTION_ICONS, SECTION_NAMES, SectionBody, SectionIcon, sectionCount, type SectionKey } from '../components/ScopeSections'
 import { WorkTimeSummary } from '../components/WorkTime'
 import { TileSummary } from '../components/TileSummary'
 import { ProjectMailSections, projectMailCount } from '../components/ProjectEmails'
@@ -30,9 +29,11 @@ import { sessionIntervals } from '../scheduler'
 import { Card, Empty, InlineText, ProgressBar, errorText, useAsync, useNav } from '../ui'
 import type { Project } from '../types'
 
-const TILES = ['sessions', 'now', 'board', 'routines', 'inbox', 'references', 'subprojects', 'timeline', 'calendar', 'focus', 'files', 'bookmarks', 'feed', 'emails', 'contacts', 'events', 'keyinfo', 'activity'] as const
+const TILES = ['sessions', 'now', 'board', 'routines', 'inbox', 'meetings', 'bookmarks', 'files', 'contacts', 'media', 'subprojects', 'references', 'timeline', 'calendar', 'focus', 'feed', 'emails', 'events', 'keyinfo', 'activity'] as const
 /** Shown by default: what you need every day. The rest are a click away (＋ Add a tile). */
-const CORE: TileKey[] = ['sessions', 'now', 'board', 'routines', 'inbox', 'references', 'subprojects']
+/** The five sections every task, workstream and project has, in the same order. */
+const SECTION_TILES: TileKey[] = ['meetings', 'bookmarks', 'files', 'contacts', 'media']
+const CORE: TileKey[] = ['sessions', 'now', 'board', 'routines', 'inbox', ...SECTION_TILES, 'subprojects']
 type TileKey = (typeof TILES)[number]
 const TILE_NAMES: Record<TileKey, string> = {
   now: 'Now: in progress & up next',
@@ -46,11 +47,9 @@ const TILE_NAMES: Record<TileKey, string> = {
   focus: 'This week & overdue',
   routines: 'Routines',
   sessions: 'Work sessions & time slots: where the work goes',
-  files: 'Files',
-  bookmarks: 'Bookmarks & web',
   feed: 'Feed',
   emails: 'Emails',
-  contacts: 'People',
+  ...SECTION_NAMES,
   events: 'Upcoming events',
   keyinfo: 'Key info',
   activity: 'Activity',
@@ -66,11 +65,9 @@ const TILE_ICONS: Record<TileKey, string> = {
   focus: '🎯',
   subprojects: '⧉',
   sessions: '⏱',
-  files: '📁',
-  bookmarks: '🔗',
   feed: '📰',
   emails: '✉️',
-  contacts: '👤',
+  ...SECTION_ICONS,
   events: '🗓',
   keyinfo: '🔑',
   activity: '📜',
@@ -89,11 +86,13 @@ const DEFAULT_SPAN: Record<TileKey, Width> = {
   focus: 2,
   routines: 4,
   sessions: 4,
-  files: 2,
+  meetings: 2,
   bookmarks: 2,
+  files: 2,
+  contacts: 2,
+  media: 2,
   feed: 2,
   emails: 2,
-  contacts: 1,
   events: 1,
   keyinfo: 2,
   activity: 2,
@@ -136,6 +135,15 @@ function loadLayout(): Layout {
       order = [...CORE, ...order.filter((k) => !CORE.includes(k))]
       hidden = [...new Set([...hidden.filter((k) => !CORE.includes(k)), ...TILES.filter((k) => !CORE.includes(k))])]
       collapsed = collapsed.filter((k) => !CORE.includes(k))
+    }
+    if (order.length && (raw.v ?? 1) < 5) {
+      // v5: the five sections shared with tasks and workstreams (Meetings, Bookmarks,
+      // Files, Contacts, Media & feeds) replace References, right after Inbox.
+      order = order.filter((k) => !SECTION_TILES.includes(k))
+      const at = order.indexOf('inbox')
+      order.splice(at >= 0 ? at + 1 : order.length, 0, ...SECTION_TILES)
+      hidden = [...new Set([...hidden.filter((k) => !SECTION_TILES.includes(k)), 'references'] as TileKey[])]
+      if (raw.span) for (const k of SECTION_TILES) delete raw.span[k]
     }
     for (const k of TILES) if (!order.includes(k)) order.push(k)
     return { order, hidden, collapsed, span: raw.span ?? {} }
@@ -266,34 +274,6 @@ function EventsTile({ project }: { project: Project }) {
   )
 }
 
-function ContactsTile({ project }: { project: Project }) {
-  const p = usePlanner()
-  const nav = useNav()
-  const counts = new Map<string, number>()
-  for (const t of p.list('tasks')) {
-    if (t.projectId !== project.id || t.status === 'done') continue
-    for (const c of t.contactIds) counts.set(c, (counts.get(c) ?? 0) + 1)
-  }
-  const all = new Set<string>()
-  for (const t of p.list('tasks')) if (t.projectId === project.id) t.contactIds.forEach((c) => all.add(c))
-  const people = [...all].map((id) => p.get('contacts', id)).filter(Boolean)
-  if (!people.length) return <p className="settings__hint">Add people to tasks (+name in quick add) and they show up here.</p>
-  return (
-    <>
-      {people.map((c) => (
-        <div key={c!.id} className="contactrow" onClick={() => nav.go({ name: 'contacts' })}>
-          <div className="contactrow__avatar">{c!.name.slice(0, 1).toUpperCase()}</div>
-          <div className="grow">
-            <div className="contactrow__name">{c!.name}</div>
-            <div className="contactrow__sub">{c!.emails[0] ?? ''}</div>
-          </div>
-          <span className="chip">{counts.get(c!.id) ?? 0} open</span>
-        </div>
-      ))}
-    </>
-  )
-}
-
 export function ProjectDashboard({ id }: { id: string }) {
   const p = usePlanner()
   const nav = useNav()
@@ -311,7 +291,7 @@ export function ProjectDashboard({ id }: { id: string }) {
   const drag = useTileDrag(layout.order, (order) => {
     const next = { ...layout, order }
     setLayout(next)
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...next, v: 4 }))
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...next, v: 5 }))
   })
   if (!project) return <Empty icon="🤷" title="Project not found" />
   const foldHead = (v: boolean) => {
@@ -321,7 +301,7 @@ export function ProjectDashboard({ id }: { id: string }) {
 
   const saveLayout = (l: typeof layout) => {
     setLayout(l)
-    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...l, v: 4 }))
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify({ ...l, v: 5 }))
   }
   const move = (k: TileKey, d: -1 | 1) => {
     const order = [...layout.order]
@@ -369,15 +349,13 @@ export function ProjectDashboard({ id }: { id: string }) {
     focus: { count: focus.length, alert: s.overdue > 0, countLabel: 'this week or overdue' },
     subprojects: { count: kids.length, countLabel: '' },
     sessions: { count: upcomingSessions.length, countLabel: 'coming up' },
-    files: { count: p.list('links').filter((l) => l.kind === 'file' && l.projectId && famSet.has(l.projectId)).length + p.list('fileSources').filter((f) => famSet.has(f.projectId)).length, countLabel: 'linked' },
-    bookmarks: { count: p.list('bookmarks').filter((b) => famSet.has(b.projectId)).length, countLabel: 'saved' },
+    ...Object.fromEntries(SECTION_TILES.map((k) => [k, { count: sectionCount(k as SectionKey, { projectIds: fam }), countLabel: k === 'contacts' ? 'people' : k === 'media' ? 'linked' : 'saved' }])),
     feed: (() => {
       const f = p.list('feed').filter((x) => famSet.has(x.projectId))
       const un = f.filter((x) => !x.readAt).length
       return un ? { count: un, alert: true, countLabel: 'new' } : { count: f.length, countLabel: 'updates' }
     })(),
     emails: mail.fresh ? { count: mail.fresh, alert: true, countLabel: 'new' } : { count: mail.tagged, countLabel: 'tagged' },
-    contacts: { count: new Set(p.list('tasks').filter((t) => famSet.has(t.projectId)).flatMap((t) => t.contactIds)).size, countLabel: 'on tasks' },
     activity: { count: activity.length, countLabel: 'recent' },
     now: { count: p.list('tasks').filter((t) => famSet.has(t.projectId) && t.status === 'doing').length, countLabel: 'in progress' },
     inbox: (() => {
@@ -404,7 +382,8 @@ export function ProjectDashboard({ id }: { id: string }) {
             ⠿
           </span>
           <button className="ptile__toggle" onClick={() => collapse(k)} aria-expanded={!closed} title={closed ? 'Expand' : 'Collapse'}>
-            <span className="ptile__chev">{closed ? '▸' : '▾'}</span> {TILE_ICONS[k]} {TILE_NAMES[k]}
+            <span className="ptile__chev">{closed ? '▸' : '▾'}</span>{' '}
+            {SECTION_TILES.includes(k) ? <SectionIcon k={k as SectionKey} /> : TILE_ICONS[k]} {TILE_NAMES[k]}
           </button>
           </>
         }
@@ -555,20 +534,12 @@ export function ProjectDashboard({ id }: { id: string }) {
         return frame(k, <InboxTile project={project} projectIds={fam} />)
       case 'references':
         return frame(k, <References scope={{ projectIds: fam }} />)
-      case 'files':
-        return frame(
-          k,
-          <>
-            <ProjectFiles projectId={id} />
-          </>,
-        )
+      case 'meetings':
       case 'bookmarks':
-        return frame(
-          k,
-          <>
-            {perProject((pid) => <Bookmarks projectId={pid} />)}
-          </>,
-        )
+      case 'files':
+      case 'contacts':
+      case 'media':
+        return frame(k, <SectionBody k={k} scope={{ projectIds: fam }} />)
       case 'feed':
         return frame(k, <ProjectFeed projectId={id} projectIds={fam} />)
       case 'calendar':
@@ -616,13 +587,6 @@ export function ProjectDashboard({ id }: { id: string }) {
           k,
           <>
             <EmailsTile project={project} projectIds={fam} />
-          </>,
-        )
-      case 'contacts':
-        return frame(
-          k,
-          <>
-            <ContactsTile project={project} />
           </>,
         )
       case 'events':

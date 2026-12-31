@@ -10434,3 +10434,24 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .mf__assignrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
 .mf__assignrow select { max-width: 220px; }
 .mf__subs-n { display: block; color: var(--text-dim); font-weight: 600; letter-spacing: .01em; }
+
+/* Shared sections on tasks, workstreams and projects: Meetings, Bookmarks, Files, Contacts, Media & feeds */
+.ssecs { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; }
+.ssec { border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev); overflow: hidden; }
+.ssec__head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.ssec__head:hover, .ssec__head:focus-visible { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.ssec__name { font-weight: 650; }
+.ssec__count { font-size: .72rem; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+.ssec__chev { color: var(--text-dim); }
+.ssec__icon {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; font-size: 13px; line-height: 1; flex: none; vertical-align: middle;
+  background: color-mix(in srgb, var(--ssec-c, var(--accent)) 22%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ssec-c, var(--accent)) 55%, transparent);
+}
+.ptile__head .ssec__icon { margin-right: 2px; }
+.ssec__content { padding: 4px 12px 12px; border-top: 1px solid var(--border); }
+.ssec__body { display: flex; flex-direction: column; gap: 4px; }
+.ssec__row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; background: none; border: 0; color: var(--text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; width: 100%; }
+.ssec__row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.ssec__row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ssec__add { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
