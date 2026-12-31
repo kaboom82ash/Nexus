@@ -30,10 +30,16 @@ import {
   pauseOccurrence,
   startOccurrence,
   stepProgress,
+  checkFor,
+  periodKeyLabel,
   type Occurrence,
 } from '../routines'
+import { periodKey } from '../dates'
 import type { RoutineCheck, RoutineItem, RoutineOutputKind } from '../types'
 import { RoutineSteps } from './RoutineSteps'
+import { Taskpad, RecentNotifications } from './TaskPanel'
+import { TaskReminders } from './Notifications'
+import { ScopeSections } from './ScopeSections'
 import { setNowPick } from '../nowPick'
 
 const STATE_LABEL = { todo: 'To do', doing: 'In progress', done: 'Done', skipped: 'Skipped' } as const
@@ -247,21 +253,46 @@ function OccurrenceCard({ item, occ, onRunPrompt, onWorksheet, onFill }: { item:
 /** A routine's own page: settings, open occurrences and history. */
 export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: () => void }) {
   const p = usePlanner()
-  const nav = useNav()
   const item = p.get('routineItems', itemId)
+  if (!item) return null
+  const linkedTask = item.taskId ? p.get('tasks', item.taskId) : undefined
+  // A routine kept as a repeating task opens as that task's Taskpad, with its routine section.
+  if (linkedTask)
+    return createPortal(
+      <Modal onClose={onClose} wide>
+        <div className="rdlg rdlg--pad">
+          <Taskpad taskId={linkedTask.id} mode="page" onClose={onClose} />
+        </div>
+      </Modal>,
+      document.body,
+    )
+  return createPortal(
+    <Modal onClose={onClose} wide>
+      <div className="rdlg rdlg--pad">
+        <RoutinePad item={item} onClose={onClose} />
+      </div>
+    </Modal>,
+    document.body,
+  )
+}
+
+/**
+ * A routine with no task, laid out like a Taskpad: its steps and notes for
+ * this time, then its routine and notification settings, then its history;
+ * the project's files, contacts, meetings, bookmarks and media alongside.
+ */
+export function RoutinePad({ item, period: periodIn, onClose, bar }: { item: RoutineItem; period?: string; onClose?: () => void; bar?: ReactNode }) {
+  const p = usePlanner()
   const [promptFor, setPromptFor] = useState<string | null>(null)
   const [sheetFor, setSheetFor] = useState<string | null>(null)
   const [fillFor, setFillFor] = useState<string | null>(null)
   const [setup, setSetup] = useState(false)
-  if (!item) return null
   const project = item.projectId ? p.get('projects', item.projectId) : undefined
-  const linkedTask = item.taskId ? p.get('tasks', item.taskId) : undefined
-  const open = openOccurrences(item)
   const prog = routineProgress(item)
+  const open = openOccurrences(item)
+  const period = periodIn ?? open[0]?.period ?? periodKey(item.cadence)
+  const ch = checkFor(item.id, period)
   const patch = (changes: Partial<RoutineItem>, label = 'Updated routine') => store.patch('routineItems', item.id, changes, label)
-  const doneHours = recentOccurrences(item, 60)
-    .filter((o) => o.state === 'done')
-    .reduce((s, o) => s + (o.check?.hours ?? item.estimateHours ?? 0), 0)
 
   if (promptFor) return <RoutinePromptDialog itemId={item.id} period={promptFor} onClose={() => setPromptFor(null)} />
   if (setup) return <WorksheetSetup item={item} onClose={() => setSetup(false)} />
@@ -269,26 +300,105 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
   if (sheetFor && item.worksheet) return <WorksheetForm item={item} period={sheetFor} onClose={() => setSheetFor(null)} />
 
   return (
-    <Modal onClose={onClose}>
-      <div className="rdlg">
-        <div className="rprompt__head">
-          <span className="rprompt__icon" style={project ? { background: `${project.color}26` } : undefined}>
-            {item.cadence === 'daily' ? '☀️' : item.cadence === 'weekly' ? '🗓' : item.cadence === 'yearly' ? '🎆' : item.cadence === 'quarterly' ? '📊' : '📆'}
-          </span>
-          <div>
-            <h3>
-              <InlineText value={item.title} onSave={(v) => v && patch({ title: v }, 'Renamed routine')} /> <AutoBadge item={item} />
-            </h3>
-            <div className="small dim">
-              {project ? `${project.icon} ${project.name}` : 'Personal'} · {item.cadence} · {prog.done}/{prog.of} done recently
-              {prog.missed > 0 && <span className="warn-text"> · {prog.missed} missed still open</span>}
-            </div>
+    <div className="tpad tpad--page">
+      <header className="tpad__head">
+        <span className="rprompt__icon" style={project ? { background: `${project.color}26` } : undefined}>
+          {item.cadence === 'daily' ? '☀️' : item.cadence === 'weekly' ? '🗓' : item.cadence === 'yearly' ? '🎆' : item.cadence === 'quarterly' ? '📊' : '📆'}
+        </span>
+        <div className="grow">
+          <h3 className="tpad__title">
+            <InlineText value={item.title} onSave={(v) => v && patch({ title: v }, 'Renamed routine')} /> <AutoBadge item={item} />
+          </h3>
+          <div className="small dim">
+            {project ? `${project.icon} ${project.name}` : 'Personal'} · {item.cadence} · {periodKeyLabel(period)} · {prog.done}/{prog.of} done recently
+            {prog.missed > 0 && <span className="warn-text"> · {prog.missed} missed still open</span>}
           </div>
+          {ch && (ch.startedAt || ch.completedAt) && <WorkTimes ch={ch} running={isRunning(ch)} />}
+        </div>
+        {bar}
+        {onClose && (
           <button className="icon-btn" aria-label="Close" onClick={onClose}>
             ✕
           </button>
+        )}
+      </header>
+      <div className="tpad__grid">
+        <div className="tpad__main">
+          <section className="tpad__sec">
+            <div className="panel-sub">☑ Steps · {periodKeyLabel(period)}</div>
+            {(item.steps?.length ?? 0) > 0 ? <RoutineSteps item={item} period={period} /> : <p className="small dim">No steps yet. Add them under Routine below, or with ✨ Steps in the routine’s prompt.</p>}
+          </section>
+          <section className="tpad__sec">
+            <div className="panel-sub">✎ Notes for this time</div>
+            <textarea
+              rows={5}
+              key={`${period}:${ch?.updatedAt ?? ''}`}
+              defaultValue={ch?.notes ?? ''}
+              placeholder="Notes…"
+              aria-label="Notes"
+              onBlur={(e) => e.target.value.trim() !== (ch?.notes ?? '') && setOccurrence(item, period, { notes: e.target.value.trim() || null })}
+            />
+          </section>
+          <section className="tpad__sec tpad__sec--routine">
+            <div className="panel-sub">🔁 Routine</div>
+            <RoutineSettings item={item} onPrompt={() => setPromptFor(period)} onSetup={() => setSetup(true)} />
+          </section>
+          <section className="tpad__sec">
+            <div className="panel-sub">🔔 Notifications</div>
+            <TaskReminders routineId={item.id} projectId={item.projectId ?? null} title={item.title} />
+          </section>
+          <section className="tpad__sec">
+            <div className="panel-sub">🕘 Each time</div>
+            <RoutineOccurrences item={item} onPrompt={setPromptFor} onSheet={setSheetFor} onFill={setFillFor} />
+          </section>
+        <div className="row rdlg__foot">
+          <SaveRoutineTemplate item={item} />
+          <span className="grow" />
+          <button
+            className="btn btn--sm btn--danger"
+            onClick={() => {
+              if (!confirm(`Delete the routine “${item.title}” and its history? (You can undo right after.)`)) return
+              store.transact(`Deleted routine “${item.title}”`, () => {
+                for (const ch of store.list('routineChecks')) if (ch.itemId === item.id) store.remove('routineChecks', ch.id)
+                store.remove('routineItems', item.id)
+              })
+              onClose?.()
+            }}
+          >
+            Delete routine
+          </button>
         </div>
+        {!item.startDate && (
+          <p className="small dim">
+            Missed periods count from the routine’s start.{' '}
+            <button className="btn btn--sm btn--ghost" onClick={() => patch({ startDate: todayStr() }, 'Set routine start')}>
+              Start tracking from today
+            </button>
+          </p>
+        )}
+        </div>
+        <aside className="tpad__side">
+          <RecentNotifications routineId={item.id} projectId={item.projectId ?? null} />
+          {item.projectId ? <ScopeSections scope={{ projectIds: [item.projectId], ...(item.workstreamId ? { workstreamId: item.workstreamId } : {}) }} /> : <p className="small dim">A personal routine: link it to a project to see that project’s files, contacts and meetings here.</p>}
+        </aside>
+      </div>
+    </div>
+  )
+}
 
+/** A routine's settings: workstream, hours, when, records, sites, output, prompt. Shared by the routine pad and a task's routine section. */
+export function RoutineSettings({ item, onPrompt, onSetup }: { item: RoutineItem; onPrompt: () => void; onSetup: () => void }) {
+  const p = usePlanner()
+  const nav = useNav()
+  const project = item.projectId ? p.get('projects', item.projectId) : undefined
+  const linkedTask = item.taskId ? p.get('tasks', item.taskId) : undefined
+  const patch = (changes: Partial<RoutineItem>, label = 'Updated routine') => store.patch('routineItems', item.id, changes, label)
+  const setSetup = (_v: boolean) => onSetup()
+  const onClose = () => {}
+  const doneHours = recentOccurrences(item, 60)
+    .filter((o) => o.state === 'done')
+    .reduce((s, o) => s + (o.check?.hours ?? item.estimateHours ?? 0), 0)
+  return (
         <div className="rdlg__settings">
           {project && (
             <label className="occ__field">
@@ -384,39 +494,24 @@ export function RoutineDialog({ itemId, onClose }: { itemId: string; onClose: ()
               : 'Set hours to count this routine’s time · '}
             {formatHours(Math.round(doneHours * 100) / 100)} logged
           </div>
-          <button className={`btn btn--sm ${item.prompt ? 'btn--primary' : ''}`} onClick={() => setPromptFor(open[0]?.period ?? recentOccurrences(item, 1)[0].period)}>
+          <button className={`btn btn--sm ${item.prompt ? 'btn--primary' : ''}`} onClick={onPrompt}>
             {item.prompt ? '✨ Edit or run prompt' : '✨ Add a prompt'}
           </button>
         </div>
 
-        <RoutineOccurrences item={item} onPrompt={setPromptFor} onSheet={setSheetFor} onFill={setFillFor} />
-        <div className="row rdlg__foot">
-          <SaveRoutineTemplate item={item} />
-          <span className="grow" />
-          <button
-            className="btn btn--sm btn--danger"
-            onClick={() => {
-              if (!confirm(`Delete the routine “${item.title}” and its history? (You can undo right after.)`)) return
-              store.transact(`Deleted routine “${item.title}”`, () => {
-                for (const ch of store.list('routineChecks')) if (ch.itemId === item.id) store.remove('routineChecks', ch.id)
-                store.remove('routineItems', item.id)
-              })
-              onClose()
-            }}
-          >
-            Delete routine
-          </button>
-        </div>
-        {!item.startDate && (
-          <p className="small dim">
-            Missed periods count from the routine’s start.{' '}
-            <button className="btn btn--sm btn--ghost" onClick={() => patch({ startDate: todayStr() }, 'Set routine start')}>
-              Start tracking from today
-            </button>
-          </p>
-        )}
-      </div>
-    </Modal>
+  )
+}
+
+/** The routine settings with their own prompt and worksheet dialogs, for a task's routine section. */
+export function RoutineSettingsBlock({ item }: { item: RoutineItem }) {
+  const [promptFor, setPromptFor] = useState<string | null>(null)
+  const [setup, setSetup] = useState(false)
+  return (
+    <>
+      <RoutineSettings item={item} onPrompt={() => setPromptFor(openOccurrences(item)[0]?.period ?? periodKey(item.cadence))} onSetup={() => setSetup(true)} />
+      {promptFor && createPortal(<RoutinePromptDialog itemId={item.id} period={promptFor} onClose={() => setPromptFor(null)} />, document.body)}
+      {setup && createPortal(<WorksheetSetup item={item} onClose={() => setSetup(false)} />, document.body)}
+    </>
   )
 }
 

@@ -508,6 +508,10 @@ a.btn {
   padding: 16px;
   z-index: 50;
 }
+.modal__panel--wide.modal__panel--wide {
+  width: min(1200px, 100%);
+  max-height: 92vh;
+}
 .modal__panel {
   background: var(--bg-elev);
   border: 1px solid var(--border-strong);

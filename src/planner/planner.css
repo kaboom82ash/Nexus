@@ -10461,3 +10461,57 @@ html.neon .rring svg, html.neon .snet__node circle { filter: drop-shadow(0 0 3px
 .planner--popout .pmain { padding-top: 6px; }
 .planner--popout .pmain { position: relative; }
 .popbar { position: absolute; top: 8px; right: 12px; z-index: 5; }
+
+/* ---------- Taskpad: one layout for the task pane, the Now page and routines ---------- */
+.tpanel--page { border: 1px solid var(--border); border-left: 4px solid var(--nc, var(--accent)); border-radius: 14px; overflow: hidden; }
+.tpad__grid { display: flex; flex-direction: column; gap: 14px; }
+.tpad--page .tpad__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); align-items: start; gap: 18px; }
+.tpad__main, .tpad__side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tpad__sec { display: flex; flex-direction: column; gap: 6px; }
+.tpad__sec--routine { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.tpad__head { display: flex; align-items: flex-start; gap: 12px; padding: 4px 0 10px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+.tpad__title { margin: 0; font-size: 19px; display: flex; gap: 6px; align-items: center; }
+.tpad.tpad--page > .tpad__head + .tpad__grid { margin-top: 0; }
+.rdlg--pad { padding: 16px 18px; }
+.rdlg--pad .tpanel { border: 0; }
+.tobj__head { display: flex; align-items: center; gap: 8px; }
+.tobj__text { min-height: 2.4em; font-size: 15px; }
+.tobj__ai { align-items: center; }
+.tsmart { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; border: 1px dashed var(--border); }
+.tsmart__row { display: flex; gap: 10px; align-items: flex-start; }
+.tsmart__letter { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); }
+.tsmart__field { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.tsug { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--bg-elev-2); }
+.tsug__row { display: flex; gap: 8px; align-items: flex-start; }
+.tsug__row > span { display: flex; flex-direction: column; gap: 2px; }
+.tsug__prompt { font-size: 12px; color: var(--text-dim); }
+.tsug__tips { margin: 4px 0 0; padding-left: 4px; list-style: none; }
+.tsteps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tstep__row { display: flex; align-items: center; gap: 8px; }
+.tstep.is-done .tstep__row { opacity: .6; text-decoration: line-through; }
+.tstep__more { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 6px 26px; }
+.tstep__result { white-space: pre-wrap; font: inherit; font-size: 13px; max-height: 280px; overflow: auto; padding: 8px 10px; border-radius: 8px; background: var(--bg-elev-2); margin: 0; }
+.icon-btn.is-on { color: var(--accent); }
+.tnotes .ssec__row.is-up { color: var(--text); font-weight: 600; }
+.nowv--pad { gap: 8px; }
+.nowv__strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nowv__strip .nowv__pick { flex-basis: auto; }
+.wiz__objective { width: 100%; margin-top: 6px; }
+@media (max-width: 900px) {
+  .tpad--page .tpad__grid { grid-template-columns: 1fr; }
+}
+/* The wide Taskpad window sits outside .planner: give its fields the planner look. */
+.modal__panel--wide input:not([type='checkbox']):not([type='radio']),
+.modal__panel--wide select,
+.modal__panel--wide textarea {
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 14px;
+  min-width: 0;
+}
+.modal__panel--wide input[type='checkbox'] { width: 17px; height: 17px; accent-color: var(--accent); }
+.modal__panel--wide input:focus, .modal__panel--wide select:focus, .modal__panel--wide textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }

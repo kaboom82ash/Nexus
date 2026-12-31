@@ -38,6 +38,10 @@ import { periodKeyLabel } from '../routines'
 import { RoutineSteps } from './RoutineSteps'
 import { taskRoutinePeriod } from '../actions'
 import { TaskRoutineCard } from './TaskRoutine'
+import { TaskObjective, TaskSteps, RecentNotifications } from './TaskpadParts'
+import { RoutineSettingsBlock } from './RoutineDialog'
+import { setNowPick } from '../nowPick'
+export { RecentNotifications }
 import { RoutineRing } from './RoutineRings'
 import { isDocRoutine } from '../routineRecords'
 import { MailPreview } from './MailPreview'
@@ -818,7 +822,6 @@ export function TaskAttachments({ task }: { task: Task }) {
 function TaskPlan({ task, onMsg }: { task: Task; onMsg: (m: string) => void }) {
   const p = usePlanner()
   const ws = p.get('workstreams', task.workstreamId)
-  const isRoutine = task.recurrence !== 'none'
   const reminders = p.list('reminders').filter((r) => r.taskId === task.id).length
   const upcoming = p.list('blocks').filter((b) => b.taskId === task.id && b.end >= new Date().toISOString()).sort((a, b) => a.start.localeCompare(b.start))
   return (
@@ -830,8 +833,8 @@ function TaskPlan({ task, onMsg }: { task: Task; onMsg: (m: string) => void }) {
       <div className="tctx__part is-open">
         <div className="tctx__body tplan__body">
           <MiniTabs
-            id={isRoutine ? 'plan-r' : 'plan'}
-            initial={isRoutine ? 'routine' : 'when'}
+            id="plan"
+            initial="when"
             tabs={[
               {
                 key: 'when',
@@ -870,7 +873,6 @@ function TaskPlan({ task, onMsg }: { task: Task; onMsg: (m: string) => void }) {
                     </>
                   ),
               },
-              { key: 'routine', label: task.recurrence !== 'none' ? `🔁 ${CADENCE_LABEL[task.recurrence]} routine` : '🔁 Routine', body: () => <TaskRoutineCard task={task} /> },
               { key: 'reminders', label: `🔔 Reminders${reminders ? ` ${reminders}` : ''}`, body: () => <TaskReminders taskId={task.id} projectId={task.projectId} title={task.title} /> },
             ]}
           />
@@ -912,6 +914,17 @@ function DateChips({ value, onChange, label }: { value: string | null; onChange:
 }
 
 export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?: () => void }) {
+  return <Taskpad taskId={taskId} mode="pane" onCollapse={onCollapse} />
+}
+
+/**
+ * The Taskpad: work mode for one task, the same layout wherever a task is
+ * looked up (the task pane, the Now page, a routine's editor). The objective
+ * and steps come first, then notes, details, plan, output and, for a routine,
+ * its own section; files, feeds, media, contacts, meetings, bookmarks, emails
+ * and recent notifications sit alongside ("page") or below ("pane").
+ */
+export function Taskpad({ taskId, mode, onCollapse, onClose, bar }: { taskId: string; mode: 'pane' | 'page'; onCollapse?: () => void; onClose?: () => void; bar?: React.ReactNode }) {
   const p = usePlanner()
   const nav = useNav()
   const task = p.get('tasks', taskId)
@@ -924,7 +937,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
     setSecState(k)
   }
   const show = (_k: Part) => sec === 'do'
-  const [sub, setSub] = useState('')
+  const [detailsOpen, setDetailsOpen] = useState(() => localStorage.getItem('nexus.planner.padDetails') !== '0')
   const [msg, setMsg] = useState<string | null>(null)
   const [replyTo, setReplyTo] = useState<string | null>(null)
   const [outOpen, setOutOpen] = useState(() => localStorage.getItem('nexus.planner.panelOutput') !== '0')
@@ -951,7 +964,7 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
   const loggedHours = p.list('activity').filter((a) => a.taskId === task.id && a.kind === 'work').reduce((h, a) => h + (a.hours ?? 0), 0)
 
   return (
-    <aside className="tpanel" onKeyDown={(e) => e.stopPropagation()}>
+    <aside className={`tpanel tpanel--${mode}`} onKeyDown={(e) => e.stopPropagation()}>
       <header className="tpanel__head">
         <button className={`tcheck ${task.status === 'done' ? 'is-on' : ''}`} onClick={() => (task.timerStartedAt && task.status !== 'done' ? stopTimerUI(task, 'done') : toggleDone(task))}>
           {task.status === 'done' ? '✓' : ''}
@@ -974,20 +987,37 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
           </span>
         )}
         {task.status !== 'done' && <TimerButton task={task} big />}
+        {bar}
+        {mode === 'pane' && (
+          <button
+            className="icon-btn"
+            title="Open in work mode (the Now page)"
+            aria-label="Open in work mode"
+            onClick={() => {
+              setNowPick(`task:${task.id}`)
+              nav.openTask(null)
+              nav.go({ name: 'now' })
+            }}
+          >
+            ⤢
+          </button>
+        )}
         {onCollapse && (
           <button className="icon-btn tpanel__fold" title="Fold the task pane" aria-label="Fold the task pane" onClick={onCollapse}>
             »
           </button>
         )}
-        <button className="icon-btn" title="Close (Esc)" onClick={() => nav.openTask(null)}>
-          ✕
-        </button>
+        {(mode === 'pane' || onClose) && (
+          <button className="icon-btn" title="Close (Esc)" onClick={() => (onClose ? onClose() : nav.openTask(null))}>
+            ✕
+          </button>
+        )}
       </header>
 
       <nav className="tpanel__secs" aria-label="Task sections">
         {(
           [
-            ['do', '✅', 'Do', task.subtasks.length ? `${task.subtasks.filter((x) => x.done).length}/${task.subtasks.length}` : ''],
+            ['do', '🎯', 'Work', task.subtasks.length ? `${task.subtasks.filter((x) => x.done).length}/${task.subtasks.length}` : ''],
             ['history', '🕘', 'History', loggedHours ? formatHours(loggedHours) : ''],
           ] as [Sec, string, string, string][]
         ).map(([k, icon, label, badge]) => (
@@ -1001,13 +1031,33 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
 
       <div className="tpanel__body">
         {msg && <p className="settings__hint">{msg}</p>}
+        {sec === 'do' && (
+        <div className={`tpad tpad--${mode}`}>
+        <div className="tpad__grid">
+        <div className="tpad__main">
+        <TaskObjective task={task} />
         {show('details') && repeatRoutine && (repeatRoutine.steps?.length ?? 0) > 0 && (
           <div className="tpanel__steps">
             <div className="panel-sub">🔁 {periodKeyLabel(taskRoutinePeriod(task, repeatRoutine.cadence))}</div>
             <RoutineSteps item={repeatRoutine} period={taskRoutinePeriod(task, repeatRoutine.cadence)} />
           </div>
         )}
-        {show('details') && (<>
+        <TaskSteps task={task} />
+        <section className="tpad__sec">
+          <div className="panel-sub">✎ Notes</div>
+          <InlineText multiline className="notes" value={task.notes} placeholder="Add notes (Ctrl+Enter to save)" onSave={(v) => set({ notes: v }, 'Edited notes')} />
+        </section>
+        <button
+          className="panel-sub panel-sub--toggle"
+          aria-expanded={detailsOpen}
+          onClick={() => {
+            localStorage.setItem('nexus.planner.padDetails', detailsOpen ? '0' : '1')
+            setDetailsOpen(!detailsOpen)
+          }}
+        >
+          ⚙ Details <span className="small dim">{project?.name} › {ws?.name} · {task.priority} · {task.estimateHours ? formatHours(task.estimateHours) : 'no estimate'}{task.dueDate ? ` · due ${task.dueDate}` : ''}</span> <span className="dim">{detailsOpen ? '▾' : '▸'}</span>
+        </button>
+        {detailsOpen && (<>
         <TaskWorkTime projectId={task.projectId} workstreamId={task.workstreamId} />
         <div className="tfields">
           <div className="tfield">
@@ -1164,8 +1214,6 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
         })()}
         </>)}
 
-        {show('related') && <TaskContext task={task} />}
-
         {show('when') && <TaskPlan task={task} onMsg={setMsg} />}
 
         {show('output') && (
@@ -1180,46 +1228,23 @@ export function TaskPanel({ taskId, onCollapse }: { taskId: string; onCollapse?:
           </>
         )}
 
-        {show('checklist') && (<>
-        <div className="panel-sub">Checklist</div>
-        {task.subtasks.map((s) => (
-          <div key={s.id} className="subtask">
-            <input
-              type="checkbox"
-              checked={s.done}
-              onChange={() => set({ subtasks: task.subtasks.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)) })}
-            />
-            <InlineText
-              value={s.title}
-              onSave={(v) =>
-                set({
-                  subtasks: v
-                    ? task.subtasks.map((x) => (x.id === s.id ? { ...x, title: v } : x))
-                    : task.subtasks.filter((x) => x.id !== s.id),
-                })
-              }
-            />
-          </div>
-        ))}
-        <input
-          className="addrow"
-          placeholder="+ Add checklist item"
-          value={sub}
-          onChange={(e) => setSub(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && sub.trim()) {
-              set({ subtasks: [...task.subtasks, { id: newId(), title: sub.trim(), done: false }] }, 'Added checklist item')
-              setSub('')
-            }
-          }}
-        />
-
-        </>)}
-
-        {show('notes') && (<>
-        <div className="panel-sub">Notes</div>
-        <InlineText multiline className="notes" value={task.notes} placeholder="Add notes (Ctrl+Enter to save)" onSave={(v) => set({ notes: v }, 'Edited notes')} />
-        </>)}
+        {task.recurrence !== 'none' && (
+          <section className="tpad__sec tpad__sec--routine" aria-label="Routine">
+            <div className="panel-sub">🔁 {CADENCE_LABEL[task.recurrence]} routine</div>
+            <TaskRoutineCard task={task} />
+            {repeatRoutine && <RoutineSettingsBlock item={repeatRoutine} />}
+            <div className="panel-sub">🔔 Notifications</div>
+            <TaskReminders taskId={task.id} projectId={task.projectId} title={task.title} />
+          </section>
+        )}
+        </div>
+        <div className="tpad__side">
+          <RecentNotifications taskId={task.id} routineId={task.routineId ?? null} projectId={task.projectId} />
+          <TaskContext task={task} />
+        </div>
+        </div>
+        </div>
+        )}
 
         {sec === 'history' && <TaskHistory task={task} />}
       </div>

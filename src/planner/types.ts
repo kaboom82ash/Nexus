@@ -155,6 +155,19 @@ export interface Subtask {
   id: string
   title: string
   done: boolean
+  /** An AI prompt for this step: run it from the Taskpad. */
+  prompt?: string | null
+  /** The model that runs the prompt (a Claude or ChatGPT model id). Unset: the default from Settings. */
+  model?: string | null
+}
+
+/** The five parts of a SMART objective. */
+export interface SmartParts {
+  specific: string
+  measurable: string
+  achievable: string
+  relevant: string
+  timeBound: string
 }
 
 export interface Task extends Base {
@@ -186,6 +199,10 @@ export interface Task extends Base {
   dependsOn?: string[] | null
   /** When ▶ Start began the running timer; null when no timer runs. */
   timerStartedAt?: string | null
+  /** What done looks like, in a sentence or two. */
+  objective?: string | null
+  /** The SMART parts the objective was built from. */
+  smart?: SmartParts | null
 }
 
 export interface Contact extends Base {
@@ -527,6 +544,8 @@ export interface Reminder extends Base {
   repeat: ReminderRepeat
   projectId?: string | null
   taskId?: string | null
+  /** A routine's own reminder (a routine with no task). */
+  routineId?: string | null
   /** Set when a one-off reminder is dismissed. Repeating ones move on to their next time instead. */
   doneAt?: string | null
   snoozedUntil?: string | null

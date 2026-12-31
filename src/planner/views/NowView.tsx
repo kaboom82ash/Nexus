@@ -1,23 +1,15 @@
-import { AutoBadge } from '../components/AutoBadge'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { store, usePlanner } from '../store'
-import { compareTasks, startTask, taskRoutinePeriod, toggleDone } from '../actions'
-import { formatDate, periodKey, todayStr } from '../dates'
-import { useNav } from '../ui'
-import { checkFor, completeOccurrence, isRunning, pauseOccurrence, periodKeyLabel, setOccurrence, startOccurrence, stepProgress, workstreamRoutines } from '../routines'
+import { startTask, taskRoutinePeriod, toggleDone } from '../actions'
+import { periodKey, todayStr } from '../dates'
+import { checkFor, completeOccurrence, isRunning, pauseOccurrence, periodKeyLabel, startOccurrence } from '../routines'
 import { routineDays } from '../routineWhen'
 import { getNowPick, setNowPick } from '../nowPick'
-import { RoutineSteps } from '../components/RoutineSteps'
-import { RoutineRing } from '../components/RoutineRings'
-import { WorkTimes } from '../components/RoutineDialog'
-import { TaskRow } from '../components/TaskRow'
-import { TimerButton, stopTimerUI, useTick } from '../components/Timer'
-import { EmailCard, TaskAttachments } from '../components/TaskPanel'
-import { References } from '../components/References'
-import { PreviewRow } from '../components/WsFiles'
+import { stopTimerUI, useTick } from '../components/Timer'
+import { Taskpad } from '../components/TaskPanel'
+import { RoutinePad } from '../components/RoutineDialog'
 import { wsColor } from '../components/WsStyle'
-import { fileIcon } from '../files'
-import type { Contact, RoutineItem, Task, TaskOutput } from '../types'
+import type { RoutineItem, Task } from '../types'
 
 type Reason = 'running' | 'now' | 'doing' | 'today'
 type NowItem =
@@ -70,27 +62,6 @@ function nowItems(now: Date): NowItem[] {
 const titleOf = (x: NowItem) => (x.kind === 'routine' ? x.item.title : x.task.title)
 
 /** A folding side panel that remembers whether it is open. */
-function Panel({ id, title, count, children }: { id: string; title: ReactNode; count?: number; children: ReactNode }) {
-  const key = `nexus.planner.nowPanel.${id}`
-  const [open, setOpen] = useState(() => localStorage.getItem(key) !== '0')
-  return (
-    <details
-      className="nowp"
-      open={open}
-      onToggle={(e) => {
-        const o = (e.target as HTMLDetailsElement).open
-        setOpen(o)
-        localStorage.setItem(key, o ? '1' : '0')
-      }}
-    >
-      <summary className="nowp__head">
-        <span className="grow">{title}</span>
-        {count != null && <span className="nowp__count">{count}</span>}
-      </summary>
-      <div className="nowp__body">{children}</div>
-    </details>
-  )
-}
 
 /**
  * The Now page: one place to work on what is current, with its steps, clock,
@@ -98,7 +69,6 @@ function Panel({ id, title, count, children }: { id: string; title: ReactNode; c
  */
 export function NowView() {
   const p = usePlanner()
-  const nav = useNav()
   const [pick, setPick] = useState(getNowPick())
   useTick(true, 30_000)
   useEffect(() => {
@@ -107,8 +77,10 @@ export function NowView() {
     return () => window.removeEventListener('nexus:now-pick', on)
   }, [])
   const items = nowItems(new Date())
-  const cur = items.find((x) => x.key === pick) ?? items[0]
-  const [scope, setScope] = useState<'ws' | 'project'>(() => (localStorage.getItem('nexus.planner.nowScope') === 'project' ? 'project' : 'ws'))
+  // "⤢ Work mode" from a task pins that task here, even when it is not on today's list.
+  const pinned = pick?.startsWith('task:') ? p.get('tasks', pick.slice(5)) : undefined
+  if (pinned && !items.some((x) => x.kind === 'task' && x.task.id === pinned.id)) items.unshift({ key: pick!, kind: 'task', task: pinned, reason: pinned.timerStartedAt ? 'running' : 'doing' })
+  const cur = items.find((x) => x.key === pick || (pinned && x.kind === 'task' && x.task.id === pinned.id)) ?? items[0]
 
   if (!cur)
     return (
@@ -129,39 +101,6 @@ export function NowView() {
   const ch = routine && period ? checkFor(routine.id, period) : undefined
   const running = cur.kind === 'routine' ? isRunning(ch) : !!task?.timerStartedAt
 
-  // People: the item's, its steps', then the workstream's and project's tasks'.
-  const ids: string[] = [...(task?.contactIds ?? []), ...(routine?.steps ?? []).flatMap((s) => s.contactIds ?? [])]
-  for (const t of p.list('tasks')) if ((wsId && t.workstreamId === wsId) || (projectId && t.projectId === projectId)) ids.push(...t.contactIds)
-  const people = [...new Set(ids)].map((id) => p.get('contacts', id)).filter(Boolean).slice(0, 30) as Contact[]
-
-  const related = p
-    .list('tasks')
-    .filter((t) => t.status !== 'done' && t.id !== task?.id && (scope === 'ws' && wsId ? t.workstreamId === wsId : t.projectId === projectId))
-    .sort(compareTasks)
-    .slice(0, 25)
-
-  const wsTasks = wsId ? p.list('tasks').filter((t) => t.workstreamId === wsId) : []
-  const nextDue = wsTasks.filter((t) => t.status !== 'done' && t.dueDate).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))[0]
-  const wsRoutines = wsId ? workstreamRoutines(wsId).filter((r) => r.id !== routine?.id) : []
-
-  // Files for a routine with no task: its records and step outputs.
-  const routineFiles: { key: string; out: TaskOutput; label: string }[] =
-    routine && !task
-      ? p
-          .list('routineChecks')
-          .filter((c) => c.itemId === routine.id)
-          .sort((a, b) => b.period.localeCompare(a.period))
-          .flatMap((c) => [
-            ...(c.recordFile ? [{ key: `${c.id}:rec`, out: c.recordFile, label: `record · ${periodKeyLabel(c.period)}` }] : []),
-            ...Object.entries(c.stepState ?? {})
-              .filter(([, s]) => s.output && s.output.ref !== c.recordFile?.ref)
-              .map(([sid, s]) => ({ key: `${c.id}:${sid}`, out: s.output!, label: `step “${routine.steps?.find((x) => x.id === sid)?.title ?? 'step'}” · ${periodKeyLabel(c.period)}` })),
-          ])
-      : []
-
-  const emails = p.list('links').filter((l) => l.kind === 'email' && ((task && l.taskId === task.id) || (!task && l.projectId === projectId)))
-  const wsEmails = wsId ? p.list('links').filter((l) => l.kind === 'email' && l.taskId && l.taskId !== task?.id && store.get('tasks', l.taskId)?.workstreamId === wsId).slice(0, 10) : []
-
   const start = () => {
     setNowPick(cur.key)
     if (cur.kind === 'routine') startOccurrence(cur.item, cur.period)
@@ -173,218 +112,71 @@ export function NowView() {
     else if (task) toggleDone(task)
     setNowPick(null)
   }
-  const sp = routine && period ? stepProgress(routine, ch) : null
 
-  return (
-    <div className="nowv" style={{ ['--nc' as string]: color }}>
-      <div className="nowv__bar">
-        {routine && <RoutineRing item={routine} color={color} size={44} readOnly />}
-        <div className="nowv__title grow">
-          <div className="small dim">
-            {REASON_LABEL[cur.reason]}
-            {project && (
-              <>
-                {' · '}
-                <button className="linklike" onClick={() => nav.go({ name: 'project', id: project.id })}>
-                  {project.icon} {project.name}
-                </button>
-              </>
-            )}
-            {ws && (
-              <>
-                {' · '}
-                <button className="linklike" onClick={() => nav.go({ name: 'workstream', id: ws.id })}>
-                  {ws.icon} {ws.name}
-                </button>
-              </>
-            )}
-            {period && ` · ${periodKeyLabel(period)}`}
-          </div>
-          <h2>
-            {titleOf(cur)} {routine && <AutoBadge item={routine} />}
-            {task && (
-              <button className="icon-btn" title="Open the task" onClick={() => nav.openTask(task.id)}>
-                ↗
-              </button>
-            )}
-          </h2>
-          {ch && (ch.startedAt || ch.completedAt) && <WorkTimes ch={ch} running={running} />}
-          {sp && sp.of > 0 && (
-            <div className="small dim">
-              ☑ {sp.done} of {sp.of} steps
-            </div>
-          )}
-        </div>
-        <div className="nowv__clock">
-          {cur.kind === 'task' ? (
-            <TimerButton task={cur.task} big />
-          ) : running ? (
-            <button className="btn" onClick={() => pauseOccurrence(cur.item, cur.period)}>
-              ⏸ Pause
-            </button>
-          ) : (
-            <button className="btn" onClick={start}>
-              ▶ {ch?.startedAt ? 'Resume' : 'Start'}
-            </button>
-          )}
-          <button className="btn btn--primary" onClick={done}>
-            ✓ Done
-          </button>
-        </div>
-        {items.length > 1 && (
-          <select className="nowv__pick" value={cur.key} onChange={(e) => setNowPick(e.target.value)} aria-label="Switch to">
-            {items.map((x) => (
-              <option key={x.key} value={x.key}>
-                {REASON_LABEL[x.reason]}: {titleOf(x)}
-                {x.time ? ` · ${x.time}` : ''}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      <div className="nowv__grid">
-        <main className="nowv__main">
-          {routine && period ? (
-            <RoutineSteps item={routine} period={period} />
-          ) : task && task.subtasks.length > 0 ? (
-            <div className="rsteps">
-              <div className="rsteps__head">
-                <span className="rsteps__title">☑ Checklist</span>
-                <span className="small dim">
-                  {task.subtasks.filter((s) => s.done).length} of {task.subtasks.length} done
-                </span>
-              </div>
-              <ol className="rsteps__list">
-                {task.subtasks.map((s) => (
-                  <li key={s.id} className={`rstep ${s.done ? 'is-done' : ''}`}>
-                    <label className="rstep__row">
-                      <input type="checkbox" checked={s.done} onChange={() => store.patch('tasks', task.id, { subtasks: task.subtasks.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)) }, s.done ? 'Unticked' : 'Ticked')} />
-                      <span className="rstep__title">{s.title}</span>
-                    </label>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          ) : null}
-          <div className="nowv__notes">
-            <div className="panel-sub">✎ {task ? 'Task notes' : 'Notes for this one'}</div>
-            <textarea
-              rows={8}
-              key={`${cur.key}:${task?.updatedAt ?? ch?.updatedAt ?? ''}`}
-              defaultValue={task ? task.notes : (ch?.notes ?? '')}
-              placeholder="Notes…"
-              aria-label="Notes"
-              onBlur={(e) => {
-                const v = e.target.value
-                if (task) {
-                  if (v !== task.notes) store.patch('tasks', task.id, { notes: v }, 'Edited notes')
-                } else if (routine && period && v.trim() !== (ch?.notes ?? '')) setOccurrence(routine, period, { notes: v.trim() || null })
-              }}
-            />
-          </div>
-          <div className="nowv__scratch small dim">🧠 Scratchpad (mind maps and flow charts) comes in Phase 2.</div>
-        </main>
-
-        <aside className="nowv__side">
-          {ws && (
-            <Panel id="ws" title={<>🧭 Workstream</>}>
-              <button className="nowv__ws" onClick={() => nav.go({ name: 'workstream', id: ws.id })}>
-                <span className="nowv__dot" />
-                {ws.icon} <b>{ws.name}</b>
-              </button>
-              <div className="small dim">
-                {wsTasks.filter((t) => t.status !== 'done').length} open · {wsTasks.filter((t) => t.status === 'done').length} done
-              </div>
-              {nextDue && (
-                <button className="linklike small" onClick={() => nav.openTask(nextDue.id)}>
-                  ⏭ Next due: {nextDue.title} · {formatDate(nextDue.dueDate!)}
-                </button>
-              )}
-              {wsRoutines.length > 0 && (
-                <div className="nowv__rings">
-                  {wsRoutines.map((r) => (
-                    <span key={r.id} className="nowv__ring" title={r.title}>
-                      <RoutineRing item={r} color={color} size={30} readOnly />
-                      <span className="small">{r.title}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </Panel>
-          )}
-
-          <Panel id="people" title="👤 Contacts" count={people.length}>
-            {people.length ? (
-              people.map((c) => (
-                <div key={c.id} className="nowv__person">
-                  <span className="grow">
-                    <b>{c.name}</b>
-                    {(c.role || c.company) && <span className="small dim"> · {[c.role, c.company].filter(Boolean).join(', ')}</span>}
-                  </span>
-                  {c.emails[0] && (
-                    <a className="icon-btn" href={`mailto:${c.emails[0]}`} title={c.emails[0]}>
-                      ✉
-                    </a>
-                  )}
-                  {c.phone && (
-                    <a className="icon-btn" href={`tel:${c.phone.replace(/[^\d+]/g, '')}`} title={c.phone}>
-                      📞
-                    </a>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p className="small dim">No one linked yet.</p>
-            )}
-          </Panel>
-
-          <Panel id="tasks" title="☑ Related tasks" count={related.length}>
-            {wsId && (
-              <div className="pl-seg">
-                {(['ws', 'project'] as const).map((s) => (
-                  <button
-                    key={s}
-                    className={`pl-seg__btn ${scope === s ? 'is-on' : ''}`}
-                    onClick={() => {
-                      setScope(s)
-                      localStorage.setItem('nexus.planner.nowScope', s)
-                    }}
-                  >
-                    {s === 'ws' ? 'Workstream' : 'Whole project'}
-                  </button>
-                ))}
-              </div>
-            )}
-            {related.length ? related.map((t) => <TaskRow key={t.id} task={t} startable />) : <p className="small dim">No other open tasks.</p>}
-          </Panel>
-
-          <Panel id="files" title="📎 Files">
-            {task && <TaskAttachments task={task} />}
-            {routineFiles.map((f) => (
-              <PreviewRow key={f.key} output={f.out}>
-                <div className="tatt__row">
-                  <span className="tatt__icon">{fileIcon(f.out.name ?? '', false)}</span>
-                  <span className="tatt__name">{f.out.name}</span>
-                  <span className="tatt__src small dim">{f.label}</span>
-                </div>
-              </PreviewRow>
-            ))}
-            {projectId && <References scope={{ projectIds: [projectId], ...(wsId ? { workstreamId: wsId } : {}) }} title={<span className="panel-sub">📚 {ws ? 'Workstream and project' : 'Project'} references</span>} />}
-          </Panel>
-
-          <Panel id="mail" title="✉️ Emails" count={emails.length + wsEmails.length}>
-            {emails.map((l) => (
-              <EmailCard key={l.id} link={l} />
-            ))}
-            {wsEmails.length > 0 && <div className="panel-sub">In this workstream</div>}
-            {wsEmails.map((l) => (
-              <EmailCard key={l.id} link={l} />
-            ))}
-            {!emails.length && !wsEmails.length && <p className="small dim">No linked emails.</p>}
-          </Panel>
-        </aside>
-      </div>
-    </div>
+  const switcher = items.length > 1 && (
+    <select className="nowv__pick" value={cur.key} onChange={(e) => setNowPick(e.target.value)} aria-label="Switch to">
+      {items.map((x) => (
+        <option key={x.key} value={x.key}>
+          {REASON_LABEL[x.reason]}: {titleOf(x)}
+          {x.time ? ` · ${x.time}` : ''}
+        </option>
+      ))}
+    </select>
   )
+
+  // Tasks and routines open in the same Taskpad layout as everywhere else.
+  if (task)
+    return (
+      <div className="nowv nowv--pad" style={{ ['--nc' as string]: color }}>
+        <div className="nowv__strip small dim">
+          {REASON_LABEL[cur.reason]}
+          {period && ` · ${periodKeyLabel(period)}`}
+          <span className="grow" />
+          {switcher}
+        </div>
+        <Taskpad
+          key={task.id}
+          taskId={task.id}
+          mode="page"
+          bar={
+            <button className="btn btn--primary" onClick={done}>
+              ✓ Done
+            </button>
+          }
+        />
+      </div>
+    )
+  if (cur.kind === 'routine')
+    return (
+      <div className="nowv nowv--pad" style={{ ['--nc' as string]: color }}>
+        <div className="nowv__strip small dim">
+          {REASON_LABEL[cur.reason]}
+          <span className="grow" />
+          {switcher}
+        </div>
+        <RoutinePad
+          key={cur.key}
+          item={cur.item}
+          period={cur.period}
+          bar={
+            <div className="nowv__clock">
+              {running ? (
+                <button className="btn" onClick={() => pauseOccurrence(cur.item, cur.period)}>
+                  ⏸ Pause
+                </button>
+              ) : (
+                <button className="btn" onClick={start}>
+                  ▶ {ch?.startedAt ? 'Resume' : 'Start'}
+                </button>
+              )}
+              <button className="btn btn--primary" onClick={done}>
+                ✓ Done
+              </button>
+            </div>
+          }
+        />
+      </div>
+    )
+  return null
+
 }

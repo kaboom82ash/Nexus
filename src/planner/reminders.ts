@@ -87,6 +87,7 @@ export function addReminder(input: Partial<Reminder> & { title: string; at: stri
     repeat: input.repeat ?? 'none',
     projectId: input.projectId ?? null,
     taskId: input.taskId ?? null,
+    ...(input.routineId ? { routineId: input.routineId } : {}),
     doneAt: null,
     snoozedUntil: null,
   }

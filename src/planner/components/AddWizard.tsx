@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { usePlanner } from '../store'
-import { createProject, createTask, createWorkstream, sortedProjects, workstreamsOf } from '../actions'
+import { store, usePlanner } from '../store'
+import { scheduleSoon } from '../scheduleOps'
+import { setNowPick } from '../nowPick'
+import { createProject, createTask, createWorkstream, sortedProjects, startTask, workstreamsOf } from '../actions'
 import { formatDate, formatHours, parseHumanDate } from '../dates'
 import type { Priority, Recurrence } from '../types'
 import { SlotPlanner } from './SlotPlanner'
@@ -71,6 +73,7 @@ export function AddWizard({
   const [slot, setSlot] = useState<SlotSuggestion | null>(null)
   const [showWhen, setShowWhen] = useState(() => localStorage.getItem(WHEN_KEY) !== '0')
   const [added, setAdded] = useState<string[]>([])
+  const [objective, setObjective] = useState('')
   const titleRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -103,14 +106,26 @@ export function AddWizard({
     setStep(3)
   }
 
-  const addTask = () => {
+  /** Save adds it; Work now also starts it and opens it in work mode; Schedule books its time too. */
+  const addTask = (then: 'save' | 'work' | 'schedule' = 'save') => {
     const t = title.trim()
     if (!t || !projectId || !workstreamId) return
     const task = createTask({ title: t, projectId, workstreamId, estimateHours: estimate, priority, dueDate: due, thisWeek, recurrence: repeat })
+    if (objective.trim()) store.patch('tasks', task.id, { objective: objective.trim() }, 'Set objective')
+    let when = slot ? slotLabel(slot) : ''
     if (slot) bookSlot(task.id, slot)
+    else if (then === 'schedule') when = scheduleSoon(task.id) ?? 'no free time in the next 3 weeks'
     localStorage.setItem(LAST_KEY, JSON.stringify({ estimate, priority }))
-    setAdded((a) => [`${t}${slot ? ` · ${slotLabel(slot)}` : ''}${repeat !== 'none' ? ` · ${repeat} routine` : ''}`, ...a])
+    if (then === 'work') {
+      startTask(store.get('tasks', task.id) ?? task)
+      setNowPick(`task:${task.id}`)
+      onClose()
+      nav.go({ name: 'now' })
+      return
+    }
+    setAdded((a) => [`${t}${when ? ` · ${when}` : ''}${repeat !== 'none' ? ` · ${repeat} routine` : ''}`, ...a])
     setTitle('')
+    setObjective('')
     setSlot(null)
     setRepeat('none')
     titleRef.current?.focus()
@@ -244,6 +259,19 @@ export function AddWizard({
               }
             }}
           />
+          <input
+            className="wiz__objective"
+            placeholder="🎯 Objective, optional: what does done look like?"
+            value={objective}
+            onChange={(e) => setObjective(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                addTask()
+              }
+            }}
+            aria-label="Objective"
+          />
           <div className="wiz__group">
             <div className="wiz__glabel">⏱ How long?</div>
             <div className="wiz__chips">
@@ -316,8 +344,14 @@ export function AddWizard({
               ← Back
             </button>
             <span className="grow" />
-            <button className="btn btn--lg btn--primary" onClick={addTask} disabled={!title.trim()}>
-              ＋ Add task
+            <button className="btn btn--lg btn--primary" onClick={() => addTask('work')} disabled={!title.trim()} title="Add it, start its timer and open it in work mode">
+              ▶ Work now
+            </button>
+            <button className="btn btn--lg" onClick={() => addTask('schedule')} disabled={!title.trim()} title={slot ? `Add it and book ${slotLabel(slot)}` : 'Add it and book the next free slot'}>
+              🗓 Schedule
+            </button>
+            <button className="btn btn--lg" onClick={() => addTask('save')} disabled={!title.trim()} title="Add it and type the next one (Enter)">
+              💾 Save
             </button>
             <button className="btn btn--lg" onClick={() => setStep(4)} disabled={!added.length}>
               Finish →

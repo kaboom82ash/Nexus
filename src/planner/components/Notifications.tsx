@@ -52,7 +52,7 @@ export function ReminderForm({ reminder, defaults, onDone }: { reminder?: Remind
     if (!ok) return
     const at = new Date(when).toISOString()
     if (reminder) store.patch('reminders', reminder.id, { title: title.trim(), note, at, repeat, projectId: projectId || null, doneAt: null, snoozedUntil: null }, 'Changed notification')
-    else addReminder({ title: title.trim(), note, at, repeat, projectId: projectId || null, taskId: base.taskId ?? null })
+    else addReminder({ title: title.trim(), note, at, repeat, projectId: projectId || null, taskId: base.taskId ?? null, routineId: base.routineId ?? null })
     if (!reminder) {
       setTitle('')
       setNote('')
@@ -228,18 +228,18 @@ export function HomeNotices() {
 }
 
 /** Small "🔔 Remind me" for the task panel. */
-export function TaskReminders({ taskId, projectId, title }: { taskId: string; projectId: string; title: string }) {
+export function TaskReminders({ taskId, routineId, projectId, title }: { taskId?: string | null; routineId?: string | null; projectId: string | null; title: string }) {
   const p = usePlanner()
   const now = useNow(60_000)
   const [open, setOpen] = useState(false)
-  const mine = p.list('reminders').filter((r) => r.taskId === taskId && !r.doneAt)
+  const mine = p.list('reminders').filter((r) => !r.doneAt && (taskId ? r.taskId === taskId : !!routineId && r.routineId === routineId))
   return (
     <div className="taskrem">
       {mine.map((r) => (
         <ReminderRow key={r.id} r={r} now={now} />
       ))}
       {open ? (
-        <ReminderForm defaults={{ title, taskId, projectId }} onDone={() => setOpen(false)} />
+        <ReminderForm defaults={{ title, taskId: taskId ?? null, routineId: routineId ?? null, projectId }} onDone={() => setOpen(false)} />
       ) : (
         <button className="btn btn--sm" onClick={() => setOpen(true)}>
           🔔 Remind me

@@ -622,6 +622,38 @@ this device straight away; the setup steps below are optional.
 - **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
   Call Back can be added to any dashboard tile.
 
+### The Taskpad: one layout for working on a task
+
+Opening a task, the Now page and a routine's editor all show the same layout,
+the **Taskpad** (work mode):
+
+- **🎯 Objective** first: type what done looks like, or press **SMART** to fill in
+  Specific, Measurable, Achievable, Relevant and Time-bound and have the
+  objective written for you.
+- **✨ Suggest steps & prompts** asks the model you pick (Claude or ChatGPT) for
+  a sharper objective, steps, ready-made prompts and tips. Tick what you agree
+  with and **Build out**: the steps are added, each prompt with the model you
+  chose. A step with a prompt has **▶ Run**; its result stays in this browser
+  and **↧ To notes** copies it into the task notes.
+- Then **Steps**, **Notes**, **⚙ Details** (project, status, priority, dates),
+  **Plan & reminders** and **Output**.
+- Alongside (below, in the narrow task pane): **Recent notifications** for the
+  task, its routine and its project, then Meetings, Bookmarks, Files, Contacts,
+  Media & feeds, Emails, Dependencies and Calendar.
+- Make it repeat (Details → Repeats) and a **🔁 Routine** section appears with
+  everything about the routine: its history, hours, when, records, sites,
+  output, prompt and notifications.
+- **⤢** in the task pane opens the task on the Now page in work mode.
+- A routine's editor is the same Taskpad: a routine kept as a repeating task
+  opens that task; a routine on its own shows its steps and notes for this
+  time, its routine and notification settings, its history, and the
+  project's sections alongside. Notifications can now belong to a routine.
+
+**Adding a task** stays quick: title, an optional one-line objective, time,
+due date and priority, then **▶ Work now** (adds it, starts its timer and opens
+it in work mode), **🗓 Schedule** (adds it and books the slot you picked, or the
+next free one) or **💾 Save** (adds it; Enter does the same).
+
 ### The same five sections everywhere
 
 Every task, workstream, project and parent project has the same five
