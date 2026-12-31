@@ -3,6 +3,7 @@ import './index.css'
 import './planner/planner.css'
 import './glass.css'
 import { watchCloseButtons } from './lib/closeButtons'
+import { watchIconButtons } from './lib/iconButtons'
 import { followThemeInStatusBar, isNative, routeGoogleFetch, shareDownloads } from './lib/native'
 
 async function start() {
@@ -16,6 +17,7 @@ async function start() {
   }
   await import('./boot')
   watchCloseButtons()
+  watchIconButtons()
 }
 
 start().catch((e) => {

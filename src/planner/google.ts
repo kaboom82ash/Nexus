@@ -187,7 +187,7 @@ const mockRead = new Set<string>()
 /** Sample threads archived in this session. */
 const mockArchived = new Set<string>()
 /** Sample reply drafts made in this session. */
-export const mockDrafts: { threadId: string; to: string; subject: string; body: string }[] = []
+export const mockDrafts: { id: string; messageId: string; threadId: string; to: string; subject: string; body: string; at: string; account?: string }[] = []
 
 function tagMock(list: ThreadSummary[], account?: string): ThreadSummary[] {
   const read = (t: ThreadSummary) => (mockRead.has(t.id) ? { ...t, labelIds: (t.labelIds ?? []).filter((l) => l !== 'UNREAD') } : t)
@@ -350,6 +350,56 @@ export async function archiveThread(threadId: string, account?: string): Promise
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ removeLabelIds: ['INBOX'] }) },
     account && account !== PRIMARY ? account : undefined,
   )
+}
+
+/** Move a thread to Gmail's Trash (Gmail deletes it for good after 30 days). */
+export async function trashThread(threadId: string, account?: string): Promise<void> {
+  if (googleMock()) {
+    mockArchived.add(threadId)
+    return
+  }
+  const id = threadId.split('~')[0]
+  await gfetch<unknown>(
+    SCOPES.gmailModify,
+    `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}/trash`,
+    true,
+    { method: 'POST' },
+    account && account !== PRIMARY ? account : undefined,
+  )
+}
+
+/** A Gmail search term for "the last N hours" (Gmail's newer_than only knows days). */
+export const sinceTerm = (hours: number) => (hours % 24 === 0 && hours >= 168 ? `newer_than:${hours / 24}d` : `after:${Math.floor((Date.now() - hours * 3600_000) / 1000)}`)
+
+/** Open one email thread on its own page and print it (choose “Save as PDF” to keep a file). Nothing is stored. */
+export function printThread(threadId: string, account?: string): Promise<void> {
+  return printThreads([{ id: threadId, account }])
+}
+
+/** Print several email threads on one page, each starting on a new sheet. */
+export async function printThreads(items: { id: string; account?: string }[]): Promise<void> {
+  // Open the window first, while the click still counts, then fill it in.
+  const w = window.open('', '_blank', 'width=820,height=900')
+  if (!w) throw new Error('The browser blocked the print window. Allow pop-ups for this site and try again.')
+  w.document.write('<p style="font:14px system-ui;padding:20px">Loading the email…</p>')
+  try {
+    const ctxs = await Promise.all(items.map((x) => getReplyContext(x.id, x.account)))
+    const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+    const one = (ctx: ReplyContext) =>
+      `<article><h1>${esc(ctx.subject)}</h1>${ctx.messages
+        .map((m) => `<section><div class="h"><b>${esc(m.from)}</b><span>${esc(new Date(m.date).toLocaleString())}</span></div><pre>${esc(m.text)}</pre></section>`)
+        .join('')}</article>`
+    const ctx = { subject: ctxs.length === 1 ? ctxs[0].subject : `${ctxs.length} emails` }
+    const msgs = ctxs.map(one).join('')
+    w.document.open()
+    w.document.write(
+      `<!doctype html><html><head><meta charset="utf-8"><title>${esc(ctx.subject)}</title><style>article+article{break-before:page}body{font:14px/1.5 system-ui,sans-serif;color:#111;max-width:760px;margin:24px auto;padding:0 16px}h1{font-size:20px}section{border-top:1px solid #ccc;padding:10px 0}.h{display:flex;justify-content:space-between;gap:12px;font-size:13px}pre{white-space:pre-wrap;font:inherit;margin:8px 0 0}</style></head><body>${msgs}<script>window.onload=()=>{window.print()}<\/script></body></html>`,
+    )
+    w.document.close()
+  } catch (e) {
+    w.close()
+    throw e
+  }
 }
 
 /** Sample tags added or taken off in this session, by thread. */
@@ -565,12 +615,14 @@ const b64urlEncode = (s: string) => {
 }
 const encodeHeader = (v: string) => (/^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(v)))}?=`)
 
-/** Save a reply as a Gmail draft in the thread. It is never sent from here. Returns the draft's id. */
-export async function createReplyDraft(ctx: ReplyContext, body: string): Promise<string> {
+/** Save a reply as a Gmail draft in the thread. Returns the draft's id and its message's id. */
+export async function createReplyDraft(ctx: ReplyContext, body: string): Promise<{ id: string; messageId: string; subject: string }> {
   const subject = /^re:/i.test(ctx.subject) ? ctx.subject : `Re: ${ctx.subject}`
   if (googleMock()) {
-    mockDrafts.push({ threadId: ctx.threadId, to: ctx.to, subject, body })
-    return `mock-draft-${mockDrafts.length}`
+    const n = mockDrafts.length + 1
+    const d = { id: `mock-draft-${n}`, messageId: `mock-dmsg-${n}`, threadId: ctx.threadId, to: ctx.to, subject, body, at: new Date().toISOString(), account: ctx.account }
+    mockDrafts.push(d)
+    return { id: d.id, messageId: d.messageId, subject }
   }
   const raw = [
     `To: ${ctx.to}`,
@@ -585,14 +637,92 @@ export async function createReplyDraft(ctx: ReplyContext, body: string): Promise
   ]
     .filter((l): l is string => l !== null)
     .join('\r\n')
-  const r = await gfetch<{ id: string }>(
+  const r = await gfetch<{ id: string; message?: { id: string } }>(
     SCOPES.gmailModify,
     'https://gmail.googleapis.com/gmail/v1/users/me/drafts',
     true,
     { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { raw: b64urlEncode(raw), threadId: ctx.threadId.split('~')[0] } }) },
     ctx.account,
   )
-  return r.id
+  return { id: r.id, messageId: r.message?.id ?? '', subject }
+}
+
+/** A Gmail draft, as listed on the Email page's Drafts tab (headers only). */
+export interface MailDraft {
+  id: string
+  messageId: string
+  threadId: string
+  subject: string
+  to: string
+  snippet: string
+  date: string
+  /** 'primary' or an extra inbox's address. */
+  account: string
+}
+
+/** Where a draft opens in Gmail. */
+export const draftUrl = (messageId: string, account?: string) =>
+  `https://mail.google.com/mail/u/${account && account !== PRIMARY ? encodeURIComponent(account) : '0'}/#drafts?compose=${encodeURIComponent(messageId)}`
+
+const MOCK_SAMPLE_DRAFTS = [
+  { id: 'mock-draft-a', messageId: 'mock-dmsg-a', threadId: 'mock-g2', to: 'Priya Shah <priya@example.com>', subject: 'Re: Launch plan #101', body: 'Thanks Priya, Tuesday works for the launch review.', at: new Date(Date.now() - 3600_000).toISOString() },
+  { id: 'mock-draft-b', messageId: 'mock-dmsg-b', threadId: 'mock-g5', to: 'Accounts <billing@example.com>', subject: 'Re: Invoice #104', body: 'Paid today, receipt attached.', at: new Date(Date.now() - 2 * 86_400_000).toISOString() },
+]
+const mockSentDrafts = new Set<string>()
+
+/** The drafts in one inbox, newest first. */
+export async function listDrafts(account: string = PRIMARY, max = 25, interactive = false): Promise<MailDraft[]> {
+  if (googleMock()) {
+    const pool = account === PRIMARY ? [...MOCK_SAMPLE_DRAFTS, ...mockDrafts.filter((d) => !d.account || d.account === PRIMARY)] : mockDrafts.filter((d) => d.account === account)
+    return pool
+      .filter((d) => !mockSentDrafts.has(d.id))
+      .map((d) => ({ id: d.id, messageId: d.messageId, threadId: d.threadId, subject: d.subject, to: d.to, snippet: d.body.slice(0, 140), date: d.at, account }))
+      .sort((a, b) => b.date.localeCompare(a.date))
+  }
+  const acct = account === PRIMARY ? undefined : account
+  const list = await gfetch<{ drafts?: { id: string; message: { id: string; threadId: string } }[] }>(SCOPES.gmail, `https://gmail.googleapis.com/gmail/v1/users/me/drafts?maxResults=${max}`, interactive, undefined, acct)
+  const out = await Promise.all(
+    (list.drafts ?? []).map(async (d) => {
+      try {
+        const g = await gfetch<{ message: { id: string; threadId: string; snippet?: string; internalDate?: string; payload?: { headers?: { name: string; value: string }[] } } }>(
+          SCOPES.gmail,
+          `https://gmail.googleapis.com/gmail/v1/users/me/drafts/${encodeURIComponent(d.id)}?format=metadata&metadataHeaders=To&metadataHeaders=Subject`,
+          interactive,
+          undefined,
+          acct,
+        )
+        const h = (n: string) => g.message.payload?.headers?.find((x) => x.name.toLowerCase() === n)?.value ?? ''
+        return {
+          id: d.id,
+          messageId: g.message.id,
+          threadId: g.message.threadId,
+          subject: h('subject') || '(no subject)',
+          to: h('to'),
+          snippet: g.message.snippet ?? '',
+          date: new Date(Number(g.message.internalDate) || Date.now()).toISOString(),
+          account,
+        }
+      } catch {
+        return null
+      }
+    }),
+  )
+  return out.filter((d): d is MailDraft => !!d).sort((a, b) => b.date.localeCompare(a.date))
+}
+
+/** Send a draft now (used for scheduled sends when no server is set up). */
+export async function sendDraft(draftId: string, account: string = PRIMARY): Promise<{ id: string; threadId: string }> {
+  if (googleMock()) {
+    mockSentDrafts.add(draftId)
+    return { id: `mock-sent-${draftId}`, threadId: 'mock-g1' }
+  }
+  return gfetch<{ id: string; threadId: string }>(
+    SCOPES.gmailModify,
+    'https://gmail.googleapis.com/gmail/v1/users/me/drafts/send',
+    true,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: draftId }) },
+    account === PRIMARY ? undefined : account,
+  )
 }
 
 /** What kind of email a thread is, from Gmail's inbox categories. */
@@ -617,8 +747,8 @@ export function mailCategory(t: Pick<ThreadSummary, 'labelIds'>): MailCategory {
 }
 
 /** Unread conversations in an inbox from the last few days (counted up to 500). */
-export async function inboxUnread(account: string = PRIMARY, days = 7, interactive = false): Promise<number> {
-  const q = `in:inbox is:unread newer_than:${days}d`
+export async function inboxUnread(account: string = PRIMARY, hours = 168, interactive = false): Promise<number> {
+  const q = `in:inbox is:unread ${sinceTerm(hours)}`
   if (googleMock()) return mockInbox().filter((t) => mockMatches(t, q)).length - (account === PRIMARY ? 0 : 1)
   const r = await gfetch<{ threads?: { id: string }[] }>(
     SCOPES.gmail,
@@ -649,7 +779,7 @@ function mockInbox(): ThreadSummary[] {
       fromEmail,
       participants: [{ name: from, email: fromEmail }],
       snippet: `Sample message ${i + 1} about ${topics[i % topics.length].toLowerCase()}.`,
-      date: new Date(Date.now() - (i + 2) * 86_400_000 * 0.8).toISOString(),
+      date: new Date(Date.now() - (i * 0.8 + 0.4) * 86_400_000).toISOString(),
       url: 'https://mail.google.com/',
       attachments: i === 3 ? [{ name: 'invite.ics', mimeType: 'text/calendar' }] : i % 3 === 0 ? [{ name: `File ${i + 1}.pdf`, mimeType: 'application/pdf' }] : [],
       labelIds: ['INBOX', ...(i % 2 ? ['UNREAD'] : []), ['L1', 'L2', 'L3', 'L4'][i % 4], ...(i % 5 === 1 ? ['CATEGORY_UPDATES'] : i % 5 === 2 ? ['CATEGORY_PROMOTIONS'] : i % 5 === 3 ? ['CATEGORY_FORUMS'] : ['CATEGORY_PERSONAL'])],
@@ -672,6 +802,8 @@ function mockMatches(t: ThreadSummary, query: string): boolean {
   if (q.includes('has:attachment') && !t.attachments.length) return false
   const nd = q.match(/newer_than:(\d+)d/)
   if (nd && Date.parse(t.date) < Date.now() - Number(nd[1]) * 86_400_000) return false
+  const af = q.match(/after:(\d{9,})/)
+  if (af && Date.parse(t.date) < Number(af[1]) * 1000) return false
   const froms = [...q.matchAll(/from:([^\s})]+)/g)].map((m) => m[1])
   if (froms.length && !froms.some((f) => t.fromEmail.toLowerCase().includes(f) || t.from.toLowerCase().includes(f))) return false
   const words = q.replace(/\{[^}]*\}|[\w_]+:[^\s)]+|[(){}"]|\bor\b/g, ' ').split(/\s+/).filter((w) => w.length > 2)

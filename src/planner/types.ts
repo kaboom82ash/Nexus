@@ -554,6 +554,29 @@ export interface Meeting extends Base {
   actionItems: MeetingItem[]
 }
 
+export type ScheduledMailStatus = 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled'
+/**
+ * A Gmail draft set to go at a time. With `autoSend`, the server sends it then;
+ * without, a reminder with a link to the draft comes up instead. Only the
+ * draft's ids, its subject and recipients are kept; the text stays in Gmail.
+ */
+export interface ScheduledMail extends Base {
+  /** 'primary' for the main sign-in, or an extra inbox's address. */
+  account: string
+  draftId: string
+  messageId?: string | null
+  threadId?: string | null
+  subject: string
+  recipients: string
+  sendAt: string
+  autoSend: boolean
+  status: ScheduledMailStatus
+  sentAt?: string | null
+  error?: string | null
+  /** The reminder that comes up at sendAt when autoSend is off. */
+  reminderId?: string | null
+}
+
 export interface Collections {
   projects: Project
   workstreams: Workstream
@@ -572,6 +595,7 @@ export interface Collections {
   areas: Area
   templates: Template
   meetings: Meeting
+  scheduledMail: ScheduledMail
 }
 
 export type CollectionName = keyof Collections
@@ -594,6 +618,7 @@ export const COLLECTIONS: CollectionName[] = [
   'reminders',
   'templates',
   'meetings',
+  'scheduledMail',
 ]
 
 /** Supabase table for each collection. */
@@ -615,6 +640,7 @@ export const TABLES: Record<CollectionName, string> = {
   areas: 'areas',
   templates: 'templates',
   meetings: 'meetings',
+  scheduledMail: 'scheduled_mail',
 }
 
 export type PlannerData = { [K in CollectionName]: Record<string, Collections[K]> }

@@ -77,6 +77,8 @@ interface Message {
   title: string
   body: string
   tag: string
+  /** A Gmail link the notification opens when tapped (e.g. a draft to send). */
+  url?: string
 }
 
 /** Send to one device. A device that no longer exists is removed. */
@@ -124,7 +126,7 @@ async function tick(c: Config) {
       try {
         const devices = must(await admin.from('push_devices').select('endpoint, p256dh, auth').eq('user_id', r.user_id)) as Device[]
         results = await Promise.all(
-          devices.map((d) => send(c, d, { title: r.title || 'Reminder', body: r.note, tag: r.reminder_id })),
+          devices.map((d) => send(c, d, { title: r.title || 'Reminder', body: r.note, tag: r.reminder_id, url: r.note.match(/https:\/\/mail\.google\.com\/\S+/)?.[0] })),
         )
       } catch (e) {
         console.error('tick', e)

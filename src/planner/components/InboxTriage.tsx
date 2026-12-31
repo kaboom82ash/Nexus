@@ -11,7 +11,11 @@ import {
   listGmailLabels,
   mailCategory,
   markThreadRead,
+  printThread,
+  printThreads,
   searchThreads,
+  sinceTerm,
+  trashThread,
   searchThreadsPage,
   setThreadLabel,
   type GmailLabel,
@@ -28,16 +32,16 @@ import { ReplyComposer } from './MailTools'
 import { QuickContactForm } from '../views/EmailView'
 import { WhereTo } from '../views/Triage'
 import { formatTime } from '../dates'
-import { bumpMailCount, refreshMailCounts, useMailCounts } from '../mailCounts'
+import { MAIL_HOURS_KEY, MAIL_WINDOWS, bumpMailCount, mailHours, refreshMailCounts, useMailCounts, windowShort, windowText } from '../mailCounts'
 
 /**
- * Dashboard inbox triage: one tab per inbox, the last 7 or 14 days of its inbox,
- * and quick actions on each email. Nothing from an email is stored except a
+ * Email triage: a tab per inbox (or all of them), the last 24 hours to 14 days,
+ * search, and quick actions on each email or on several picked at once. Nothing from an email is stored except a
  * link record when it is linked to a workstream.
  */
 
 const TAB_KEY = 'nexus.planner.inboxTab'
-const DAYS_KEY = 'nexus.planner.inboxDays'
+const ALL = '__all__'
 const CAT_KEY = 'nexus.planner.inboxCat'
 const LABEL_KEY = 'nexus.planner.inboxLabel'
 type CatFilter = 'all' | MailCategory
@@ -145,7 +149,7 @@ function InviteBox({ t, onDone }: { t: ThreadSummary; onDone: (msg: string) => v
   )
 }
 
-function Row({ t, labels, onGone }: { t: ThreadSummary; labels: GmailLabel[]; onGone: (id: string) => void }) {
+function Row({ t, labels, onGone, picked, onPick, showInbox }: { t: ThreadSummary; labels: GmailLabel[]; onGone: (id: string) => void; picked: boolean; onPick: (on: boolean) => void; showInbox: boolean }) {
   usePlanner()
   const nav = useNav()
   const [mode, setMode] = useState<Mode>(null)
@@ -167,10 +171,16 @@ function Row({ t, labels, onGone }: { t: ThreadSummary; labels: GmailLabel[]; on
     }
   }
   return (
-    <li className={`itri__row ${unread ? 'is-unread' : ''}`}>
+    <li className={`itri__row ${unread ? 'is-unread' : ''} ${picked ? 'is-picked' : ''}`}>
+      <input type="checkbox" className="itri__pick" checked={picked} onChange={(e) => onPick(e.target.checked)} aria-label={`Pick “${t.subject}”`} title="Pick this email" />
       <div className="itri__main" onClick={() => toggle('preview')} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && toggle('preview')}>
         <div className="itri__top">
           {unread && <i className="itri__dot" aria-label="Unread" />}
+          {showInbox && (
+            <span className="mdraft__inbox" style={{ ['--ic' as string]: accountColor(t.account || 'primary') }}>
+              {accountLabel(t.account || 'primary')}
+            </span>
+          )}
           <b className="itri__from">{t.from || t.fromEmail}</b>
           <span className="dim small">{agoText(t.date)}</span>
           {hasInvite(t) && <span className="chip itri__invchip" title="Has a calendar invite">📅 Invite</span>}
@@ -193,6 +203,16 @@ function Row({ t, labels, onGone }: { t: ThreadSummary; labels: GmailLabel[]; on
         <button className="btn btn--sm" title="Archive in Gmail (kept in All Mail)" onClick={() => act(async () => { await archiveThread(t.id, t.account); onGone(t.id); if (unread) bumpMailCount(t.account || 'primary', -1); nav.toast(`Archived “${t.subject}”`) })}>
           🗄 Archive
         </button>
+        <button
+          className="btn btn--sm"
+          title="Move to Gmail’s Trash (deleted for good after 30 days)"
+          onClick={() => {
+            if (!window.confirm(`Move “${t.subject}” to the Trash in Gmail?`)) return
+            void act(async () => { await trashThread(t.id, t.account); onGone(t.id); if (unread) bumpMailCount(t.account || 'primary', -1); nav.toast(`Moved “${t.subject}” to the Trash`) })
+          }}
+        >
+          🗑 Delete
+        </button>
         <button className={`btn btn--sm ${mode === 'tag' ? 'is-on' : ''}`} onClick={() => toggle('tag')} title="Tag with this inbox's Gmail labels">
           🏷 Tag
         </button>
@@ -210,6 +230,9 @@ function Row({ t, labels, onGone }: { t: ThreadSummary; labels: GmailLabel[]; on
         </button>
         <button className={`btn btn--sm ${mode === 'more' ? 'is-on' : ''}`} onClick={() => toggle('more')} title="Other emails from this sender">
           🔍 Find more
+        </button>
+        <button className="btn btn--sm" onClick={() => printThread(t.id, t.account).catch((e) => setErr(errText(e)))} title="Print this email, or choose “Save as PDF” as the printer">
+          🖨 Print / PDF
         </button>
         {hasInvite(t) && (
           <button className={`btn btn--sm ${mode === 'invite' ? 'is-on' : ''}`} onClick={() => toggle('invite')} title="Add the invite to your calendar">
@@ -285,35 +308,45 @@ function Row({ t, labels, onGone }: { t: ThreadSummary; labels: GmailLabel[]; on
   )
 }
 
-function InboxList({ inbox, days, cat, label, labels }: { inbox: string; days: number; cat: CatFilter; label: GmailLabel | null; labels: GmailLabel[] }) {
+function InboxList({ inboxes, hours, cat, label, labels, search }: { inboxes: string[]; hours: number; cat: CatFilter; label: GmailLabel | null; labels: GmailLabel[]; search: string }) {
+  const nav = useNav()
   const [list, setList] = useState<ThreadSummary[] | null>(null)
   const [next, setNext] = useState<string | null>(null)
   const [err, setErr] = useState<unknown>(null)
   const [gone, setGone] = useState<Set<string>>(new Set())
+  const [read, setRead] = useState<Set<string>>(new Set())
+  const [picked, setPicked] = useState<Map<string, ThreadSummary>>(new Map())
+  const [bulkErr, setBulkErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<{ account: string; message: string }[]>([])
   const [n, setN] = useState(0)
   const catQ = cat === 'all' ? '' : MAIL_CATEGORIES.find((c) => c.key === cat)!.query
-  const q = [`in:inbox newer_than:${days}d`, catQ, label ? labelSearchTerm(label) : ''].filter(Boolean).join(' ')
+  const q = [`in:inbox ${sinceTerm(hours)}`, catQ, label ? labelSearchTerm(label) : '', search].filter(Boolean).join(' ')
   const size = cat === 'all' ? 25 : 15
+  const many = inboxes.length > 1
   useEffect(() => {
     let live = true
     setList(null)
     setErr(null)
-    searchThreadsPage(q, size, undefined, false, [inbox]).then(
+    setPicked(new Map())
+    searchThreadsPage(q, size, undefined, false, inboxes).then(
       (r) => {
         if (!live) return
         setList(r.threads)
         setNext(r.next)
+        setFailed(r.failed ?? [])
       },
       (e) => live && setErr(e),
     )
     return () => {
       live = false
     }
-  }, [q, inbox, n])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, inboxes.join('|'), n])
   const more = async () => {
     if (!next) return
     try {
-      const r = await searchThreadsPage(q, size, next, false, [inbox])
+      const r = await searchThreadsPage(q, size, next, false, inboxes)
       setList((l) => [...(l ?? []), ...r.threads])
       setNext(r.next)
     } catch (e) {
@@ -329,25 +362,106 @@ function InboxList({ inbox, days, cat, label, labels }: { inbox: string; days: n
         </button>
       </div>
     )
-  if (!list) return <p className="small dim">Checking {accountLabel(inbox)}…</p>
+  if (!list) return <p className="small dim">Checking {many ? 'all inboxes' : accountLabel(inboxes[0])}…</p>
   const shown = list.filter((t) => !gone.has(t.id))
+  const isUnread = (t: ThreadSummary) => !!t.labelIds?.includes('UNREAD') && !read.has(t.id)
   // Everything at once: direct mail first, then notifications, newsletters and offers.
   const groups =
     cat === 'all'
       ? CAT_ORDER.map((k) => ({ k, items: shown.filter((t) => mailCategory(t) === k) })).filter((g) => g.items.length)
       : [{ k: cat as MailCategory, items: shown }]
-  const what = [cat === 'all' ? '' : MAIL_CATEGORIES.find((c) => c.key === cat)!.label.toLowerCase(), label ? `tagged ${label.name}` : ''].filter(Boolean).join(', ')
+  const what = [cat === 'all' ? '' : MAIL_CATEGORIES.find((c) => c.key === cat)!.label.toLowerCase(), label ? `tagged ${label.name}` : '', search ? `matching “${search}”` : ''].filter(Boolean).join(', ')
+  const sel = [...picked.values()].filter((t) => !gone.has(t.id))
+  const pick = (t: ThreadSummary, on: boolean) =>
+    setPicked((m) => {
+      const x = new Map(m)
+      if (on) x.set(t.id, t)
+      else x.delete(t.id)
+      return x
+    })
+  /** Run an action on every picked email; those that worked are dropped from the picks. */
+  const bulk = async (verb: string, fn: (t: ThreadSummary) => Promise<void>, after: (ok: ThreadSummary[]) => void) => {
+    setBusy(true)
+    setBulkErr(null)
+    const ok: ThreadSummary[] = []
+    const bad: string[] = []
+    for (const acct of new Set(sel.map((t) => t.account || 'primary'))) {
+      try {
+        await ensure(acct)
+      } catch (e) {
+        bad.push(`${accountLabel(acct)}: ${errText(e)}`)
+      }
+    }
+    for (const t of sel) {
+      try {
+        await fn(t)
+        ok.push(t)
+      } catch (e) {
+        bad.push(`${t.subject}: ${errText(e)}`)
+      }
+    }
+    after(ok)
+    setPicked(new Map())
+    setBusy(false)
+    if (bad.length) setBulkErr(`${bad.length} couldn’t be changed. ${bad.slice(0, 3).join(' · ')}`)
+    if (ok.length) nav.toast(`${verb} ${ok.length} email${ok.length === 1 ? '' : 's'}`)
+  }
+  const gotUnread = (ok: ThreadSummary[]) => {
+    for (const t of ok) if (isUnread(t)) bumpMailCount(t.account || 'primary', -1)
+  }
   return (
     <>
       <div className="small dim itri__count">
+        <input
+          type="checkbox"
+          className="itri__pick"
+          checked={shown.length > 0 && sel.length === shown.length}
+          ref={(el) => {
+            if (el) el.indeterminate = sel.length > 0 && sel.length < shown.length
+          }}
+          onChange={(e) => setPicked(e.target.checked ? new Map(shown.map((t) => [t.id, t])) : new Map())}
+          aria-label="Pick all shown"
+          title="Pick all shown"
+        />
         {shown.length}
-        {next ? '+' : ''} in the inbox from the last {days} days{what ? ` · ${what}` : ''}
+        {next ? '+' : ''} in {many ? `${inboxes.length} inboxes` : 'the inbox'} from the last {windowText(hours)}
+        {what ? ` · ${what}` : ''}
         <button className="btn btn--sm btn--ghost" onClick={() => setN(n + 1)} title="Look again">
           🔄
         </button>
       </div>
+      {failed.length > 0 && <p className="small dim">Couldn’t read {failed.map((f) => accountLabel(f.account)).join(', ')}.</p>}
+      {sel.length > 0 && (
+        <div className="itri__bulk" role="toolbar" aria-label="Picked emails">
+          <b>{sel.length} picked</b>
+          <button className="btn btn--sm" disabled={busy} title="Mark the picked emails read in Gmail" onClick={() => void bulk('Marked read', (t) => markThreadRead(t.id, t.account), (ok) => { gotUnread(ok); setRead((s) => new Set([...s, ...ok.map((t) => t.id)])) })}>
+            ✓ Mark read
+          </button>
+          <button className="btn btn--sm" disabled={busy} title="Archive the picked emails in Gmail (kept in All Mail)" onClick={() => void bulk('Archived', (t) => archiveThread(t.id, t.account), (ok) => { gotUnread(ok); setGone((s) => new Set([...s, ...ok.map((t) => t.id)])) })}>
+            🗄 Archive
+          </button>
+          <button
+            className="btn btn--sm"
+            disabled={busy}
+            title="Move the picked emails to Gmail’s Trash (deleted for good after 30 days)"
+            onClick={() => {
+              if (!window.confirm(`Move ${sel.length} email${sel.length === 1 ? '' : 's'} to the Trash in Gmail?`)) return
+              void bulk('Moved to the Trash', (t) => trashThread(t.id, t.account), (ok) => { gotUnread(ok); setGone((s) => new Set([...s, ...ok.map((t) => t.id)])) })
+            }}
+          >
+            🗑 Delete
+          </button>
+          <button className="btn btn--sm" disabled={busy} title="Print the picked emails, or choose “Save as PDF” as the printer" onClick={() => printThreads(sel.map((t) => ({ id: t.id, account: t.account }))).catch((e) => setBulkErr(errText(e)))}>
+            🖨 Print / PDF
+          </button>
+          <button className="btn btn--sm btn--ghost" onClick={() => setPicked(new Map())}>
+            ✕ Clear
+          </button>
+        </div>
+      )}
+      {bulkErr && <p className="widget__error small">{bulkErr}</p>}
       {shown.length === 0 ? (
-        <p className="small dim">Nothing here from the last {days} days.</p>
+        <p className="small dim">Nothing here from the last {windowText(hours)}.</p>
       ) : (
         groups.map((g) => {
           const c = MAIL_CATEGORIES.find((x) => x.key === g.k)!
@@ -360,7 +474,15 @@ function InboxList({ inbox, days, cat, label, labels }: { inbox: string; days: n
               )}
               <ul className="itri__list">
                 {g.items.map((t) => (
-                  <Row key={t.id} t={t} labels={labels} onGone={(id) => setGone((s) => new Set(s).add(id))} />
+                  <Row
+                    key={`${t.id}|${read.has(t.id) ? 'r' : ''}`}
+                    t={read.has(t.id) ? { ...t, labelIds: (t.labelIds ?? []).filter((l) => l !== 'UNREAD') } : t}
+                    labels={labels}
+                    onGone={(id) => setGone((s) => new Set(s).add(id))}
+                    picked={picked.has(t.id)}
+                    onPick={(on) => pick(t, on)}
+                    showInbox={many}
+                  />
                 ))}
               </ul>
             </div>
@@ -376,17 +498,24 @@ function InboxList({ inbox, days, cat, label, labels }: { inbox: string; days: n
   )
 }
 
-/** The dashboard's email triage: a tab per inbox. */
+/** The Email page's triage: a tab per inbox, or all of them together. */
 export function InboxTriage() {
   useMailAccounts()
   const inboxes = allInboxes()
   const [tab, setTabState] = useState(() => localStorage.getItem(TAB_KEY) ?? inboxes[0])
-  const [days, setDaysState] = useState(() => (localStorage.getItem(DAYS_KEY) === '14' ? 14 : 7))
+  const [hours, setHoursState] = useState(mailHours)
   const [cat, setCatState] = useState<CatFilter>(() => (localStorage.getItem(CAT_KEY) as CatFilter) || 'all')
   const [labelId, setLabelId] = useState<string>(() => localStorage.getItem(LABEL_KEY) ?? '')
+  const [text, setText] = useState('')
+  const [search, setSearch] = useState('')
+  useEffect(() => {
+    const id = setTimeout(() => setSearch(text.trim()), 500)
+    return () => clearTimeout(id)
+  }, [text])
   const counts = useMailCounts()
-  const cur = inboxes.includes(tab) ? tab : inboxes[0]
-  const labels = useAsync(() => listGmailLabels(false, [cur]), [cur]).data ?? []
+  const cur = tab === ALL && inboxes.length > 1 ? ALL : inboxes.includes(tab) ? tab : inboxes[0]
+  const shownInboxes = cur === ALL ? inboxes : [cur]
+  const labels = useAsync(() => listGmailLabels(false, shownInboxes), [shownInboxes.join('|')]).data ?? []
   const userLabels = labels.filter((l) => l.type === 'user')
   const label = userLabels.find((l) => l.id === labelId) ?? null
   const setCat = (c: CatFilter) => {
@@ -403,43 +532,56 @@ export function InboxTriage() {
     setLabel('')
     void refreshMailCounts()
   }
-  const setDays = (d: number) => {
-    localStorage.setItem(DAYS_KEY, String(d))
-    setDaysState(d)
+  const setHours = (h: number) => {
+    localStorage.setItem(MAIL_HOURS_KEY, String(h))
+    setHoursState(h)
     void refreshMailCounts()
   }
+  const tabs = inboxes.length > 1 ? [ALL, ...inboxes] : inboxes
   return (
     <div className="itri">
       <div className="itri__bar">
         <div className="itri__tabs" role="tablist" aria-label="Inbox">
-          {inboxes.map((a) => (
-            <button
-              key={a}
-              role="tab"
-              aria-selected={cur === a}
-              className={`itri__tab ${cur === a ? 'is-on' : ''}`}
-              style={{ ['--ic' as string]: accountColor(a) }}
-              onClick={() => setTab(a)}
-              title={a === 'primary' ? 'Main Google sign-in' : a}
-            >
-              ✉ {accountLabel(a)}
-              {counts.byInbox[a] ? (
-                <span className="itri__new" aria-label={`${counts.byInbox[a]} unread in the last ${days} days`} title={`Unread in the last ${days} days`}>
-                  {counts.byInbox[a]} new
-                </span>
-              ) : null}
-            </button>
-          ))}
+          {tabs.map((a) => {
+            const nNew = a === ALL ? counts.total : counts.byInbox[a]
+            return (
+              <button
+                key={a}
+                role="tab"
+                aria-selected={cur === a}
+                className={`itri__tab ${cur === a ? 'is-on' : ''} ${a === ALL ? 'itri__tab--all' : ''}`}
+                style={a === ALL ? undefined : { ['--ic' as string]: accountColor(a) }}
+                onClick={() => setTab(a)}
+                title={a === ALL ? 'Every inbox together, newest first' : a === 'primary' ? 'Main Google sign-in' : a}
+              >
+                {a === ALL ? '📬 All inboxes' : `✉ ${accountLabel(a)}`}
+                {nNew ? (
+                  <span className="itri__new" aria-label={`${nNew} unread in the last ${windowText(hours)}`} title={`Unread in the last ${windowText(hours)}`}>
+                    {nNew} new
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
         </div>
         <div className="pl-seg pl-seg--sm" role="group" aria-label="How far back">
-          {[7, 14].map((d) => (
-            <button key={d} className={`pl-seg__btn ${days === d ? 'is-on' : ''}`} onClick={() => setDays(d)}>
-              Last {d} days
+          {MAIL_WINDOWS.map((h) => (
+            <button key={h} className={`pl-seg__btn ${hours === h ? 'is-on' : ''}`} onClick={() => setHours(h)} title={`The last ${windowText(h)}`} aria-pressed={hours === h}>
+              {windowShort(h)}
             </button>
           ))}
         </div>
       </div>
       <div className="itri__filters">
+        <input
+          className="itri__search"
+          type="search"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && setSearch(text.trim())}
+          placeholder="Search: words, from:name, has:attachment…"
+          aria-label="Search these emails"
+        />
         <div className="pl-seg pl-seg--sm" role="group" aria-label="Kind of email">
           <button className={`pl-seg__btn ${cat === 'all' ? 'is-on' : ''}`} onClick={() => setCat('all')} title="Everything, direct mail first">
             All
@@ -462,7 +604,7 @@ export function InboxTriage() {
           </select>
         </label>
       </div>
-      <InboxList key={`${cur}|${days}|${cat}|${label?.id ?? ''}`} inbox={cur} days={days} cat={cat} label={label} labels={labels} />
+      <InboxList key={`${cur}|${hours}|${cat}|${label?.id ?? ''}|${search}`} inboxes={shownInboxes} hours={hours} cat={cat} label={label} labels={labels} search={search} />
     </div>
   )
 }

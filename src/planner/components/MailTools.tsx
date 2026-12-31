@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ClaudeKeyMissing, draftReply, hasClaudeKey } from '../claude'
 import { GoogleAuthNeeded, archiveThread, createReplyDraft, getReplyContext, type ReplyContext, type ThreadSummary } from '../google'
-import { allowChanges, canChange } from '../mailAccounts'
+import { PRIMARY, allowChanges, canChange } from '../mailAccounts'
+import { scheduleDraft } from '../scheduledMail'
+import { ScheduleSend } from './ScheduleSend'
 
 /** How far back email lists look: days, or 0 for all. Remembered on this device. */
 const DAYS_KEY = 'nexus.planner.mailDays'
@@ -266,10 +268,14 @@ export function RowReply({ t, tools, context }: { t: ThreadSummary; tools: MailT
 
 /**
  * Reads an email thread, has Claude write a reply, and lets you edit it, ask for a
- * rewrite, and save it as a draft in that Gmail thread. Nothing is sent or stored.
+ * rewrite, and save it as a draft in that Gmail thread, or schedule it to send
+ * (or to remind you to send it) at a set time. The text is never stored by Nexus.
  */
 export function ReplyComposer({ threadId, account, url, context, onClose }: { threadId: string; account?: string; url: string; context?: string; onClose: () => void }) {
-  const [phase, setPhase] = useState<'reading' | 'writing' | 'ready' | 'saving' | 'saved' | 'error'>('reading')
+  const [phase, setPhase] = useState<'reading' | 'writing' | 'ready' | 'saving' | 'saved' | 'scheduled' | 'error'>('reading')
+  const [draft, setDraft] = useState<{ id: string; messageId: string; subject: string } | null>(null)
+  const [scheduling, setScheduling] = useState(false)
+  const [when, setWhen] = useState<{ at: Date; auto: boolean } | null>(null)
   const [ctx, setCtx] = useState<ReplyContext | null>(null)
   const [text, setText] = useState('')
   const [note, setNote] = useState('')
@@ -324,7 +330,7 @@ export function ReplyComposer({ threadId, account, url, context, onClose }: { th
     setErr(null)
     try {
       if (account && !canChange(account)) await allowChanges(account)
-      await createReplyDraft(ctx, text.trim())
+      setDraft(await createReplyDraft(ctx, text.trim()))
       setPhase('saved')
     } catch (e) {
       setErr(errText(e))
@@ -332,7 +338,19 @@ export function ReplyComposer({ threadId, account, url, context, onClose }: { th
     }
   }
 
+  const schedule = async (at: Date, auto: boolean) => {
+    if (!ctx || !text.trim()) return
+    if (account && !canChange(account)) await allowChanges(account)
+    const d = draft ?? (await createReplyDraft(ctx, text.trim()))
+    setDraft(d)
+    scheduleDraft({ account: account || PRIMARY, draftId: d.id, messageId: d.messageId, threadId, subject: d.subject, recipients: ctx.to }, at, auto)
+    setWhen({ at, auto })
+    setScheduling(false)
+    setPhase('scheduled')
+  }
+
   const busy = phase === 'reading' || phase === 'writing' || phase === 'saving'
+  const done = phase === 'saved' || phase === 'scheduled'
   return (
     <div className="mreply">
       <div className="mreply__head">
@@ -353,8 +371,8 @@ export function ReplyComposer({ threadId, account, url, context, onClose }: { th
       {err && <p className="widget__error small">{err}</p>}
       {ctx && phase !== 'reading' && (
         <>
-          <textarea className="mreply__text" rows={8} value={text} onChange={(e) => setText(e.target.value)} disabled={busy || phase === 'saved'} aria-label="Reply" placeholder={phase === 'writing' ? 'Writing…' : 'Type the reply'} />
-          {phase !== 'saved' && (
+          <textarea className="mreply__text" rows={8} value={text} onChange={(e) => setText(e.target.value)} disabled={busy || done} aria-label="Reply" placeholder={phase === 'writing' ? 'Writing…' : 'Type the reply'} />
+          {!done && (
             <div className="mreply__redo">
               <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Change it: e.g. shorter, say no politely, suggest Tuesday" aria-label="How to change the reply" disabled={busy} onKeyDown={(e) => e.key === 'Enter' && note.trim() && void write(ctx, note, text)} />
               <button className="btn btn--sm" disabled={busy || !hasClaudeKey()} onClick={() => void write(ctx, note, text || undefined)}>
@@ -363,25 +381,41 @@ export function ReplyComposer({ threadId, account, url, context, onClose }: { th
             </div>
           )}
           <div className="row wrap">
-            {phase === 'saved' ? (
+            {phase === 'scheduled' && when ? (
+              <>
+                <span className="small">
+                  {when.auto ? `⏰ Scheduled: sends at ${when.at.toLocaleString()}.` : `🔔 Saved as a draft; you’ll be reminded to send it at ${when.at.toLocaleString()}.`} See it on the Email page’s Scheduled tab.
+                </span>
+                <a className="btn btn--sm" href={url} target="_blank" rel="noreferrer">
+                  Open in Gmail ↗
+                </a>
+              </>
+            ) : phase === 'saved' ? (
               <>
                 <span className="small">✓ Saved as a draft in the Gmail thread. Nothing was sent.</span>
                 <a className="btn btn--sm btn--primary" href={url} target="_blank" rel="noreferrer">
                   Open in Gmail ↗
                 </a>
+                <button className={`btn btn--sm ${scheduling ? 'is-on' : ''}`} onClick={() => setScheduling(!scheduling)} title="Send it later, or be reminded to">
+                  ⏰ Schedule send
+                </button>
               </>
             ) : (
               <>
                 <button className="btn btn--sm btn--primary" disabled={busy || !text.trim()} onClick={() => void save()}>
                   {phase === 'saving' ? 'Saving…' : '💾 Save as Gmail draft'}
                 </button>
+                <button className={`btn btn--sm ${scheduling ? 'is-on' : ''}`} disabled={busy || !text.trim()} onClick={() => setScheduling(!scheduling)} title="Save it as a draft and send it later, or be reminded to">
+                  ⏰ Schedule send
+                </button>
                 <button className="btn btn--sm" disabled={!text.trim()} onClick={() => void navigator.clipboard?.writeText(text)}>
                   Copy
                 </button>
-                <span className="small dim">You check it and send it from Gmail.</span>
+                <span className="small dim">You check it and send it from Gmail, or schedule it.</span>
               </>
             )}
           </div>
+          {scheduling && phase !== 'scheduled' && <ScheduleSend onSchedule={schedule} onCancel={() => setScheduling(false)} />}
         </>
       )}
     </div>

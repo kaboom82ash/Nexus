@@ -111,12 +111,19 @@ self.addEventListener('push', (e) => {
       body: m.body || '',
       tag: m.tag,
       icon: 'icon-192.png',
+      data: { url: m.url || '' },
     }),
   )
 })
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()
+  // A reminder that carries a Gmail link (e.g. "send this draft") opens it.
+  const url = (e.notification.data && e.notification.data.url) || ''
+  if (url.startsWith('https://mail.google.com/')) {
+    e.waitUntil(self.clients.openWindow(url))
+    return
+  }
   e.waitUntil(
     self.clients.matchAll({ type: 'window' }).then((all) => {
       const open = all.find((c) => !c.url.includes('popout='))

@@ -2,6 +2,7 @@ import { InboxTriage } from '../components/InboxTriage'
 import { TriageList } from './Triage'
 import { useTriage } from '../triage'
 import { useMailCounts } from '../mailCounts'
+import { DraftsTab, ScheduledTab, scheduledCount } from '../components/MailDrafts'
 import { ByInbox, InboxBadge } from '../components/Inboxes'
 import { MailPreview } from '../components/MailPreview'
 import { ArchiveButton, FromButton, MailToolbar, ReplyButton, RowReply, SelectBox, useMailTools } from '../components/MailTools'
@@ -31,7 +32,7 @@ import type { Contact, LinkedItem, Project } from '../types'
  * Only links and a few header details are stored; the mail stays in Gmail.
  */
 
-type Tab = 'triage' | 'tracked'
+type Tab = 'triage' | 'drafts' | 'scheduled' | 'tracked'
 type Sub = 'chains' | 'filters'
 const TAB_KEY = 'nexus.planner.emailTab'
 const SUB_KEY = 'nexus.planner.emailSub'
@@ -598,7 +599,7 @@ export function EmailView({ initialTab }: { initialTab?: Tab } = {}) {
   const [tab, setTabState] = useState<Tab>(() => {
     if (initialTab) return initialTab
     const v = localStorage.getItem(TAB_KEY)
-    return v === 'tracked' || v === 'chains' || v === 'filters' ? 'tracked' : 'triage'
+    return v === 'tracked' || v === 'chains' || v === 'filters' ? 'tracked' : v === 'drafts' || v === 'scheduled' ? v : 'triage'
   })
   const setTab = (t: Tab) => {
     setTabState(t)
@@ -615,6 +616,7 @@ export function EmailView({ initialTab }: { initialTab?: Tab } = {}) {
   const [showClosed, setShowClosed] = useState(false)
   const [contact, setContact] = useState(false)
   const chains = chainsOf(p.list('links'))
+  const nScheduled = scheduledCount(p.list('scheduledMail'))
   const counts: Record<string, number> = {}
   for (const c of chains) if (!c.closed) counts[c.projectId] = (counts[c.projectId] ?? 0) + 1
   return (
@@ -647,11 +649,17 @@ export function EmailView({ initialTab }: { initialTab?: Tab } = {}) {
           onChange={setTab}
           options={[
             { value: 'triage', label: `📥 Triage${mailCounts.total ? ` (${mailCounts.total} new)` : ''}` },
+            { value: 'drafts', label: '📝 Drafts' },
+            { value: 'scheduled', label: `⏰ Scheduled${nScheduled ? ` (${nScheduled})` : ''}` },
             { value: 'tracked', label: `🧵 Tracked by project (${chains.filter((c) => !c.closed).length})` },
           ]}
         />
       </div>
-      {tab === 'triage' ? (
+      {tab === 'drafts' ? (
+        <DraftsTab />
+      ) : tab === 'scheduled' ? (
+        <ScheduledTab />
+      ) : tab === 'triage' ? (
         <>
           <InboxTriage />
           <section className="email__other">

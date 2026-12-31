@@ -1,3 +1,4 @@
+import { iconButtonsOn, setIconButtons } from '../../lib/iconButtons'
 import { PRIMARY, accountColor, addAccount, inboxesFor, linkProject, refreshAccounts, removeAccount, renameAccount, useMailAccounts } from '../mailAccounts'
 import { TemplatesCard } from '../components/Templates'
 import { deleteMeetingKey, meetingKeyStatus, saveMeetingKey } from '../meetings'
@@ -637,6 +638,7 @@ function MeetingsCard() {
 }
 
 function SchedulingCard() {
+  const [icoBtns, setIcoBtns] = useState(iconButtonsOn)
   const p = usePlanner()
   const s = p.settings
   return (
@@ -669,6 +671,9 @@ function SchedulingCard() {
         </label>
         <label>
           <input type="checkbox" checked={s.neonIcons !== false} onChange={(e) => store.setSettings({ neonIcons: e.target.checked })} /> ✨ Neon icons
+        </label>
+        <label title="Buttons that start with an icon show just the icon; their words appear when you point at them">
+          <input type="checkbox" checked={icoBtns} onChange={(e) => { setIconButtons(e.target.checked); setIcoBtns(e.target.checked) }} /> Icon-only buttons (words on hover)
         </label>
       </div>
       <div className="row">

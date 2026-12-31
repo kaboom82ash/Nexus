@@ -578,6 +578,10 @@ this device straight away; the setup steps below are optional.
   tiles get a neon rim that brightens on hover (the sidebar menu has none). Turn it off with **✨ Neon
   icons** in Settings. Older browsers without the CSS Highlight API show the
   rims only.
+- **Icon-only buttons.** Buttons that start with an icon show just the icon;
+  hover over one (or reach it with Tab) and its words slide out over the
+  buttons beside it. Touch screens keep the words, since they can't hover.
+  Turn it off with **Icon-only buttons (words on hover)** in Settings.
 - **Phones.** Every view fits a phone screen: tiles stack, the quick links
   show icons only, the header starts folded and dialogs fill the screen.
 - **Bookmarks & web.** Save links on a project (a dashboard tile) or a
@@ -604,38 +608,75 @@ this device straight away; the setup steps below are optional.
 - **Dashboard widgets:** Today's Tasks, This Week Hours, Next Work Session and
   Call Back can be added to any dashboard tile.
 
-### Email page: Triage and Tracked by project
+### Email page: Triage, Drafts, Scheduled and Tracked by project
 
-**📧 Email** has two tabs. **📥 Triage** has a tab for each inbox (Main and
-every extra Gmail inbox) showing how many unread emails it got in the **last 7
-or 14 days** (whichever is picked), and what is in that inbox from those days. Filter by kind: **✉ Direct** (mail
-from people, Gmail's Primary), **🔔 Notifications** (Updates), **📰
-Newsletters** (Forums and Social) or **🏷 Special offers** (Promotions). **All**
-shows every kind with direct mail first. The **🏷 label** dropdown shows only
-email with one of that inbox's Gmail labels. Click an email for a quick
-preview. Each email has:
+**📧 Email** has four tabs.
 
-1. **✓ Read** and **🗄 Archive** (changes Gmail; an extra inbox asks Google
-   once to allow changes).
+**📥 Triage** has a tab for each inbox (Main and every extra Gmail inbox) and
+a **📬 All inboxes** tab, each showing how many unread emails came in during
+the picked time window: **24h, 48h, 72h, 7d or 14d**. All inboxes mixes every
+inbox into one list, with a coloured chip on each email saying which inbox it
+is in. Filter by kind: **✉ Direct** (mail from people, Gmail's Primary), **🔔
+Notifications** (Updates), **📰 Newsletters** (Forums and Social) or **🏷
+Special offers** (Promotions). **All** shows every kind with direct mail first.
+The **🏷 label** dropdown shows only email with one of the inbox's Gmail
+labels. The **search box** takes words or Gmail search terms (`from:name`,
+`has:attachment`, `subject:invoice`) and searches within the window. Click an
+email for a quick preview. Each email has:
+
+1. **✓ Read**, **🗄 Archive** and **🗑 Delete** (moves the thread to Gmail's
+   Trash after you confirm). These change Gmail; an extra inbox asks Google
+   once to allow changes.
 2. **🏷 Tag** with that inbox's own Gmail labels (tap again to take one off).
 3. **👤 Contact** to save the sender to Contacts.
 4. **🔗 Workstream** to link the email to a project's workstream (✨ Suggest
    asks Claude). It then shows on that workstream's Email tile. Only a link
    record is kept.
 5. **✍ Draft with AI**: Claude reads the thread and drafts a reply you can
-   edit, rewrite and save as a Gmail draft. Nothing is sent.
+   edit, rewrite and save as a Gmail draft, or **⏰ Schedule send** (below).
 6. **🔍 Find more**: the latest emails from the same sender in a quick list.
-7. **📅 Add to calendar** when the email has a calendar invite: shows the
+7. **🖨 Print / PDF**: opens the whole thread in a print window; choose "Save
+   as PDF" there for a file.
+8. **📅 Add to calendar** when the email has a calendar invite: shows the
    event and adds it to your Google Calendar after you confirm.
+
+Tick the box at the left of emails to pick several (the box above the list
+picks them all). A bar then offers **✓ Mark read**, **🗄 Archive**, **🗑
+Delete** and **🖨 Print / PDF** for all of them at once (printing puts each
+thread on its own page).
 
 There is no snooze here. Below the inbox, **📌 Digest updates, notifications
 and follow-ups** folds open to the rest of the triage queue.
+
+**📝 Drafts** lists your Gmail drafts from every inbox until they are sent,
+each with **✏ Open in Gmail**, **⏰ Schedule send** and **📤 Send now** (after
+you confirm). A scheduled draft shows when it will go.
+
+**⏰ Scheduled** lists every scheduled email with its inbox, recipients and
+time. Each has:
+
+1. **Send automatically** on or off. On: Nexus sends the draft at that time.
+   Off: nothing is sent; at that time you get a notification "✉ Time to send"
+   with a link that opens the draft in Gmail, and you send it yourself.
+2. **🕑 Change time**, **📤 Send now**, **✏ Open draft** and **✕ Cancel send**
+   (the draft stays in Gmail).
+
+An email that could not be sent says why, and you get a notification with a
+link to the draft. Emails sent in the last 30 days fold away at the bottom.
+
+How it sends: when you are signed in to sync, the server checks once a minute
+and sends due drafts from their own inbox with the Google key it already keeps
+for "Stay signed in" (so it works with Nexus closed). Without sync, the open
+Nexus window sends them. Only drafts you scheduled with Send automatically on
+are ever sent, and only within a day of their time (an older one is not sent
+without asking). The schedule keeps only the draft's ids, subject, recipients
+and time (table `scheduled_mail`); the email's text stays in Gmail.
 
 **🧵 Tracked by project** holds the email chains tagged to projects or linked to
 tasks, and the saved scans.
 
 The sidebar's **Email** item shows how many unread emails your inboxes got in
-the same 7 or 14 days (checked quietly every 5 minutes, counted up to 500 per
+the same time window (checked quietly every 5 minutes, counted up to 500 per
 inbox; only the number is kept, in memory). The Dashboard's Email triage shortcut opens the page.
 
 ### Triage page
@@ -818,7 +859,8 @@ device signed in to your planner account. It needs Supabase sign-in and the
   filters tab.
 - **✓ Read** on an unread email marks the thread read in Gmail. The first time,
   Google asks you to allow Nexus to change mail (for the main sign-in, and
-  once for each extra inbox). Nexus still never sends email.
+  once for each extra inbox). Nexus sends email only when you schedule a draft
+  with Send automatically on, or press Send now (see the Email page).
 - **☀️ Today** is in the left menu on the web too (first item), like the
   phone's Today tab. Both open with today's calendar on top (your meetings,
   work blocks and slots; ← → to move a day, Week or Month to widen), then
